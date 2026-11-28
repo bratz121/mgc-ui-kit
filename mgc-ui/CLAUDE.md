@@ -13,4 +13,5 @@
 - Каждое изменение компонента/токена → раздел в `docs/` + пример на витрине + `CHANGELOG.md`.
 - Проверка: `npm run build && npm run lint && npm run test:e2e` (docs/07-testing.md).
 - Пакет `@mgc/ui`: `npm run build:lib` (docs/08-package.md). `src/lib/index.ts`, `platform/assets.ts` и `dist` генерируются — не править руками.
+- Vue 3: `packages/ui-vue` (`@mgc/ui-vue`, shadcn-vue/Reka) — docs/09-vue.md. Свои токены туда не добавлять — только `@mgc/ui/theme.css`; правка React-компонента из списка Vue → та же правка во Vue + `npm run test:e2e` там.
 - У каждого поля — доступное имя: `FieldLabel htmlFor` + `id` на контроле или `aria-label`.

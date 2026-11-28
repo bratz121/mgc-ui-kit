@@ -1,0 +1,40 @@
+import {
+  DropdownMenuGroup as RekaGroup,
+  DropdownMenuLabel as RekaLabel,
+  DropdownMenuRadioGroup as RekaRadioGroup,
+  DropdownMenuRoot,
+  DropdownMenuSeparator as RekaSeparator,
+  DropdownMenuSub as RekaSub,
+  DropdownMenuTrigger as RekaTrigger,
+} from "reka-ui"
+
+import { slotComponent } from "@/lib/simple"
+
+export { default as DropdownMenuContent } from "./DropdownMenuContent.vue"
+export { default as DropdownMenuItem } from "./DropdownMenuItem.vue"
+export { default as DropdownMenuCheckboxItem } from "./DropdownMenuCheckboxItem.vue"
+export { default as DropdownMenuRadioItem } from "./DropdownMenuRadioItem.vue"
+export { default as DropdownMenuSubTrigger } from "./DropdownMenuSubTrigger.vue"
+export { default as DropdownMenuSubContent } from "./DropdownMenuSubContent.vue"
+
+/** Корень меню — Reka DropdownMenuRoot: v-model:open, :modal. */
+export const DropdownMenu = DropdownMenuRoot
+/** Триггер: <DropdownMenuTrigger as-child><Button variant="outline">…</Button></DropdownMenuTrigger>. */
+export const DropdownMenuTrigger = RekaTrigger
+export const DropdownMenuGroup = RekaGroup
+export const DropdownMenuRadioGroup = RekaRadioGroup
+export const DropdownMenuSub = RekaSub
+
+export const DropdownMenuLabel = slotComponent(
+  "DropdownMenuLabel",
+  RekaLabel,
+  "dropdown-menu-label",
+  "px-1.5 py-1 text-xs font-medium text-muted-foreground data-inset:pl-7"
+)
+export const DropdownMenuSeparator = slotComponent("DropdownMenuSeparator", RekaSeparator, "dropdown-menu-separator", "-mx-1 my-1 h-px bg-border")
+export const DropdownMenuShortcut = slotComponent(
+  "DropdownMenuShortcut",
+  "span",
+  "dropdown-menu-shortcut",
+  "ml-auto text-xs tracking-widest text-muted-foreground group-data-highlighted/dropdown-menu-item:text-accent-foreground"
+)

@@ -20,6 +20,7 @@ import { Button, DataTable, PlatformSidebar } from "@mgc/ui"
 ```
 
 Vue/Vuetify, Tailwind v3/v4, Figma и установка из Gitea — [docs/08-package.md](docs/08-package.md).
+Компоненты и каркас для Vue 3 — пакет `@mgc/ui-vue`, [docs/09-vue.md](docs/09-vue.md).
 
 ## Запуск витрины
 
@@ -47,6 +48,7 @@ npm run build:lib  # пакет @mgc/ui → packages/ui
 | [docs/06-contributing.md](docs/06-contributing.md) | Как добавлять компоненты и менять токены |
 | [docs/07-testing.md](docs/07-testing.md) | Автотесты Playwright + axe: что проверяют и как запускать |
 | [docs/08-package.md](docs/08-package.md) | Пакет `@mgc/ui`: установка, Vue/Vuetify, Tailwind, Figma, публикация в Gitea |
+| [docs/09-vue.md](docs/09-vue.md) | Пакет `@mgc/ui-vue`: каркас платформы и компоненты для Vue 3 (shadcn-vue, Reka UI) |
 | [CHANGELOG.md](CHANGELOG.md) | История изменений |
 
 ## Структура

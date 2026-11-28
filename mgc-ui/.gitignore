@@ -29,3 +29,5 @@ test-results/
 playwright-report/
 blob-report/
 dist-pack
+showcase-dist
+.tmp-css-*

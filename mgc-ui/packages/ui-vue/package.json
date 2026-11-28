@@ -1,0 +1,64 @@
+{
+  "name": "@mgc/ui-vue",
+  "version": "0.1.0",
+  "description": "UI-кит MGC GROUP для Vue 3: каркас платформы (боковое меню, шапка, переключатель модулей) и базовые компоненты на shadcn-vue (Reka UI)",
+  "type": "module",
+  "license": "UNLICENSED",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./styles.css": "./dist/styles.css",
+    "./theme.css": "./dist/theme.css",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc -p tsconfig.json --noEmit && vite build -c vite.lib.config.ts && node scripts/postbuild.mjs",
+    "build:showcase": "vite build",
+    "preview": "vite preview --port 4174 --strictPort",
+    "typecheck": "vue-tsc -p tsconfig.json --noEmit",
+    "pack": "npm run build && npm pack --pack-destination ../../dist-pack",
+    "test:e2e": "playwright test",
+    "test:consumer": "node scripts/check-consumer.mjs"
+  },
+  "peerDependencies": {
+    "@mgc/ui": ">=0.5.0",
+    "vue": "^3.4.0"
+  },
+  "dependencies": {
+    "@lucide/vue": "^1.82.0",
+    "@tanstack/vue-table": "^8.21.3",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "reka-ui": "^2.12.0",
+    "tailwind-merge": "^3.7.1"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@mgc/ui": "file:../ui",
+    "@microsoft/api-extractor": "^7.60.2",
+    "@playwright/test": "^1.65.1",
+    "@tailwindcss/cli": "^4.3.5",
+    "@tailwindcss/vite": "^4",
+    "@types/node": "^24",
+    "@vitejs/plugin-vue": "^6.0.11",
+    "tailwindcss": "^4",
+    "typescript": "~6.0.2",
+    "vite": "^8",
+    "vite-plugin-dts": "^5.1.2",
+    "vue": "^3.5.46",
+    "vue-tsc": "^3.3.14"
+  }
+}
