@@ -96,6 +96,7 @@ function CommandList({
   return (
     <CommandPrimitive.List
       data-slot="command-list"
+      label="Результаты" // MGC: по умолчанию cmdk ставит английское «Suggestions»
       className={cn(
         "no-scrollbar max-h-72 scroll-py-1 overflow-x-hidden overflow-y-auto outline-none",
         className
@@ -141,6 +142,9 @@ function CommandSeparator({
   return (
     <CommandPrimitive.Separator
       data-slot="command-separator"
+      // MGC: role=separator недопустим внутри listbox — делаем декоративным
+      role="none"
+      aria-hidden
       className={cn("-mx-1 h-px bg-border", className)}
       {...props}
     />

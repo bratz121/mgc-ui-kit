@@ -3,6 +3,7 @@ import { CheckIcon, CodeIcon, CopyIcon, XIcon } from "lucide-react"
 import { cn } from "cn"
 import { toast } from "sonner"
 
+import { BrandSlash } from "@/components/brand/slash"
 import { Button } from "@/components/ui/button"
 
 /* Строительные блоки страниц документации витрины. */
@@ -69,7 +70,7 @@ export function DocPage({
     <div className="mx-auto flex w-full max-w-7xl gap-10 px-4 py-8 md:px-8 md:py-10">
       <article ref={ref} className="flex min-w-0 flex-1 flex-col gap-12">
         <header className="flex max-w-3xl flex-col gap-3">
-          <h2 className="text-3xl font-semibold md:text-4xl">{title}</h2>
+          <h2 className="flex items-baseline gap-3 text-3xl font-semibold tracking-tight md:text-4xl"><BrandSlash />{title}</h2>
           {lead && <p className="text-base text-pretty text-muted-foreground">{lead}</p>}
         </header>
         {children}

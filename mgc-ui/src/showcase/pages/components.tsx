@@ -92,9 +92,9 @@ export function FormsPage() {
               </Field>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field>
-                  <FieldLabel>Участок</FieldLabel>
+                  <FieldLabel htmlFor="f-area">Участок</FieldLabel>
                   <Select items={LINES} defaultValue={null}>
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger id="f-area" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

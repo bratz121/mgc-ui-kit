@@ -191,9 +191,9 @@ export function DropdownsPage() {
 </Select>`}
         >
           <Field>
-            <FieldLabel>Смена</FieldLabel>
+            <FieldLabel htmlFor="sel-shift">Смена</FieldLabel>
             <Select items={SHIFTS} defaultValue={null}>
-              <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+              <SelectTrigger id="sel-shift" className="w-full"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectGroup>
                   {SHIFTS.map((s) => <SelectItem key={s.label} value={s.value}>{s.label}</SelectItem>)}
@@ -204,9 +204,9 @@ export function DropdownsPage() {
           </Field>
 
           <Field>
-            <FieldLabel>Участок</FieldLabel>
+            <FieldLabel htmlFor="sel-area">Участок</FieldLabel>
             <Select items={AREA_ITEMS} defaultValue={null}>
-              <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+              <SelectTrigger id="sel-area" className="w-full"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectGroup>
                   <SelectItem value={null}>Все участки</SelectItem>
@@ -226,9 +226,9 @@ export function DropdownsPage() {
           </Field>
 
           <Field>
-            <FieldLabel>Смены в отчёте</FieldLabel>
+            <FieldLabel htmlFor="sel-shifts">Смены в отчёте</FieldLabel>
             <Select items={SHIFTS.slice(1)} multiple defaultValue={["1", "2"]}>
-              <SelectTrigger className="w-full">
+              <SelectTrigger id="sel-shifts" className="w-full">
                 <SelectValue>
                   {(value: string[]) =>
                     value.length === 0 ? "Не выбрано" : value.length === 3 ? "Все смены" : value.map((v) => `${v} смена`).join(", ")
@@ -269,9 +269,9 @@ export function DropdownsPage() {
 </Combobox>`}
         >
           <Field>
-            <FieldLabel>Оборудование</FieldLabel>
+            <FieldLabel htmlFor="cb-equipment">Оборудование</FieldLabel>
             <Combobox items={EQUIPMENT} itemToStringValue={(e: Equipment) => `${e.code} ${e.label}`}>
-              <ComboboxInput placeholder="Код или название, например РС" showClear />
+              <ComboboxInput id="cb-equipment" placeholder="Код или название, например РС" showClear />
               <ComboboxContent>
                 <ComboboxEmpty>Оборудование не найдено</ComboboxEmpty>
                 <ComboboxList>
@@ -303,7 +303,7 @@ export function DropdownsPage() {
                   {(values: string[]) => (
                     <>
                       {values.map((v) => <ComboboxChip key={v}>{v}</ComboboxChip>)}
-                      <ComboboxChipsInput placeholder={values.length ? "" : "Добавьте дефект"} />
+                      <ComboboxChipsInput aria-label="Дефекты" placeholder={values.length ? "" : "Добавьте дефект"} />
                     </>
                   )}
                 </ComboboxValue>
@@ -319,9 +319,9 @@ export function DropdownsPage() {
           </Field>
 
           <Field>
-            <FieldLabel>Исполнитель</FieldLabel>
+            <FieldLabel htmlFor="cb-assignee">Исполнитель</FieldLabel>
             <Combobox items={EMPLOYEES} defaultValue={EMPLOYEES[0]}>
-              <ComboboxTrigger render={<Button variant="outline" className="w-full justify-between font-normal" />}>
+              <ComboboxTrigger id="cb-assignee" render={<Button variant="outline" className="w-full justify-between font-normal" />}>
                 <span className="flex items-center gap-2 truncate">
                   <UserIcon className="size-4 text-muted-foreground" />
                   <ComboboxValue />
@@ -329,7 +329,7 @@ export function DropdownsPage() {
                 <ChevronDownIcon className="text-muted-foreground" />
               </ComboboxTrigger>
               <ComboboxContent>
-                <ComboboxInput showTrigger={false} placeholder="ФИО или табельный номер" />
+                <ComboboxInput showTrigger={false} aria-label="Поиск исполнителя" placeholder="ФИО или табельный номер" />
                 <ComboboxEmpty>Сотрудник не найден</ComboboxEmpty>
                 <ComboboxList>
                   {(e: (typeof EMPLOYEES)[number]) => <ComboboxItem key={e.id} value={e}>{e.label}</ComboboxItem>}
@@ -340,9 +340,9 @@ export function DropdownsPage() {
           </Field>
 
           <Field data-invalid>
-            <FieldLabel>Причина простоя</FieldLabel>
+            <FieldLabel htmlFor="cb-reason">Причина простоя</FieldLabel>
             <Combobox items={["Поломка", "Наладка", "Нет комплектующих", "Нет персонала", "Плановое ТО"]}>
-              <ComboboxInput placeholder="Выберите причину" aria-invalid />
+              <ComboboxInput id="cb-reason" placeholder="Выберите причину" aria-invalid />
               <ComboboxContent>
                 <ComboboxEmpty>Ничего не найдено</ComboboxEmpty>
                 <ComboboxList>{(r: string) => <ComboboxItem key={r} value={r}>{r}</ComboboxItem>}</ComboboxList>

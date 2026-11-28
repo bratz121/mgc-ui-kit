@@ -225,7 +225,7 @@ export function App() {
                 <SearchIcon /><span className="sr-only">Поиск по киту</span>
               </Button>
               <AppLauncher />
-              <Badge variant="outline" className="font-mono max-md:hidden">v0.3.0</Badge>
+              <Badge variant="outline" className="font-mono max-md:hidden">v0.5.0</Badge>
               <ThemeToggle />
             </>
           }

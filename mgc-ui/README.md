@@ -8,6 +8,19 @@
 - **Темы:** светлая (по умолчанию) и тёмная
 - **Бренд:** токены по брендбуку MGC GROUP (`../MGC_GROUP_identity_result_compressed (1).pdf`)
 
+## Установка в проект
+
+```bash
+npm i @mgc/ui
+```
+
+```tsx
+import "@mgc/ui/styles.css"
+import { Button, DataTable, PlatformSidebar } from "@mgc/ui"
+```
+
+Vue/Vuetify, Tailwind v3/v4, Figma и установка из Gitea — [docs/08-package.md](docs/08-package.md).
+
 ## Запуск витрины
 
 ```bash
@@ -15,6 +28,8 @@ npm install
 npm run dev        # http://localhost:5173
 npm run build      # проверка типов + сборка
 npm run lint
+npm run test:e2e   # автотесты: вёрстка, доступность, всплывающие окна (docs/07-testing.md)
+npm run build:lib  # пакет @mgc/ui → packages/ui
 ```
 
 Витрина — это одновременно и живая документация: каждый компонент показан в работе,
@@ -30,6 +45,8 @@ npm run lint
 | [docs/04-patterns.md](docs/04-patterns.md) | Паттерны: каркас приложения, дашборд, реестр, формы, статусы |
 | [docs/05-integration.md](docs/05-integration.md) | Как подключить кит в React/Next.js и Vue 2/3-проекты |
 | [docs/06-contributing.md](docs/06-contributing.md) | Как добавлять компоненты и менять токены |
+| [docs/07-testing.md](docs/07-testing.md) | Автотесты Playwright + axe: что проверяют и как запускать |
+| [docs/08-package.md](docs/08-package.md) | Пакет `@mgc/ui`: установка, Vue/Vuetify, Tailwind, Figma, публикация в Gitea |
 | [CHANGELOG.md](CHANGELOG.md) | История изменений |
 
 ## Структура
@@ -47,6 +64,10 @@ src/
     mobile/                  ← мобильные: MobileHeader, BottomNav, ActionBar, Fab, Numpad…
   assets/platform/           ← плитки модулей и знак «ПК» (из pc_ui_kit)
   showcase/                  ← витрина-документация (не входит в кит)
+  lib/                       ← точка входа пакета @mgc/ui (index.ts генерируется) и styles.css
+packages/ui/                 ← пакет @mgc/ui: package.json + dist после npm run build:lib
+scripts/                     ← генераторы: assets, точка входа, пакет, тема tweakcn
+tests/e2e/                   ← автотесты Playwright
 public/brand/                ← логотипы SVG
 docs/                        ← спецификации
 ```

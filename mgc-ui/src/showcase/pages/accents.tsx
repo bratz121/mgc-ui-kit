@@ -25,11 +25,11 @@ const CONTRAST: Record<string, [number, number, number]> = {
 function AccentPreview({ moduleKey }: { moduleKey: string }) {
   return (
     <div data-module={moduleKey} className="grid gap-4 rounded-xl border bg-card p-4 md:grid-cols-2">
-      <div className="flex flex-col gap-1 rounded-lg border bg-sidebar p-2">
+      <div className="dark flex flex-col gap-1 rounded-lg border border-sidebar-border bg-sidebar p-2 text-sidebar-foreground">
         <span className="px-2 pb-1 text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase">Разделы</span>
         {["Заявки", "План ТО", "Оборудование"].map((t, i) => (
           <span key={t} className={cn("relative py-2 pl-6 text-sm text-muted-foreground", i === 0 && "text-foreground")}>
-            {i === 0 && <span className="absolute inset-y-1.5 left-0 w-[3px] rounded-r-xs bg-sidebar-primary" />}
+            {i === 0 && <span className="absolute inset-y-1.5 left-0.5 w-[5px] -skew-x-[14deg] bg-sidebar-primary" />}
             {t}
           </span>
         ))}

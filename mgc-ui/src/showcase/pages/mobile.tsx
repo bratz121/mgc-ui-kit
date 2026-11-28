@@ -290,7 +290,7 @@ function PinLogin() {
       </div>
       <div className="flex flex-col items-center gap-3">
         <span className="text-sm text-muted-foreground">Табельный PIN</span>
-        <div className="flex gap-4" aria-label={`Введено ${pin.length} из 4`}>
+        <div className="flex gap-4" role="img" aria-label={`Введено ${pin.length} из 4`}>
           {[0, 1, 2, 3].map((i) => <span key={i} className={cn("size-4 rounded-full border-2 border-foreground transition-colors", i < pin.length && "bg-foreground")} />)}
         </div>
       </div>
@@ -322,7 +322,7 @@ function Notifications() {
               </div>
               <span className="truncate text-sm text-muted-foreground">{n.text}</span>
             </div>
-            {!read && i < 3 && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-brand" aria-label="Не прочитано" />}
+            {!read && i < 3 && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-brand" role="img" aria-label="Не прочитано" />}
           </div>
         ))}
       </div>

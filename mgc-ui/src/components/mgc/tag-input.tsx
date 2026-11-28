@@ -25,6 +25,8 @@ export type TagInputProps = {
   id?: string
   "aria-invalid"?: boolean
   "aria-describedby"?: string
+  /** Имя поля, если нет FieldLabel с htmlFor. */
+  "aria-label"?: string
   onError?: (message: string | null) => void
   className?: string
 }
@@ -131,6 +133,7 @@ export function TagInput({
         value={draft}
         disabled={disabled || full}
         aria-describedby={aria["aria-describedby"]}
+        aria-label={aria["aria-label"]}
         placeholder={full ? `Максимум ${max}` : value.length ? "" : placeholder}
         onChange={(e) => {
           const v = e.target.value

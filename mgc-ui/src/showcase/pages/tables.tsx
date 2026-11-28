@@ -100,7 +100,7 @@ export const requestColumns: ColumnDef<Request, unknown>[] = [
     accessorKey: "area",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Участок" />,
     cell: ({ row }) => <span className="text-muted-foreground">{row.original.area}</span>,
-    meta: { label: "Участок", hideBelow: "lg" },
+    meta: { label: "Участок", hideBelow: "xl" },
   },
   {
     id: "priority",

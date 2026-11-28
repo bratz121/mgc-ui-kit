@@ -31,7 +31,7 @@ function SidebarAnatomy() {
   )
   const apps: PlatformModuleKey[] = ["andon", "maintenance", "plantReport", "qrci"]
   return (
-    <div data-module="maintenance" className="w-full max-w-[360px] overflow-hidden rounded-xl border bg-sidebar text-sidebar-foreground">
+    <div data-module="maintenance" className="dark w-full max-w-[360px] overflow-hidden rounded-xl border border-sidebar-border bg-sidebar text-sidebar-foreground">
       <div className="flex h-14 items-center gap-2 border-b px-3">
         {callout(1)}
         <span className="flex-1 truncate text-base">Производственный контур</span>
@@ -51,7 +51,7 @@ function SidebarAnatomy() {
               <div className="pb-2">
                 {["Заявки", "План ТО", "Оборудование"].map((t, i) => (
                   <div key={t} className={cn("relative flex items-center gap-2 py-1.5 pr-3 pl-[50px] text-sm text-muted-foreground", i === 0 && "text-foreground")}>
-                    {i === 0 && <span className="absolute inset-y-1 left-0 w-[3px] rounded-r-xs bg-sidebar-primary" />}
+                    {i === 0 && <span className="absolute inset-y-1 left-0.5 w-[5px] -skew-x-[14deg] bg-sidebar-primary" />}
                     <span className="flex-1">{t}</span>
                     {i === 0 && callout(5)}
                   </div>
@@ -143,7 +143,7 @@ export function NavigationPage() {
               ["Площадка", "Название площадки из config.js — на разных заводах разный набор модулей."],
               ["Другие модули", "Плитка + название. Открываются в новой вкладке. Модуль без ссылки скрыт."],
               ["Текущий модуль", "Подложка, стрелка сворачивает разделы. Группы разделов тоже сворачиваются."],
-              ["Активный раздел", "Полоса слева цветом акцента модуля (--module-strong)."],
+              ["Активный раздел", "Наклонный «слеш» слева — мотив логотипа, цветом акцента модуля (--module-strong)."],
               ["Пользователь", "Инициалы, логин, таймер сессии, выход."],
             ].map(([t, d], i) => (
               <li key={t} className="flex gap-3">

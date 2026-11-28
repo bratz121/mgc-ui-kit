@@ -1,0 +1,16 @@
+/*
+ * @mgc/ui/styles.css — готовые стили кита для проектов без Tailwind.
+ * Tailwind сканирует только исходники компонентов кита (source(none) + @source),
+ * поэтому в CSS попадают ровно те утилиты, что используют компоненты.
+ * Шрифты — отдельным dist/fonts.css (его @import добавляет scripts/build-package.mjs).
+ */
+@import "tailwindcss" source(none);
+@source "../components";
+@source "../hooks";
+
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "../styles/tokens.css";
+@import "../styles/modules.css";
+
+@import "../styles/theme.css";

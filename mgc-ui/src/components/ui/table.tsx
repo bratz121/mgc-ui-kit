@@ -6,10 +6,30 @@ function Table({
   containerClassName,
   ...props
 }: React.ComponentProps<"table"> & { containerClassName?: string }) {
+  // MGC: прокручиваемую таблицу можно листать с клавиатуры (фокус + стрелки)
+  const ref = React.useRef<HTMLDivElement>(null)
+  const [scrollable, setScrollable] = React.useState(false)
+  React.useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const check = () => setScrollable(el.scrollWidth > el.clientWidth + 1)
+    check()
+    const ro = new ResizeObserver(check)
+    ro.observe(el)
+    if (el.firstElementChild) ro.observe(el.firstElementChild)
+    return () => ro.disconnect()
+  }, [])
   return (
     <div
+      ref={ref}
       data-slot="table-container"
-      className={cn("relative w-full overflow-x-auto", containerClassName)}
+      tabIndex={scrollable ? 0 : undefined}
+      role={scrollable ? "region" : undefined}
+      aria-label={scrollable ? "Таблица, прокрутка по горизонтали" : undefined}
+      className={cn(
+        "relative w-full overflow-x-auto rounded-[inherit] outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+        containerClassName
+      )}
     >
       <table
         data-slot="table"
@@ -73,7 +93,7 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
       data-slot="table-head"
       className={cn(
         // MGC: шапка — мелкий вторичный текст на подложке, отступы 12px, крайние 16px
-        "h-10 bg-muted/60 px-3 text-left align-middle text-xs font-medium whitespace-nowrap text-muted-foreground first:pl-4 last:pr-4 [&:has([role=checkbox])]:w-10 [&:has([role=checkbox])]:pr-0",
+        "h-9 bg-muted/60 px-3 text-left align-middle text-[11px] font-semibold tracking-wider whitespace-nowrap text-muted-foreground uppercase first:pl-4 last:pr-4 [&:has([role=checkbox])]:w-10 [&:has([role=checkbox])]:pr-0",
         className
       )}
       {...props}

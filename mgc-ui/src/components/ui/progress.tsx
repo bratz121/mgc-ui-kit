@@ -10,6 +10,10 @@ function Progress({
   return (
     <ProgressPrimitive.Root
       value={value}
+      // MGC: у индикатора всегда есть доступное имя — без подписи берётся «Прогресс»
+      aria-label={
+        children || props["aria-labelledby"] ? props["aria-label"] : (props["aria-label"] ?? "Прогресс")
+      }
       data-slot="progress"
       className={cn("flex flex-wrap gap-3", className)}
       {...props}

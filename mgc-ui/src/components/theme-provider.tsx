@@ -227,3 +227,22 @@ export const useTheme = () => {
 
   return context
 }
+
+/**
+ * MGC: тема без обязательного ThemeProvider — для компонентов библиотеки (Toaster).
+ * Если провайдера нет (тему переключает само приложение: Vuetify, свой стор), следим за классом .dark на <html>.
+ */
+export const useResolvedTheme = (): ResolvedTheme => {
+  const context = React.useContext(ThemeProviderContext)
+  const fromClass = React.useSyncExternalStore(
+    (notify) => {
+      const observer = new MutationObserver(notify)
+      observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] })
+      return () => observer.disconnect()
+    },
+    () => (document.documentElement.classList.contains("dark") ? "dark" : "light"),
+    () => "light" as const
+  )
+  if (context && context.theme !== "system") return context.theme
+  return fromClass
+}

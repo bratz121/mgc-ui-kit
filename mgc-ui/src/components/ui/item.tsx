@@ -4,31 +4,33 @@ import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 
-import { Separator } from "@/components/ui/separator"
+
+// MGC: внутри ItemGroup (role=list) элементы получают role=listitem
+const ItemGroupContext = React.createContext(false)
 
 function ItemGroup({ className, ...props }: React.ComponentProps<"div">) {
   return (
-    <div
-      role="list"
-      data-slot="item-group"
-      className={cn(
-        "group/item-group flex w-full flex-col gap-4 has-data-[size=sm]:gap-2.5 has-data-[size=xs]:gap-2",
-        className
-      )}
-      {...props}
-    />
+    <ItemGroupContext.Provider value={true}>
+      <div
+        role="list"
+        data-slot="item-group"
+        className={cn(
+          "group/item-group flex w-full flex-col gap-4 has-data-[size=sm]:gap-2.5 has-data-[size=xs]:gap-2",
+          className
+        )}
+        {...props}
+      />
+    </ItemGroupContext.Provider>
   )
 }
 
-function ItemSeparator({
-  className,
-  ...props
-}: React.ComponentProps<typeof Separator>) {
+function ItemSeparator({ className, ...props }: React.ComponentProps<"div">) {
+  // MGC: декоративный разделитель — внутри role=list допустимы только listitem
   return (
-    <Separator
+    <div
+      role="none"
       data-slot="item-separator"
-      orientation="horizontal"
-      className={cn("my-2", className)}
+      className={cn("my-2 h-px w-full shrink-0 bg-border", className)}
       {...props}
     />
   )
@@ -63,11 +65,13 @@ function Item({
   render,
   ...props
 }: useRender.ComponentProps<"div"> & VariantProps<typeof itemVariants>) {
+  const inGroup = React.useContext(ItemGroupContext)
   return useRender({
     defaultTagName: "div",
     props: mergeProps<"div">(
       {
         className: cn(itemVariants({ variant, size, className })),
+        role: inGroup ? "listitem" : undefined,
       },
       props
     ),

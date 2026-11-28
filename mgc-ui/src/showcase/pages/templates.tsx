@@ -6,6 +6,7 @@ import {
   PlusIcon,
 } from "lucide-react"
 
+import { BrandSlash } from "@/components/brand/slash"
 import { StatCard } from "@/components/mgc/stat-card"
 import { StatusBadge, type Status } from "@/components/mgc/status-badge"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -30,7 +31,7 @@ export function DashboardTemplate() {
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 md:px-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1">
-          <h2 className="text-2xl font-semibold">Сводка по заводу</h2>
+          <h2 className="flex items-baseline gap-2.5 text-2xl font-semibold tracking-tight"><BrandSlash />Сводка по заводу</h2>
           <p className="text-sm text-muted-foreground">Пятница, 27 ноября 2026 · 2 смена · обновлено в 14:32</p>
         </div>
         <ToggleGroup defaultValue={["shift"]} variant="outline">
@@ -109,7 +110,7 @@ export function RegistryTemplate() {
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 md:px-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1">
-          <h2 className="text-2xl font-semibold">Заявки на ремонт</h2>
+          <h2 className="flex items-baseline gap-2.5 text-2xl font-semibold tracking-tight"><BrandSlash />Заявки на ремонт</h2>
           <p className="text-sm text-muted-foreground">Все участки · 180 заявок</p>
         </div>
         <Button><PlusIcon data-icon="inline-start" />Новая заявка</Button>

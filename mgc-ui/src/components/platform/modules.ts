@@ -4,39 +4,40 @@
  * Логотипы и акценты — promo/logos_pk.zip (белый логотип + цветной «слеш» модуля).
  * Акцентные токены модуля — src/styles/modules.css, атрибут data-module.
  */
-import andon from "@/assets/platform/sidebar-0.svg"
-import andonDark from "@/assets/platform/sidebar-dark-0.svg"
-import maintenance from "@/assets/platform/sidebar-1.svg"
-import maintenanceDark from "@/assets/platform/sidebar-dark-1.svg"
-import docsTile from "@/assets/platform/sidebar-2.svg"
-import docsTileDark from "@/assets/platform/sidebar-dark-2.svg"
-import qrci from "@/assets/platform/sidebar-3.svg"
-import qrciDark from "@/assets/platform/sidebar-dark-3.svg"
-import plantReport from "@/assets/platform/sidebar-4.svg"
-import plantReportDark from "@/assets/platform/sidebar-dark-4.svg"
-import change from "@/assets/platform/sidebar-5.svg"
-import changeDark from "@/assets/platform/sidebar-dark-5.svg"
-import planningTile from "@/assets/platform/sidebar-6.svg"
-import planningTileDark from "@/assets/platform/sidebar-dark-6.svg"
-import uiKit from "@/assets/platform/sidebar-7.svg"
-import uiKitDark from "@/assets/platform/sidebar-dark-7.svg"
-import audits from "@/assets/platform/sidebar-tools.svg"
-import auditsDark from "@/assets/platform/sidebar-dark-tools.svg"
-
-import logoAndon from "@/assets/platform/logos/andon.png"
-import logoAudits from "@/assets/platform/logos/audits.png"
-import logoChange from "@/assets/platform/logos/change.png"
-import logoClaims from "@/assets/platform/logos/claims.png"
-import logoDocs from "@/assets/platform/logos/docs.png"
-import logoDrawings from "@/assets/platform/logos/drawings.png"
-import logoInfoboards from "@/assets/platform/logos/infoboards.png"
-import logoMaintenance from "@/assets/platform/logos/maintenance.png"
-import logoPlanning from "@/assets/platform/logos/planning.png"
-import logoPlantReport from "@/assets/platform/logos/plantReport.png"
-import logoPlatform from "@/assets/platform/logos/platform.png"
-import logoProjects from "@/assets/platform/logos/projects.png"
-import logoQrci from "@/assets/platform/logos/qrci.png"
-import logoQuotation from "@/assets/platform/logos/quotation.png"
+import {
+  sidebar0 as andon,
+  sidebarDark0 as andonDark,
+  sidebar1 as maintenance,
+  sidebarDark1 as maintenanceDark,
+  sidebar2 as docsTile,
+  sidebarDark2 as docsTileDark,
+  sidebar3 as qrci,
+  sidebarDark3 as qrciDark,
+  sidebar4 as plantReport,
+  sidebarDark4 as plantReportDark,
+  sidebar5 as change,
+  sidebarDark5 as changeDark,
+  sidebar6 as planningTile,
+  sidebarDark6 as planningTileDark,
+  sidebar7 as uiKit,
+  sidebarDark7 as uiKitDark,
+  sidebarTools as audits,
+  sidebarDarkTools as auditsDark,
+  logoAndon,
+  logoAudits,
+  logoChange,
+  logoClaims,
+  logoDocs,
+  logoDrawings,
+  logoInfoboards,
+  logoMaintenance,
+  logoPlanning,
+  logoPlantReport,
+  logoPlatform,
+  logoProjects,
+  logoQrci,
+  logoQuotation,
+} from "./assets"
 
 export type PlatformModuleKey =
   | "platform"

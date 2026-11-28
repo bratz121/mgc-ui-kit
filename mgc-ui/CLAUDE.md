@@ -11,4 +11,6 @@
 - Боковое меню — `PlatformSidebar` (структура как в текущих `SideBar.vue`), не менять общий вид.
 - Новые компоненты shadcn: `NODE_USE_ENV_PROXY=1 npx shadcn@latest add <name>`.
 - Каждое изменение компонента/токена → раздел в `docs/` + пример на витрине + `CHANGELOG.md`.
-- Проверка: `npm run build && npm run lint`.
+- Проверка: `npm run build && npm run lint && npm run test:e2e` (docs/07-testing.md).
+- Пакет `@mgc/ui`: `npm run build:lib` (docs/08-package.md). `src/lib/index.ts`, `platform/assets.ts` и `dist` генерируются — не править руками.
+- У каждого поля — доступное имя: `FieldLabel htmlFor` + `id` на контроле или `aria-label`.

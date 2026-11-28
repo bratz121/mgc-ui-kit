@@ -114,7 +114,7 @@ export function NavigationComponentSections() {
               <BreadcrumbSeparator />
               <BreadcrumbItem>
                 <DropdownMenu>
-                  <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" />}>
+                  <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" aria-label="Скрытые разделы" />}>
                     <BreadcrumbEllipsis />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start">
@@ -301,8 +301,8 @@ function TagInputDemos() {
         {tagErr ? <FieldError>{tagErr}</FieldError> : <FieldDescription>До 5 тегов · {tags.length}/5</FieldDescription>}
       </Field>
       <Field data-disabled>
-        <FieldLabel>Недоступно</FieldLabel>
-        <TagInput value={["только чтение"]} onChange={() => {}} disabled />
+        <FieldLabel htmlFor="ti-ro">Недоступно</FieldLabel>
+        <TagInput id="ti-ro" value={["только чтение"]} onChange={() => {}} disabled />
       </Field>
     </div>
   )
@@ -381,12 +381,12 @@ const [range, setRange] = React.useState<DateRange>()
               <FieldLabel>Уставка температуры</FieldLabel>
               <span className="text-sm tabular-nums">{temp[0]} °C</span>
             </div>
-            <Slider value={temp} onValueChange={(v) => setTemp(v as number[])} min={20} max={120} step={1} />
+            <Slider aria-label="Уставка температуры" value={temp} onValueChange={(v) => setTemp(v as number[])} min={20} max={120} step={1} />
             <FieldDescription>Допуск 60–80 °C</FieldDescription>
           </Field>
           <Field>
             <FieldLabel>Диапазон давления, бар</FieldLabel>
-            <Slider defaultValue={[120, 180]} min={0} max={250} step={5} />
+            <Slider aria-label="Давление" defaultValue={[120, 180]} min={0} max={250} step={5} />
             <FieldDescription>Два бегунка — диапазон</FieldDescription>
           </Field>
         </Example>
@@ -419,8 +419,8 @@ const [error, setError] = React.useState<string | null>(null)
       <DocSection title="Код и PIN" description="InputOTP — посимвольный ввод: PIN-код входа на терминале, код подтверждения.">
         <Example className="grid gap-8 md:grid-cols-2" code={`<InputOTP maxLength={6}>\n  <InputOTPGroup>\n    <InputOTPSlot index={0} />…\n  </InputOTPGroup>\n  <InputOTPSeparator />\n  <InputOTPGroup>…</InputOTPGroup>\n</InputOTP>`}>
           <Field>
-            <FieldLabel>Табельный PIN</FieldLabel>
-            <InputOTP maxLength={4} onComplete={() => toast.success("Вход выполнен")}>
+            <FieldLabel htmlFor="otp-pin">Табельный PIN</FieldLabel>
+            <InputOTP id="otp-pin" maxLength={4} onComplete={() => toast.success("Вход выполнен")}>
               <InputOTPGroup>
                 {[0, 1, 2, 3].map((i) => <InputOTPSlot key={i} index={i} />)}
               </InputOTPGroup>
@@ -428,8 +428,8 @@ const [error, setError] = React.useState<string | null>(null)
             <FieldDescription>4 цифры, вход на терминале участка</FieldDescription>
           </Field>
           <Field>
-            <FieldLabel>Код подтверждения</FieldLabel>
-            <InputOTP maxLength={6}>
+            <FieldLabel htmlFor="otp-code">Код подтверждения</FieldLabel>
+            <InputOTP id="otp-code" maxLength={6}>
               <InputOTPGroup>{[0, 1, 2].map((i) => <InputOTPSlot key={i} index={i} />)}</InputOTPGroup>
               <InputOTPSeparator />
               <InputOTPGroup>{[3, 4, 5].map((i) => <InputOTPSlot key={i} index={i} />)}</InputOTPGroup>

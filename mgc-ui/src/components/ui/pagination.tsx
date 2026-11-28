@@ -69,7 +69,7 @@ function PaginationPrevious({
 }: React.ComponentProps<typeof PaginationLink> & { text?: string }) {
   return (
     <PaginationLink
-      aria-label="Предыдущая страница"
+      aria-label={`${text}: предыдущая страница`} // MGC: имя содержит видимый текст
       size="default"
       className={cn("pl-1.5!", className)}
       {...props}
@@ -87,7 +87,7 @@ function PaginationNext({
 }: React.ComponentProps<typeof PaginationLink> & { text?: string }) {
   return (
     <PaginationLink
-      aria-label="Следующая страница"
+      aria-label={`${text}: следующая страница`}
       size="default"
       className={cn("pr-1.5!", className)}
       {...props}

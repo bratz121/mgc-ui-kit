@@ -1,3 +1,7 @@
+import {
+  logoPkMarkDark as pkMarkDark,
+  logoPkMarkWhite as pkMarkWhite,
+} from "./assets"
 import * as React from "react"
 import { ChevronDownIcon, LogOutIcon, PanelLeftIcon } from "lucide-react"
 import { cn } from "cn"
@@ -20,8 +24,6 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import pkMarkDark from "@/assets/platform/logo-pk-mark-dark.png"
-import pkMarkWhite from "@/assets/platform/logo-pk-mark-white.png"
 import { PLATFORM_MODULES, type PlatformModuleKey } from "./modules"
 
 /*
@@ -118,8 +120,9 @@ export function PlatformSidebar({
 
   const visible = modules.filter((m) => m.key === currentModule || m.url)
 
+  // Тема «Графит»: меню всегда в тёмной схеме — вторичный текст, плитки и знак «ПК» берут тёмные варианты
   return (
-    <Sidebar collapsible="offcanvas">
+    <Sidebar collapsible="offcanvas" className="dark border-r-0 text-sidebar-foreground">
       <SidebarHeader className="h-16 flex-row items-center justify-between gap-2 border-b border-sidebar-border px-4 py-0">
         <a
           href="#"
@@ -229,7 +232,7 @@ export function PlatformSidebar({
                                 }}
                                 className={cn(
                                   "relative h-auto rounded-none py-2.5 pr-4 pl-[50px] text-[15px] text-muted-foreground hover:bg-transparent hover:text-sidebar-foreground data-active:bg-transparent data-active:text-sidebar-foreground",
-                                  "data-active:before:absolute data-active:before:inset-y-1.5 data-active:before:left-0 data-active:before:w-[3px] data-active:before:rounded-r-xs data-active:before:bg-sidebar-primary"
+                                  "data-active:before:absolute data-active:before:inset-y-1.5 data-active:before:left-0.5 data-active:before:w-[5px] data-active:before:-skew-x-[14deg] data-active:before:bg-sidebar-primary"
                                 )}
                               >
                                 {page.title}
