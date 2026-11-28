@@ -13,14 +13,19 @@
 | Группа | Компоненты |
 |---|---|
 | Каркас | `SidebarProvider`, `PlatformSidebar`, `SidebarInset`, `PlatformHeader`, `ModuleSwitcher`, `ModuleProvider` / `useModule`, `ModuleTile`, `useSidebar` |
-| Кнопки и статусы | `Button` (+ `buttonVariants`), `Badge` (+ `badgeVariants`), `StatusBadge` (+ `STATUS`, `STATUS_LIST`) |
-| Формы | `Input` (v-model), `Select` + `SelectTrigger` / `SelectValue` / `SelectContent` / `SelectGroup` / `SelectItem` / `SelectLabel` / `SelectSeparator`, `Checkbox` |
-| Окна | `Dialog` + части, `DropdownMenu` + части (пункты, флажки, радио, подменю), `Popover`, `Tooltip` |
-| Данные | `Card` + части, `Table` + части, `DataTable` (+ `selectColumn`, `sortableHeader`, `DataTableColumnHeader`) |
-| Прочее | `Separator`, `Skeleton`, `cn`, `useIsMobile`, `PLATFORM_MODULES`, `MODULES_WITH_ACCENT` |
+| Между приложениями | `ModuleLink`, `RelatedRecords`, `BackLink`, `RecordPager` |
+| Кнопки | `Button` (+ `buttonVariants`), `ButtonGroup` / `ButtonGroupText`, `Toggle`, `ToggleGroup` / `ToggleGroupItem`, `AsyncButton`, `HoldButton`, `Kbd` / `KbdGroup`, `Spinner` |
+| Статусы | `Badge` (+ `badgeVariants`), `StatusBadge` (+ `STATUS`, `STATUS_LIST`), `Alert` + части, `Progress` |
+| Формы | `FieldGroup`, `Field`, `FieldLabel`, `FieldDescription`, `FieldError`, `FieldSet`, `FieldLegend`, `FieldContent`, `FieldTitle`, `FieldSeparator`, `Label`, `Input`, `Textarea`, `InputGroup` + части, `Select` + части, `NativeSelect`, `Combobox` (поиск, множественный выбор), `Checkbox`, `RadioGroup` / `RadioGroupItem`, `Switch`, `Slider`, `TagInput`, `OkNok` |
+| Даты | `Calendar`, `DatePicker`, `DateRangePicker` (+ `formatDate`, `parseDate`, `formatRange`, `rangePresets`) |
+| Окна | `Dialog`, `AlertDialog`, `Sheet`, `DropdownMenu`, `ContextMenu`, `Popover`, `HoverCard`, `Tooltip`, `Command` / `CommandDialog`, `Toaster` + `toast` |
+| Данные | `Card` + части, `StatCard`, `Table` + части, `DataTable` (+ `selectColumn`, `sortableHeader`, `DataTableColumnHeader`), `Item` + части, `Avatar` + части, `Empty` + части |
+| Структура | `Tabs`, `Accordion`, `Collapsible`, `Breadcrumb`, `Pagination`, `ScrollArea`, `ShowMoreList`, `ExpandableText`, `Separator`, `Skeleton` |
+| Прочее | `cn`, `useIsMobile`, `PLATFORM_MODULES`, `MODULES_WITH_ACCENT` |
 
-Остальные компоненты React-кита пока есть только в `@mgc/ui`. Новые компоненты Vue переносятся
-по тем же правилам (раздел «Перенос компонента» ниже).
+**Пока только в React (`@mgc/ui`):** графики (`Chart`, `ChartCard`, `InteractiveLegend` — во Vue нужна своя библиотека графиков),
+`WidgetBoard` / `KanbanBoard` / `SortableList` (перетаскивание), `Carousel`, `Resizable`, `Menubar`, `NavigationMenu`, `Drawer`,
+`InputOTP`, `AspectRatio`, мобильные компоненты (`mobile.tsx`). Переносятся по правилам раздела «Перенос компонента» ниже.
 
 ## Установка
 
@@ -48,6 +53,10 @@ npm i @mgc/ui @mgc/ui-vue
 // main.js
 import "@mgc/ui-vue/styles.css" // готовые стили + шрифты из @mgc/ui
 ```
+
+Если в проекте уже есть свой Tailwind (v3 или v4), берите `theme.css`, а не `styles.css`. В двух независимых
+сборках одинаковые утилиты перебивают друг друга: например, `flex-col` проекта отменит `sm:flex-row` компонента кита.
+Если без этого нельзя, подключайте `styles.css` последним.
 
 `styles.css` содержит сброс Tailwind (preflight). Если он мешает Vuetify, используйте вариант с Tailwind v4
 или подключайте стили только на страницах, построенных на ките.
@@ -115,6 +124,14 @@ API повторяет shadcn-vue. Отличия от React-кита в зап�
   `DropdownMenuCheckboxItem`, `DropdownMenuRadioGroup`, `Dialog` (`v-model:open`).
 - `Select` не требует `items`: `SelectValue` сам показывает подпись выбранного `SelectItem`. Значения — строки.
 - Размер карточки: `<Card data-size="sm">`.
+- `Combobox` — один компонент с пропсом `items` (`{ value, label }[]`) и `multiple`, а не набор частей, как в React.
+- `AlertDialog`: кнопки — `<AlertDialogButton cancel>Отмена</AlertDialogButton>` и `<AlertDialogButton variant="destructive">`.
+- `Sheet` — те же части, что у `Dialog`: `SheetContent side="right"`, `SheetHeader`, `SheetTitle`.
+- `Calendar` / `DatePicker` работают с обычным `Date` (без react-day-picker): неделя с понедельника, месяц и год
+  выбираются сеткой по клику на заголовок, запрет дат — функцией `disabled-date`.
+- `Toaster` ставится один раз в корне; уведомления — `toast("…")`, `toast.success(…)` из `@mgc/ui-vue` (vue-sonner).
+- `StatCard`: иконка — слот `#icon`. `ShowMoreList`: элемент — слот `#item="{ item }"`.
+- `AsyncButton :action="() => api.save()"`, `HoldButton @confirm`, `OkNok v-model`, `TagInput v-model` + `@error`.
 - `DataTable`: колонки — `ColumnDef` из `@tanstack/vue-table`, ячейки рендерятся через `h()`.
   Шапка с сортировкой — `header: sortableHeader("Часы")`. Действия в тулбаре — слот `#toolbar-actions`,
   массовые действия — слот `#bulk-actions="{ rows, clear }"`, клик по строке — `@row-click`.
@@ -133,6 +150,9 @@ API повторяет shadcn-vue. Отличия от React-кита в зап�
 - `sidebar` — постоянное меню с 1024px; класс темы (графит) применяется и в мобильной панели.
   Свёрнутое меню получает `inert`, чтобы фокус не уходил за край экрана.
 - Подсветка пунктов меню и списка — по `data-highlighted` (у Reka), а не по `:focus`.
+- Варианты `data-open`, `data-checked`, `data-active`, `data-horizontal` из темы (`shadcn/tailwind.css`) понимают и
+  атрибуты Reka (`data-state`, `data-orientation`), поэтому классы React-компонентов переносятся почти без изменений.
+- `Breadcrumb` и `Pagination` — имена ориентиров на русском («Путь», «Страницы»), в React — английские.
 - `DataTable` — фильтр по значениям сделан меню с флажками и счётчиками. В React это поповер с поиском (`Command`).
 
 ### Перенос компонента
@@ -155,18 +175,24 @@ npm run test:e2e         # Playwright + axe по витрине: desktop и mobi
 npm run test:consumer    # npm pack → установка в чистое Vue 3 + Vite приложение → те же тесты
 ```
 
-`test:consumer` собирает архивы `@mgc/ui` и `@mgc/ui-vue` в `dist-pack/`. Затем ставит их в два чистых
-приложения: с Tailwind v4 (`theme.css`) и без него (`styles.css`). В оба копируется `showcase/Demo.vue`,
-и на них запускаются те же тесты. Перед запуском соберите `@mgc/ui`: `npm run build:lib` в корне кита.
+`test:consumer` собирает архивы `@mgc/ui` и `@mgc/ui-vue` в `dist-pack/` и ставит их в два чистых приложения Vue 3 + Vite.
+В первом кит подключён через `theme.css` (Tailwind v4). Во втором — готовым `styles.css`: Tailwind приложения собирает только
+разметку самой витрины (код пакета не сканируется), а классы компонентов берутся из `styles.css`. В оба копируется
+`showcase/` (Demo.vue и страницы), и на них запускаются те же тесты. Перед запуском соберите `@mgc/ui`:
+`npm run build:lib` в корне кита.
 
-Что проверяет `tests/e2e/smoke.spec.ts`:
+Витрина разбита на страницы, как в React-ките: «Кнопки и бейджи», «Формы», «Окна и меню», «Карточки и статусы»,
+«Таблица данных», «Навигация» (адрес — `#forms` и т. п.), поиск по витрине — Ctrl+K.
 
-- меню отрисовано (знак, площадка, модули, активный раздел, пользователь, графитовая схема); на телефоне
-  открывается выезжающей панелью и закрывается по Esc;
-- компоненты на месте, страница не шире экрана, в консоли нет ошибок;
-- axe (WCAG 2.1 AA) по странице без нарушений, в том числе с выделенной строкой таблицы;
-- выбор, меню и диалог открываются, проверяются axe изнутри и закрываются по Esc;
-- поиск, фильтр по статусу и сброс в `DataTable`; меню сворачивается и разворачивается.
+Что проверяют `tests/e2e/*.spec.ts`:
+
+- `smoke` — каждая страница в обеих темах: axe (WCAG 2.1 AA) без нарушений, нет ошибок консоли и горизонтальной прокрутки;
+  меню отрисовано (знак, площадка, модули, активный раздел, пользователь, графитовая схема), переход по разделу,
+  на телефоне — выезжающая панель; меню сворачивается и разворачивается;
+- `popups` — Dialog, AlertDialog, Sheet, DropdownMenu, ContextMenu, Popover, Select, Combobox, календарь и CommandDialog
+  открываются, проходят axe изнутри и закрываются; уведомление появляется; ввод даты с клавиатуры, пресет периода,
+  TagInput (вставка списка, дубли), OkNok со стрелками, Switch, AsyncButton;
+- `table` — поиск, фильтр по статусу, сброс и выделение строк в `DataTable`.
 
 Пока модальное окно Reka открыто, фон помечен `aria-hidden`, а фокус заперт в окне (так же у Radix и shadcn).
 axe считает это нарушением `aria-hidden-focus` на фоне. Поэтому открытые окна проверяются изнутри (`include`),

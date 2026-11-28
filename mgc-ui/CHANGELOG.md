@@ -1,5 +1,20 @@
 # Changelog
 
+## @mgc/ui-vue 0.2.0 — 28.11.2026
+
+**Во Vue перенесена основная часть кита** — было 9 компонентов, стало больше 60 (docs/09-vue.md → «Что внутри»).
+- Формы: `Field*`, `Label`, `Textarea`, `InputGroup`, `NativeSelect`, `Combobox` (поиск и множественный выбор чипами),
+  `RadioGroup`, `Switch`, `Slider` (имена бегунков), `TagInput`, `OkNok`.
+- Даты: `Calendar` (неделя с понедельника, выбор месяца и года сеткой), `DatePicker` (маска ДД.ММ.ГГГГ), `DateRangePicker` (пресеты).
+- Окна: `AlertDialog`, `Sheet`, `ContextMenu`, `HoverCard`, `Command` / `CommandDialog`, `Toaster` + `toast` (vue-sonner, статусные цвета кита).
+- Отображение: `Alert` (статусные варианты), `Avatar`, `Accordion`, `Tabs` (линия — акцент модуля), `Breadcrumb`, `Pagination`,
+  `Progress` (акцент модуля), `Empty`, `Item`, `ButtonGroup`, `Toggle` / `ToggleGroup`, `Kbd`, `Spinner`, `ScrollArea`, `Collapsible`.
+- MGC: `StatCard`, `AsyncButton`, `HoldButton`, `ShowMoreList`, `ExpandableText`; навигация между приложениями —
+  `ModuleLink`, `RelatedRecords`, `BackLink`, `RecordPager`.
+- Витрина разбита на 6 страниц с поиском (Ctrl+K). Автотесты: 49 проверок — каждая страница в обеих темах (axe),
+  все окна, сценарии форм и таблицы; `test:consumer` прогоняет их на установленном архиве.
+- Пока только в React: графики, перетаскивание (WidgetBoard/Kanban), Carousel, Resizable, Menubar, NavigationMenu, Drawer, InputOTP, мобильные компоненты.
+
 ## @mgc/ui-vue 0.1.0 — 28.11.2026
 
 **Vue 3-версия кита — пакет `@mgc/ui-vue`** (`packages/ui-vue`, docs/09-vue.md). Основа: shadcn-vue (Reka UI) + Tailwind v4.

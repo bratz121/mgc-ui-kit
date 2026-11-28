@@ -1,6 +1,6 @@
 {
   "name": "@mgc/ui-vue",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "UI-кит MGC GROUP для Vue 3: каркас платформы (боковое меню, шапка, переключатель модулей) и базовые компоненты на shadcn-vue (Reka UI)",
   "type": "module",
   "license": "UNLICENSED",
@@ -43,7 +43,8 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "reka-ui": "^2.12.0",
-    "tailwind-merge": "^3.7.1"
+    "tailwind-merge": "^3.7.1",
+    "vue-sonner": "^2.0.9"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

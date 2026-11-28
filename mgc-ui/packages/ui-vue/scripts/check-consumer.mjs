@@ -1,6 +1,6 @@
 /*
  * Проверка установки: архивы @mgc/ui и @mgc/ui-vue (npm pack) ставятся в чистое приложение Vue 3 + Vite,
- * оно собирается, и на нём проходят те же автотесты (tests/e2e) — светлая и тёмная темы, axe.
+ * оно собирается, и на нём проходят те же автотесты (tests/e2e) — все страницы витрины, светлая и тёмная темы, axe.
  *
  *   npm run test:consumer                 — оба варианта CSS
  *   node scripts/check-consumer.mjs tailwind   — только проект на Tailwind v4 (@mgc/ui-vue/theme.css)
@@ -10,7 +10,7 @@
  * Приложение создаётся во временной папке и удаляется после проверки.
  */
 import { execSync, spawn } from "node:child_process"
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
@@ -53,7 +53,10 @@ for (const mode of modes) {
           devDependencies: {
             vite: `^${ver("vite")}`,
             "@vitejs/plugin-vue": `^${ver("@vitejs/plugin-vue")}`,
-            ...(mode === "tailwind" ? { tailwindcss: `^${ver("tailwindcss")}`, "@tailwindcss/vite": `^${ver("@tailwindcss/vite")}` } : {}),
+            // Tailwind нужен в обоих вариантах: страницы витрины размечены его классами (сетки, отступы).
+            // В варианте styles он собирает только разметку самого приложения — классы компонентов берутся из styles.css.
+            tailwindcss: `^${ver("tailwindcss")}`,
+            "@tailwindcss/vite": `^${ver("@tailwindcss/vite")}`,
           },
         },
         null,
@@ -62,27 +65,24 @@ for (const mode of modes) {
     )
     writeFileSync(
       join(app, "vite.config.js"),
-      mode === "tailwind"
-        ? `import tailwindcss from "@tailwindcss/vite"\nimport vue from "@vitejs/plugin-vue"\nimport { defineConfig } from "vite"\nexport default defineConfig({ plugins: [vue(), tailwindcss()] })\n`
-        : `import vue from "@vitejs/plugin-vue"\nimport { defineConfig } from "vite"\nexport default defineConfig({ plugins: [vue()] })\n`
+      `import tailwindcss from "@tailwindcss/vite"\nimport vue from "@vitejs/plugin-vue"\nimport { defineConfig } from "vite"\nexport default defineConfig({ plugins: [vue(), tailwindcss()] })\n`
     )
     writeFileSync(
       join(app, "index.html"),
       readFileSync(join(ROOT, "showcase/index.html"), "utf-8").replace("./main.ts", "/src/main.js").replace("— витрина", "— проверка установки")
     )
     mkdirSync(join(app, "src"))
-    writeFileSync(
-      join(app, "src/style.css"),
-      mode === "tailwind" ? `@import "tailwindcss";\n@import "@mgc/ui-vue/theme.css";\n@source "./";\n` : `@import "@mgc/ui-vue/styles.css";\n`
-    )
+    if (mode === "tailwind") writeFileSync(join(app, "src/style.css"), `@import "tailwindcss";\n@import "@mgc/ui-vue/theme.css";\n@source "./";\n`)
     writeFileSync(
       join(app, "src/main.js"),
       readFileSync(join(ROOT, "showcase/main.ts"), "utf-8").replace('import App from "./App.vue"', 'import App from "./Demo.vue"')
     )
-    // Тот же Demo.vue, что на витрине: импорт "@mgc/ui-vue" теперь — установленный архив
+    // Та же витрина (Demo.vue + pages/): импорт "@mgc/ui-vue" теперь — установленный архив
     copyFileSync(join(ROOT, "showcase/Demo.vue"), join(app, "src/Demo.vue"))
+    cpSync(join(ROOT, "showcase/pages"), join(app, "src/pages"), { recursive: true })
 
     run("npm install --no-audit --no-fund --loglevel=error", app)
+    if (mode === "styles") writeFileSync(join(app, "src/style.css"), stylesModeCss(app))
     run("npm run build", app)
 
     const preview = spawn("npm run preview", { cwd: app, shell: true, stdio: "ignore" })
@@ -96,6 +96,37 @@ for (const mode of modes) {
   } finally {
     rmSync(app, { recursive: true, force: true })
   }
+}
+
+/*
+ * Вариант без Tailwind: компоненты кита — только из готового styles.css.
+ * Страницы витрины размечены классами Tailwind (сетки, отступы) — это стили самого приложения, их собирает Tailwind
+ * приложения, но без классов, которые уже есть в styles.css (@source not inline). Иначе две сборки перебивают друг друга:
+ * flex-col приложения отменил бы sm:flex-row кита. Код пакета Tailwind приложения не сканирует (source(none) + @source "./").
+ */
+function stylesModeCss(app) {
+  const kit = readFileSync(join(app, "node_modules/@mgc/ui-vue/dist/styles.css"), "utf-8")
+  const classes = new Set()
+  // имена классов из селекторов: .sm\:flex-row → sm:flex-row
+  for (const m of kit.matchAll(/\.((?:\\.|[\w-])+)/g)) classes.add(m[1].replace(/\\(.)/g, "$1"))
+  const list = [...classes].filter((c) => !c.includes('"')).join(" ")
+  // Слой app объявлен после слоёв styles.css — классы приложения (max-lg:hidden) сильнее классов кита на том же элементе
+  return `@import "@mgc/ui-vue/styles.css";
+/* Разметка самой витрины — стили приложения, без классов кита */
+@import "tailwindcss/theme.css" layer(app-theme);
+@import "tailwindcss/utilities.css" layer(app) source(none);
+@theme inline {
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-module-strong: var(--module-strong);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-destructive: var(--destructive);
+}
+@source "./";
+@source not inline("${list}");
+`
 }
 
 async function waitFor(url, ms = 60_000) {
