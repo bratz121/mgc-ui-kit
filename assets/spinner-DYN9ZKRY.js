@@ -1,0 +1,1 @@
+import{Sa as e,io as t,xa as n}from"./index-BeoINo5G.js";var r=n();function i({className:n,...i}){return(0,r.jsx)(t,{"data-slot":`spinner`,role:`status`,"aria-label":`Загрузка`,className:e(`size-4 animate-spin`,n),...i})}export{i as t};

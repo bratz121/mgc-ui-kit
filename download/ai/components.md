@@ -1,0 +1,123 @@
+# Компоненты: что на что менять
+
+Импорт всегда один: `import { Button, DataTable } from "@mgc/ui"`. Пропсы смотри в `node_modules/@mgc/ui/dist/**/*.d.ts`,
+вид и код примеров — на витрине https://bratz121.github.io/mgc-ui-kit/ (страница указана в скобках).
+
+## Замены
+
+| В проекте | В ките |
+|---|---|
+| Кнопка; кнопка с загрузкой; опасное действие с удержанием | `Button`; `AsyncButton`; `HoldButton` (#buttons) |
+| Поле с подписью и ошибкой | `Field` + `FieldLabel` + `Input` / `Textarea` + `FieldError` (#forms) |
+| Выпадающий список: короткий; с поиском или мультивыбором | `Select`; `Combobox` (#dropdowns) |
+| Дата; период; несколько значений; PIN | `DatePicker`; `DateRangePicker`; `TagInput`; `InputOTP` (#inputs) |
+| Флажок, переключатель, «ОК / НОК» | `Checkbox`, `RadioGroup`, `Switch`, `OkNok` (#selection) |
+| Реестр, журнал, любой список с фильтрами | `DataTable` (#tables) |
+| Короткий список без фильтров, до 10 строк | `Table` + `TableCaption` (#tables) |
+| Статус | `StatusBadge` (#statuses) |
+| Показатель, KPI | `StatCard` с `chart` (#cards) |
+| График | `ChartCard` + `ChartContainer` + Recharts (#charts) |
+| Окно; подтверждение опасного действия; запись сбоку | `Dialog`; `AlertDialog`; `Sheet` (#overlays) |
+| Меню действий строки | `DropdownMenu` на кнопке «⋯» (#dropdowns) |
+| Уведомление о результате | `toast` (#feedback) |
+| Загрузка; пусто; прогресс | `Skeleton`; `Empty`; `Progress` (#feedback) |
+| Переход в другой модуль | `ModuleLink`, `ModuleSwitcher` (#navigation) |
+| Телефон: шапка, нижнее меню, панель действий, клавиатура | `MobileHeader`, `BottomNav`, `ActionBar`, `Numpad` (#mobile-components) |
+| Канбан, сортировка, сетка виджетов | `KanbanBoard`, `SortableList`, `WidgetBoard` (#widgets) |
+
+Если подходящего компонента нет, собери свой из примитивов кита на его токенах и внеси его в журнал.
+
+## Отличия от привычного shadcn/ui
+
+Кит построен на Base UI, а не на Radix:
+
+- Триггер получает элемент через `render`: `<DialogTrigger render={<Button />}>Открыть</DialogTrigger>`.
+  Ссылке в виде кнопки добавь `nativeButton={false}`.
+- `Select` требует `items={[{ value, label }]}`. «Не выбрано» — это элемент с `value: null`.
+- В `ToggleGroup` значение всегда массив: `defaultValue={["shift"]}`.
+- Подпись связывай с полем: `FieldLabel htmlFor` + `id` на поле, `SelectTrigger` или `ComboboxInput`.
+  Для ошибки нужны `data-invalid` на `Field`, `aria-invalid` на поле и текст в `FieldError`.
+
+## DataTable
+
+```tsx
+"use client"
+
+import { DataTable, DataTableColumnHeader, StatusBadge, toast, type ColumnDef, type Status } from "@mgc/ui"
+
+type Order = { id: string; equipment: string; downtime: number; createdTs: number; status: Status }
+
+const columns: ColumnDef<Order, unknown>[] = [
+  {
+    accessorKey: "id",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Номер" />,
+    meta: { label: "Номер", mobile: "subtitle" },
+  },
+  {
+    accessorKey: "equipment",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Оборудование" />,
+    meta: { label: "Оборудование", mobile: "title", grow: true, filter: "text" },
+  },
+  {
+    accessorKey: "downtime",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Простой, мин" />,
+    meta: { label: "Простой", align: "right", filter: "range", unit: "мин", priority: 1 },
+  },
+  {
+    accessorKey: "createdTs",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Создана" />,
+    cell: ({ row }) => new Date(row.original.createdTs).toLocaleDateString("ru-RU"),
+    meta: { label: "Создана", filter: "date", priority: 2 },
+  },
+  {
+    accessorKey: "status",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Статус" />,
+    cell: ({ row }) => <StatusBadge status={row.original.status} />,
+    meta: { label: "Статус", mobile: "badge", filter: "select" },
+  },
+]
+
+export function OrdersTable({ rows, loading }: { rows: Order[]; loading: boolean }) {
+  return (
+    <DataTable
+      columns={columns}
+      data={rows}
+      getRowId={(row) => row.id}
+      loading={loading}
+      caption="Реестр заявок"
+      stickyHeader={64}
+      onRowClick={(row) => toast(`Открыта заявка ${row.id}`)}
+    />
+  )
+}
+```
+
+- Таблица сама подстраивается под ширину: первой скрывается колонка с наибольшим `priority`. Колонки без него
+  остаются всегда. Название отметь `grow`, роли в карточке для телефона задай через `mobile`.
+- Значение колонки с `filter: "date"` — время в миллисекундах. Преобразуй его при подготовке данных.
+- Фильтры, сортировка и страницы работают **в браузере**, по загруженным строкам. Если сервер отдаёт данные
+  постранично, оставь серверную загрузку проекта, выводи строки через `Table`, а управление собери из `Input`,
+  `Select` и `Pagination`. Иначе поиск будет видеть только текущую страницу.
+- Одно поле фильтруется в одном месте: либо `meta.filter` в шапке колонки, либо `facets` над таблицей.
+
+## Статусы
+
+Создай в проекте одну функцию «статус из API → статус кита»: `new`, `in_progress`, `waiting`, `done`, `stopped`,
+`cancelled`. Название из проекта передавай в `label`: `<StatusBadge status="stopped" label="Авария" />`.
+Для неизвестного значения показывай `<Badge variant="outline">` с исходным текстом, чтобы новый статус было видно.
+
+## Графики
+
+- `ChartCard` получает `data` и `columns` и сам добавляет табличный вид.
+- Линии рисуй с `type="linear"`. План показывай засечкой: `<Scatter dataKey="plan" shape={<PlanTick />} />`
+  внутри `ComposedChart`.
+- Деления оси бери из `niceTicks(max)`, а верх `domain` приравняй к последнему делению.
+- Цвета серий задавай через `--chart-1` … `--chart-5` в `ChartConfig` и обращайся к ним как `var(--color-<ключ>)`.
+
+## Оформление
+
+- Цвета — только токены кита. Акцент модуля — `module-strong`, `module-soft`, `module-solid`.
+  Красный (`brand`, `destructive`) оставь для бренда и критичного; главная кнопка графитовая (`variant="default"`).
+- Весь текст, включая `sr-only` и `aria-label`, — на языке проекта. Числа форматируй через `toLocaleString("ru-RU")`,
+  даты — как `ДД.ММ.ГГГГ`.
+- Кнопке-иконке задай `aria-label`. Если у кнопки есть видимый текст, доступное имя должно содержать его дословно.
