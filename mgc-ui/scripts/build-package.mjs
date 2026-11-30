@@ -295,6 +295,24 @@ const figma = {
 }
 write("figma-tokens.json", JSON.stringify(figma, null, 2) + "\n")
 
+/* ── Правила расположения для ИИ-агента: из docs/04-patterns.md, один источник ── */
+const patterns = read(join(ROOT, "docs/04-patterns.md"))
+const section = (title) => {
+  const start = patterns.indexOf(`\n## ${title}`)
+  if (start < 0) throw new Error(`docs/04-patterns.md: нет раздела «${title}» — он нужен для packages/ui/ai/layout.md`)
+  const end = patterns.indexOf("\n## ", start + 4)
+  return patterns.slice(start + 1, end < 0 ? undefined : end).trim()
+}
+writeFileSync(
+  join(PKG, "ai/layout.md"),
+  `<!-- Сгенерировано scripts/build-package.mjs из docs/04-patterns.md. Не править руками. -->
+
+${section("Расположение элементов (макеты)")}
+
+${section("Версия приложения")}
+`
+)
+
 /* ── README пакета ──────────────────────────────────────────────────────── */
 copyFileSync(join(ROOT, "docs/08-package.md"), join(PKG, "README.md"))
 console.log(`@mgc/ui ${uiPkg.version}: готово → packages/ui`)

@@ -9,6 +9,22 @@ npm i @mgc/ui
 Зависимости кита (Base UI, Recharts, TanStack Table, dnd-kit, lucide и др.) ставятся вместе с пакетом.
 React 19 нужен только React-проектам: Vue-проектам пакет отдаёт CSS и темы без React.
 
+## Настройка с помощью ИИ
+
+Самый простой способ перевести проект на кит: на странице витрины «Установка → Настроить с помощью ИИ» выбрать модуль,
+скопировать запрос и вставить его в ИИ-агент (Claude Code, Cursor, Copilot), открытый в папке проекта.
+
+| Файл | Что в нём |
+|---|---|
+| `AGENTS.md` | 10 шагов от описи экранов до отчёта; у каждого шага есть условие «Готово» |
+| `ai/react.md`, `ai/vue.md` | Подключение под стек; агент читает только файл своего стека |
+| `ai/components.md` | Что на что менять, отличия Base UI, таблицы, статусы, графики |
+| `ai/layout.md` | Места элементов на экране. Собирается из `docs/04-patterns.md`, руками не правится |
+
+Файлы лежат в пакете (`node_modules/@mgc/ui/`) и на сайте (`/download/`). Адрес последней версии — в `/download/latest.json`.
+Исходники — `packages/ui/AGENTS.md` и `packages/ui/ai/`. Примеры кода в них должны собираться как есть: после правки
+проверьте их в чистых проектах Vite и Next.js.
+
 ## Что внутри
 
 | Импорт | Для чего |
@@ -107,6 +123,16 @@ import "@mgc/ui/fonts.css"
 Плагин **Tokens Studio** → Load from file → `node_modules/@mgc/ui/dist/figma-tokens.json`
 (или файл из витрины). Наборы: `brand`, `core`, `light`, `dark`, `modules`; темы «MGC · светлая» и «MGC · тёмная».
 
+## Установка с сайта витрины (до публикации в Gitea)
+
+Архив пакета лежит на сайте витрины, страница «Установка» показывает готовую команду:
+
+```bash
+npm i https://bratz121.github.io/mgc-ui-kit/download/mgc-ui-<версия>.tgz
+```
+
+Там же можно скачать отдельно `tokens.css`, `vuetify.js`, `tailwind-preset.cjs`, `figma-tokens.json`.
+
 ## Установка из Gitea
 
 Пакет публикуется в npm-реестр Gitea организации. В проекте рядом с `package.json` — `.npmrc`:
@@ -122,9 +148,13 @@ import "@mgc/ui/fonts.css"
 
 ```bash
 npm run build:lib     # packages/ui/dist: JS + типы, styles/theme/tokens/fonts.css, vuetify, preset, figma
-npm run pack:lib      # dist-pack/mgc-ui-<версия>.tgz — проверить установку локально
+npm run pack:lib      # dist-pack/mgc-ui-<версия>.tgz + файлы для скачивания в public/download
+npm run build:pages   # витрина для GitHub Pages (base /mgc-ui-kit/) вместе с файлами для скачивания
 cd packages/ui && npm publish   # нужен .npmrc с токеном write:package
 ```
+
+Опубликованную версию не меняйте: любая правка пакета — новый номер. Старые архивы `download/mgc-ui-*.tgz` на сайте
+сохраняйте: на них ссылаются lock-файлы проектов, и без архива `npm ci` упадёт.
 
 Версия пакета берётся из `package.json` кита. Что изменилось — `CHANGELOG.md`.
 Перед публикацией: `npm run build && npm run lint && npm run test:e2e`.

@@ -8,7 +8,7 @@
 - Триггеры: `render={<Button />}`, не `asChild`. Select требует `items`. ToggleGroup: `defaultValue` — массив.
 - Формы — `FieldGroup` + `Field`; ошибки — `data-invalid` + `aria-invalid` + `FieldError`.
 - Все тексты, включая `sr-only`, — на русском. Числа `toLocaleString("ru-RU")`, даты `ДД.ММ.ГГГГ`.
-- Боковое меню — `PlatformSidebar` (структура как в текущих `SideBar.vue`), не менять общий вид.
+- Боковое меню — `PlatformSidebar`: структура как в текущих `SideBar.vue` (площадка → модули → разделы → пользователь), вид — плавающая графитовая панель с деревом разделов и рельсом (docs/04-patterns.md). Структуру не менять.
 - Новые компоненты shadcn: `NODE_USE_ENV_PROXY=1 npx shadcn@latest add <name>`.
 - Каждое изменение компонента/токена → раздел в `docs/` + пример на витрине + `CHANGELOG.md`.
 - Проверка: `npm run build && npm run lint && npm run test:e2e` (docs/07-testing.md).

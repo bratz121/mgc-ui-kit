@@ -44,6 +44,9 @@ export default defineConfig({
     },
     rolldownOptions: {
       external: isExternal,
+      // Сборщик убирает "use client" из исходников при склейке в один файл — возвращаем метку всему пакету,
+      // иначе серверные страницы Next.js (App Router) падают на импорте компонентов.
+      output: { banner: '"use client";' },
     },
   },
 })

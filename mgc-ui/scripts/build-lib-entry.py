@@ -54,6 +54,10 @@ lines += [
     'export { ThemeProvider, useTheme } from "../components/theme-provider"',
     'export { cn } from "cn"',
     "",
+    "// Та же копия, что внутри кита: вторая копия sonner уведомления не покажет",
+    'export { toast } from "sonner"',
+    'export type { ColumnDef } from "@tanstack/react-table"',
+    "",
 ]
 
 dups = {k: sorted(v) for k, v in owners.items() if len(v) > 1}

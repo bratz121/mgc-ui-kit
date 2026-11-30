@@ -30,6 +30,19 @@ function isTheme(value: string | null): value is Theme {
   return THEME_VALUES.includes(value as Theme)
 }
 
+/** Сохранённая тема; на сервере и при недоступном хранилище — null. */
+function readStoredTheme(storageKey: string): Theme | null {
+  if (typeof window === "undefined") return null
+  try {
+    const stored = localStorage.getItem(storageKey)
+    return isTheme(stored) ? stored : null
+  } catch {
+    return null
+  }
+}
+
+const noSubscribe = () => () => {}
+
 function getSystemTheme(): ResolvedTheme {
   if (window.matchMedia(COLOR_SCHEME_QUERY).matches) {
     return "dark"
@@ -83,14 +96,16 @@ export function ThemeProvider({
   disableTransitionOnChange = true,
   ...props
 }: ThemeProviderProps) {
-  const [theme, setThemeState] = React.useState<Theme>(() => {
-    const storedTheme = localStorage.getItem(storageKey)
-    if (isTheme(storedTheme)) {
-      return storedTheme
-    }
-
-    return defaultTheme
-  })
+  const [theme, setThemeState] = React.useState<Theme>(
+    () => readStoredTheme(storageKey) ?? defaultTheme
+  )
+  // MGC: сервер не знает сохранённую тему. На время гидратации отдаём defaultTheme, как на сервере,
+  // иначе React сообщит о расхождении разметки. Сам класс темы ставится сразу, по сохранённому значению.
+  const hydrated = React.useSyncExternalStore(
+    noSubscribe,
+    () => true,
+    () => false
+  )
 
   const setTheme = React.useCallback(
     (nextTheme: Theme) => {
@@ -205,10 +220,10 @@ export function ThemeProvider({
 
   const value = React.useMemo(
     () => ({
-      theme,
+      theme: hydrated ? theme : defaultTheme,
       setTheme,
     }),
-    [theme, setTheme]
+    [hydrated, theme, defaultTheme, setTheme]
   )
 
   return (

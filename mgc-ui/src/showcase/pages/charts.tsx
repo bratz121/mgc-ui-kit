@@ -12,6 +12,7 @@ import {
   LineChart,
   Pie,
   PieChart,
+  ReferenceArea,
   ReferenceLine,
   Scatter,
   ScatterChart,
@@ -21,6 +22,7 @@ import {
 } from "recharts"
 
 import { ChartCard } from "@/components/mgc/chart-card"
+import { niceTicks, PlanTick, ThresholdSplit } from "@/components/mgc/chart-kit"
 import {
   ChartContainer,
   ChartLegend,
@@ -35,6 +37,7 @@ import { DocPage, DocSection, Example, PropsTable, Rules } from "../doc"
  * Спецификация марок (dataviz/marks-and-anatomy):
  *   столбец ≤ 24px, скругление 4px только у конца данных; линия 2px; маркер r ≥ 4 с кольцом 2px;
  *   заливка площади 10%; сетка — сплошная 1px, только горизонтальная; одна ось Y.
+ * Линии — ломаные (type="linear"); план — засечкой (PlanTick); шаги оси — круглые (niceTicks).
  */
 export const BAR_MAX = 24
 export const BAR_RADIUS: [number, number, number, number] = [4, 4, 0, 0]
@@ -53,7 +56,8 @@ const OUTPUT = [
 ]
 const outputConfig = {
   fact: { label: "Факт", color: "var(--chart-1)" },
-  plan: { label: "План", color: "var(--chart-4)" },
+  // план — засечкой цветом текста: это ориентир, а не вторая серия
+  plan: { label: "План", color: "var(--foreground)" },
 } satisfies ChartConfig
 
 const DOWNTIME_REASONS = [
@@ -112,6 +116,7 @@ const shareConfig = {
 } satisfies ChartConfig
 
 const COMBO = OUTPUT.map((d, i) => ({ ...d, cum: OUTPUT.slice(0, i + 1).reduce((s, x) => s + x.fact, 0) }))
+const COMBO_TICKS = niceTicks(Math.max(...COMBO.map((d) => d.cum)), 4)
 
 const SCATTER = [
   [1200, 1], [2400, 2], [3100, 2], [4200, 3], [5100, 5], [6400, 4], [7000, 7], [8200, 6], [9100, 9], [10400, 8], [11800, 12], [12500, 10],
@@ -127,18 +132,21 @@ const HEAT = DAYS.map((d, di) => ({
 
 /* ── Графики (экспортируются для шаблонов) ── */
 
+const OUTPUT_TICKS = niceTicks(Math.max(...OUTPUT.flatMap((d) => [d.plan, d.fact])), 6)
+
 export function OutputChart() {
   return (
     <ChartContainer config={outputConfig} className="aspect-auto h-64 w-full">
-      <BarChart data={OUTPUT} barGap={2} accessibilityLayer>
+      <ComposedChart data={OUTPUT} accessibilityLayer>
         <CartesianGrid vertical={false} />
         <XAxis dataKey="day" {...axis} />
-        <YAxis {...axis} width={44} tickFormatter={nf} />
+        <YAxis {...axis} width={48} tickFormatter={nf} ticks={OUTPUT_TICKS} domain={[0, OUTPUT_TICKS.at(-1)!]} />
         <ChartTooltip cursor={{ fill: "var(--muted)" }} content={<ChartTooltipContent />} />
         <ChartLegend content={<ChartLegendContent />} />
-        <Bar dataKey="fact" fill="var(--color-fact)" radius={BAR_RADIUS} maxBarSize={BAR_MAX} />
-        <Bar dataKey="plan" fill="var(--color-plan)" radius={BAR_RADIUS} maxBarSize={BAR_MAX} />
-      </BarChart>
+        <Bar dataKey="fact" fill="var(--color-fact)" radius={BAR_RADIUS} maxBarSize={36} />
+        {/* план — засечкой поверх столбика: сразу видно, дотянул факт или нет */}
+        <Scatter dataKey="plan" fill="var(--color-plan)" shape={<PlanTick size={40} />} legendType="plainline" />
+      </ComposedChart>
     </ChartContainer>
   )
 }
@@ -149,12 +157,15 @@ export function OeeChart({ height = "h-64" }: { height?: string }) {
       <LineChart data={OEE} accessibilityLayer margin={{ right: 12 }}>
         <CartesianGrid vertical={false} />
         <XAxis dataKey="d" {...axis} minTickGap={16} />
-        <YAxis {...axis} width={36} domain={[40, 100]} tickFormatter={(v) => `${v}%`} />
-        <ReferenceLine y={85} stroke="var(--muted-foreground)" strokeDasharray="0" label={{ value: "Цель 85%", position: "insideTopRight", fill: "var(--muted-foreground)", fontSize: 11 }} />
+        {/* ширина 48 — «100%» помещается целиком (при 36 обрезалась первая цифра) */}
+        <YAxis {...axis} width={48} domain={[40, 100]} ticks={[40, 60, 80, 100]} tickFormatter={(v) => `${v}%`} />
+        {/* зона ниже цели подсвечена: отрезки линий, попавшие в неё, — ниже нормы */}
+        <ReferenceArea y1={40} y2={85} fill="var(--destructive)" fillOpacity={0.06} ifOverflow="hidden" />
+        <ReferenceLine y={85} stroke="var(--destructive)" strokeOpacity={0.6} strokeDasharray="4 3" label={{ value: "Цель 85%", position: "insideTopRight", fill: "var(--muted-foreground)", fontSize: 12 }} />
         <ChartTooltip content={<ChartTooltipContent indicator="line" />} />
         <ChartLegend content={<ChartLegendContent />} />
         {(["l1", "l2", "weld"] as const).map((k) => (
-          <Line key={k} dataKey={k} type="monotone" stroke={`var(--color-${k})`} strokeWidth={2} dot={false}
+          <Line key={k} dataKey={k} type="linear" stroke={`var(--color-${k})`} strokeWidth={2} dot={false}
             activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--card)" }} />
         ))}
       </LineChart>
@@ -287,10 +298,20 @@ export function ChartsPage() {
             <AreaChart data={HOURLY} accessibilityLayer margin={{ right: 12 }}>
               <CartesianGrid vertical={false} />
               <XAxis dataKey="h" {...axis} />
-              <YAxis {...axis} width={36} domain={[0, 200]} />
-              <ReferenceLine y={150} stroke="var(--muted-foreground)" label={{ value: "Норма", position: "insideTopRight", fill: "var(--muted-foreground)", fontSize: 11 }} />
+              <ThresholdSplit id="hourly" values={HOURLY.map((d) => d.out)} threshold={150} />
+              <YAxis {...axis} width={40} domain={[0, 200]} ticks={[0, 50, 100, 150, 200]} />
+              <ReferenceLine y={150} stroke="var(--muted-foreground)" strokeDasharray="4 3" label={{ value: "Норма 150", position: "insideTopRight", fill: "var(--muted-foreground)", fontSize: 12 }} />
               <ChartTooltip content={<ChartTooltipContent indicator="line" />} />
-              <Area dataKey="out" type="monotone" stroke="var(--color-out)" strokeWidth={2} fill="var(--color-out)" fillOpacity={0.1}
+              {/* ниже нормы — красным: отрезки линии и точки часов, где норма не выполнена */}
+              <Area dataKey="out" type="linear" stroke="url(#hourly-line)" strokeWidth={2} fill="var(--color-out)" fillOpacity={0.08}
+                // у площади value — пара [основание, значение], поэтому берём значение из строки данных
+                dot={(d: { cx?: number; cy?: number; payload?: { out: number }; index?: number }) =>
+                  d.payload && d.payload.out < 150 && d.cx !== undefined && d.cy !== undefined ? (
+                    <circle key={d.index} cx={d.cx} cy={d.cy} r={4} fill="var(--destructive)" stroke="var(--card)" strokeWidth={2} />
+                  ) : (
+                    <g key={d.index} />
+                  )
+                }
                 activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--card)" }} />
             </AreaChart>
           </ChartContainer>
@@ -333,11 +354,11 @@ export function ChartsPage() {
             <ComposedChart data={COMBO} accessibilityLayer margin={{ right: 12 }}>
               <CartesianGrid vertical={false} />
               <XAxis dataKey="day" {...axis} />
-              <YAxis {...axis} width={48} tickFormatter={nf} />
+              <YAxis {...axis} width={52} tickFormatter={nf} ticks={COMBO_TICKS} domain={[0, COMBO_TICKS.at(-1)!]} />
               <ChartTooltip content={<ChartTooltipContent />} />
               <ChartLegend content={<ChartLegendContent />} />
               <Bar dataKey="fact" fill="var(--color-fact)" radius={BAR_RADIUS} maxBarSize={BAR_MAX} />
-              <Line dataKey="cum" type="monotone" stroke="var(--color-cum)" strokeWidth={2} dot={{ r: 4, strokeWidth: 2, stroke: "var(--card)", fill: "var(--color-cum)" }} />
+              <Line dataKey="cum" type="linear" stroke="var(--color-cum)" strokeWidth={2} dot={{ r: 4, strokeWidth: 2, stroke: "var(--card)", fill: "var(--color-cum)" }} />
             </ComposedChart>
           </ChartContainer>
         </ChartCard>
@@ -377,25 +398,23 @@ export function ChartsPage() {
           className="block"
           code={`const config = {
   fact: { label: "Факт", color: "var(--chart-1)" },
-  plan: { label: "План", color: "var(--chart-4)" },
+  plan: { label: "План", color: "var(--foreground)" },
 } satisfies ChartConfig
 
 <ChartCard title="Выпуск: план и факт" description="Текущая неделя, шт" data={data} columns={columns}>
   <ChartContainer config={config} className="aspect-auto h-64 w-full">
-    <BarChart data={data} barGap={2} accessibilityLayer>
+    <ComposedChart data={data} accessibilityLayer>
       <CartesianGrid vertical={false} />
       <XAxis dataKey="day" tickLine={false} axisLine={false} />
-      <YAxis tickLine={false} axisLine={false} width={44} />
+      <YAxis tickLine={false} axisLine={false} width={48} ticks={niceTicks(max, 6)} />
       <ChartTooltip cursor={{ fill: "var(--muted)" }} content={<ChartTooltipContent />} />
       <ChartLegend content={<ChartLegendContent />} />
-      <Bar dataKey="fact" fill="var(--color-fact)" radius={[4, 4, 0, 0]} maxBarSize={24} />
-      <Bar dataKey="plan" fill="var(--color-plan)" radius={[4, 4, 0, 0]} maxBarSize={24} />
-    </BarChart>
+      <Bar dataKey="fact" fill="var(--color-fact)" radius={[4, 4, 0, 0]} maxBarSize={36} />
+      <Scatter dataKey="plan" fill="var(--color-plan)" shape={<PlanTick size={40} />} />  {/* план — засечкой */}
+    </ComposedChart>
   </ChartContainer>
 </ChartCard>`}
-        >
-          <span className="text-sm text-muted-foreground">Полный шаблон — по кнопке «Код».</span>
-        </Example>
+        />
       </DocSection>
 
       <Rules

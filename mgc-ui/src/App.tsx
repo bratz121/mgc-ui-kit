@@ -2,9 +2,7 @@ import * as React from "react"
 import { ArrowLeftIcon, ArrowRightIcon, FileTextIcon, MonitorIcon, MoonIcon, SearchIcon, SunIcon } from "lucide-react"
 
 import { PlatformHeader } from "@/components/platform/platform-header"
-import { PlatformSidebar } from "@/components/platform/platform-sidebar"
 import { useTheme } from "@/components/theme-provider"
-import { Badge } from "@/components/ui/badge"
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -26,28 +24,47 @@ import {
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { ChartsPage } from "@/showcase/pages/charts"
-import { CardsPage, FeedbackPage, FormsPage, StatusesPage } from "@/showcase/pages/components"
-import { AccentsPage } from "@/showcase/pages/accents"
-import { AnalyticsPage } from "@/showcase/pages/analytics"
-import { ButtonsPage } from "@/showcase/pages/buttons"
-import { ControlsPage } from "@/showcase/pages/controls"
-import { NavigationPage } from "@/showcase/pages/navigation"
 import { ModuleSwitcher } from "@/components/platform/cross-nav"
 import { useModule } from "@/components/platform/module-context"
-import { DialogsPage } from "@/showcase/pages/dialogs"
-import { DropdownsPage } from "@/showcase/pages/dropdowns"
-import { ColorsPage, LogoPage, OverviewPage, TypographyPage } from "@/showcase/pages/foundations"
-import { IconsPage } from "@/showcase/pages/icons"
-import { MobileComponentsPage, MobileScreensPage } from "@/showcase/pages/mobile"
-import { InputsPage, LayoutPage } from "@/showcase/pages/more"
-import { TablesPage } from "@/showcase/pages/tables"
-import { DashboardTemplate, RegistryTemplate } from "@/showcase/pages/templates"
-import { WidgetsPage } from "@/showcase/pages/widgets"
 import type { ShowcasePage } from "@/showcase/registry"
+import { PlatformSidebar } from "@/components/platform/platform-sidebar"
+
+/* Страницы витрины грузятся по запросу: каждая — отдельный файл, основной бандл не тянет все сразу. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function lazyPage<K extends string>(load: () => Promise<Record<K, React.ComponentType<any>>>, name: K) {
+  return React.lazy(() => load().then((m) => ({ default: m[name] })))
+}
+const ChartsPage = lazyPage(() => import("@/showcase/pages/charts"), "ChartsPage")
+const CardsPage = lazyPage(() => import("@/showcase/pages/components"), "CardsPage")
+const FeedbackPage = lazyPage(() => import("@/showcase/pages/components"), "FeedbackPage")
+const FormsPage = lazyPage(() => import("@/showcase/pages/components"), "FormsPage")
+const StatusesPage = lazyPage(() => import("@/showcase/pages/components"), "StatusesPage")
+const AccentsPage = lazyPage(() => import("@/showcase/pages/accents"), "AccentsPage")
+const AnalyticsPage = lazyPage(() => import("@/showcase/pages/analytics"), "AnalyticsPage")
+const ButtonsPage = lazyPage(() => import("@/showcase/pages/buttons"), "ButtonsPage")
+const ControlsPage = lazyPage(() => import("@/showcase/pages/controls"), "ControlsPage")
+const NavigationPage = lazyPage(() => import("@/showcase/pages/navigation"), "NavigationPage")
+const DialogsPage = lazyPage(() => import("@/showcase/pages/dialogs"), "DialogsPage")
+const DropdownsPage = lazyPage(() => import("@/showcase/pages/dropdowns"), "DropdownsPage")
+const ColorsPage = lazyPage(() => import("@/showcase/pages/foundations"), "ColorsPage")
+const LogoPage = lazyPage(() => import("@/showcase/pages/foundations"), "LogoPage")
+const OverviewPage = lazyPage(() => import("@/showcase/pages/foundations"), "OverviewPage")
+const TypographyPage = lazyPage(() => import("@/showcase/pages/foundations"), "TypographyPage")
+const IconsPage = lazyPage(() => import("@/showcase/pages/icons"), "IconsPage")
+const InstallPage = lazyPage(() => import("@/showcase/pages/install"), "InstallPage")
+const MobileComponentsPage = lazyPage(() => import("@/showcase/pages/mobile"), "MobileComponentsPage")
+const MobileScreensPage = lazyPage(() => import("@/showcase/pages/mobile"), "MobileScreensPage")
+const InputsPage = lazyPage(() => import("@/showcase/pages/more"), "InputsPage")
+const LayoutPage = lazyPage(() => import("@/showcase/pages/more"), "LayoutPage")
+const TablesPage = lazyPage(() => import("@/showcase/pages/tables"), "TablesPage")
+const LayoutsPage = lazyPage(() => import("@/showcase/pages/layouts"), "LayoutsPage")
+const DashboardTemplate = lazyPage(() => import("@/showcase/pages/templates"), "DashboardTemplate")
+const RegistryTemplate = lazyPage(() => import("@/showcase/pages/templates"), "RegistryTemplate")
+const WidgetsPage = lazyPage(() => import("@/showcase/pages/widgets"), "WidgetsPage")
 
 const PAGES: ShowcasePage[] = [
   { id: "overview", title: "Обзор", summary: "Что внутри кита и как им пользоваться", render: (go) => <OverviewPage go={go} pages={PAGES} /> },
+  { id: "install", title: "Установка", summary: "Откуда скачать кит и как подключить в React, Next.js, Vue, Vuetify, Figma", keywords: ["npm", "пакет", "@mgc/ui", "скачать", "подключить", "установить", "vuetify", "tailwind", "figma", "gitea"], render: () => <InstallPage /> },
 
   { id: "colors", title: "Цвета", group: "Основы", summary: "Палитра брендбука, семантические токены, статусы, графики", keywords: ["токены", "palette", "oklch", "тёмная тема"], render: () => <ColorsPage /> },
   { id: "typography", title: "Типографика", group: "Основы", summary: "IBM Plex Sans и Mono, шкала, цифры", keywords: ["шрифт", "font", "plex"], render: () => <TypographyPage /> },
@@ -74,23 +91,35 @@ const PAGES: ShowcasePage[] = [
   { id: "mobile-components", title: "Компоненты", group: "Мобильная версия", summary: "Шапка, нижнее меню, панель действий, FAB, клавиатура терминала", keywords: ["MobileHeader", "BottomNav", "ActionBar", "Fab", "Numpad", "мобильный", "телефон", "терминал"], render: () => <MobileComponentsPage /> },
   { id: "mobile-screens", title: "Экраны", group: "Мобильная версия", summary: "Заявки, сводка смены, простой, PIN, события", keywords: ["мобильный", "телефон", "экран"], render: () => <MobileScreensPage /> },
 
+  { id: "layouts", title: "Макеты и расположение", group: "Шаблоны", summary: "Где что стоит на экране: меню, пользователь и роль, выход, шапка, кнопки, телефон и терминал", keywords: ["макет", "layout", "расположение", "шапка", "header", "пользователь", "роль", "выход", "logout", "каркас", "кнопки", "где"], render: () => <LayoutsPage /> },
   { id: "tpl-dashboard", title: "Дашборд", group: "Шаблоны", summary: "Сводка по заводу", keywords: ["шаблон", "dashboard"], render: () => <DashboardTemplate /> },
   { id: "tpl-registry", title: "Реестр заявок", group: "Шаблоны", summary: "Список с фильтрами и массовыми действиями", keywords: ["шаблон", "реестр"], render: () => <RegistryTemplate /> },
 ]
+
+function PageLoading() {
+  return (
+    <div role="status" aria-label="Загрузка страницы" className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 py-10 md:px-8">
+      <div className="h-10 w-64 animate-pulse rounded-md bg-muted" />
+      <div className="h-4 w-full max-w-2xl animate-pulse rounded bg-muted" />
+      <div className="mt-6 h-64 w-full animate-pulse rounded-xl bg-muted" />
+    </div>
+  )
+}
 
 function readHash() {
   const id = window.location.hash.slice(1)
   return PAGES.some((p) => p.id === id) ? id : "overview"
 }
 
-function ThemeToggle() {
+/** Тема в шапке — только на узких экранах: на десктопе переключатель внизу бокового меню. */
+function ThemeToggle({ className }: { className?: string }) {
   const { theme, setTheme } = useTheme()
   const next = theme === "light" ? "dark" : theme === "dark" ? "system" : "light"
   const label = { light: "Светлая тема", dark: "Тёмная тема", system: "Как в системе" }[theme]
   const Icon = { light: SunIcon, dark: MoonIcon, system: MonitorIcon }[theme]
   return (
     <Tooltip>
-      <TooltipTrigger render={<Button variant="outline" size="icon-lg" onClick={() => setTheme(next)} />}>
+      <TooltipTrigger render={<Button variant="outline" size="icon-lg" className={className} onClick={() => setTheme(next)} />}>
         <Icon />
         <span className="sr-only">{label}</span>
       </TooltipTrigger>
@@ -140,6 +169,9 @@ function SearchDialog({ open, onOpenChange, go }: { open: boolean; onOpenChange:
 
 export function App() {
   const [pageId, setPageId] = React.useState(readHash)
+  const { theme, setTheme } = useTheme()
+  // На ноутбуке (до 1280px) меню стартует рельсом из плиток — таблицам и графикам нужна ширина
+  const [menuDefaultOpen] = React.useState(() => window.innerWidth >= 1280)
   const [searchOpen, setSearchOpen] = React.useState(false)
 
   React.useEffect(() => {
@@ -164,6 +196,11 @@ export function App() {
   }, [])
 
   const index = Math.max(0, PAGES.findIndex((p) => p.id === pageId))
+  // у каждой страницы свой заголовок вкладки браузера — по нему находят вкладку и его читает скринридер
+  const pageTitle = PAGES[index]?.title
+  React.useEffect(() => {
+    document.title = pageId === "overview" ? "UI-кит MGC GROUP" : `${pageTitle} — UI-кит MGC`
+  }, [pageId, pageTitle])
   const page = PAGES[index]
   const prev = PAGES[index - 1]
   const next = PAGES[index + 1]
@@ -193,13 +230,13 @@ export function App() {
   )
 
   return (
-    <SidebarProvider style={{ "--sidebar-width": "22.5rem" } as React.CSSProperties}>
+    <SidebarProvider defaultOpen={menuDefaultOpen} style={{ "--sidebar-width": "22.5rem" } as React.CSSProperties}>
       <PlatformSidebar
         locationName="Площадка Липецк"
         currentModule="uiKit"
         modules={[
-          { key: "andon", url: "#" },
-          { key: "maintenance", url: "#" },
+          { key: "andon", url: "#", badge: 3 },
+          { key: "maintenance", url: "#", badge: 12 },
           { key: "plantReport", url: "#" },
           { key: "qrci", url: "#" },
           { key: "change", url: "#" },
@@ -210,13 +247,22 @@ export function App() {
         activePageId={page.id}
         onNavigate={go}
         onHome={() => go("overview")}
-        user={{ login: "p.zheludkov", sessionRemaining: "07:42:15" }}
+        user={{ login: "p.zheludkov", name: "Желудков П. А.", role: "Мастер участка", sessionRemaining: "07:42:15" }}
+        theme={theme}
+        onThemeChange={setTheme}
+        version={{
+          appName: "UI-кит MGC",
+          version: __KIT_VERSION__,
+          environment: import.meta.env.DEV ? "development" : "production",
+          buildDate: __BUILD_DATE__,
+        }}
       />
       <SidebarInset className="min-w-0">
         <PlatformHeader
           title={crumbs}
           actions={
             <>
+
               <Button variant="outline" className="w-56 justify-between text-muted-foreground max-lg:hidden" onClick={() => setSearchOpen(true)}>
                 <span className="flex items-center gap-2"><SearchIcon />Поиск по киту</span>
                 <KbdGroup><Kbd>Ctrl</Kbd><Kbd>K</Kbd></KbdGroup>
@@ -225,13 +271,12 @@ export function App() {
                 <SearchIcon /><span className="sr-only">Поиск по киту</span>
               </Button>
               <AppLauncher />
-              <Badge variant="outline" className="font-mono max-md:hidden">v0.5.0</Badge>
-              <ThemeToggle />
+              <ThemeToggle className="lg:hidden" />
             </>
           }
         />
         <main key={page.id} className="flex flex-1 flex-col animate-in duration-200 fade-in">
-          {page.render(go)}
+          <React.Suspense fallback={<PageLoading />}>{page.render(go)}</React.Suspense>
           {(prev || next) && (
             <nav aria-label="Соседние страницы" className="mx-auto mt-auto grid w-full max-w-7xl grid-cols-2 gap-3 px-4 pb-10 md:px-8">
               {prev ? (

@@ -25,54 +25,117 @@ const prevent = (e: React.MouseEvent) => e.preventDefault()
 
 /* ── Анатомия бокового меню (статичная копия для схемы) ── */
 
-function SidebarAnatomy() {
-  const callout = (n: number) => (
-    <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-foreground text-[11px] font-semibold text-background tabular-nums">{n}</span>
-  )
-  const apps: PlatformModuleKey[] = ["andon", "maintenance", "plantReport", "qrci"]
+function Callout({ n }: { n: number }) {
   return (
-    <div data-module="maintenance" className="dark w-full max-w-[360px] overflow-hidden rounded-xl border border-sidebar-border bg-sidebar text-sidebar-foreground">
-      <div className="flex h-14 items-center gap-2 border-b px-3">
-        {callout(1)}
-        <span className="flex-1 truncate text-base">Производственный контур</span>
-        <PanelLeftIcon className="size-4 text-muted-foreground" />
+    <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-sidebar-foreground text-[11px] font-semibold text-sidebar tabular-nums ring-2 ring-sidebar">{n}</span>
+  )
+}
+
+/** «Локоть» ветки дерева, как в PlatformSidebar. */
+function Elbow({ last }: { last?: boolean }) {
+  return (
+    <>
+      <span aria-hidden className="absolute top-0 left-0 h-4.5 w-3 rounded-bl-[7px] border-b border-l border-sidebar-foreground/15" />
+      {!last && <span aria-hidden className="absolute top-4.5 bottom-0 left-0 border-l border-sidebar-foreground/15" />}
+    </>
+  )
+}
+
+function SidebarAnatomy() {
+  const apps: PlatformModuleKey[] = ["andon", "maintenance", "plantReport"]
+  const pages: { t: string; badge?: number }[] = [{ t: "Заявки", badge: 7 }, { t: "План ТО" }, { t: "Оборудование" }]
+  return (
+    <div data-module="maintenance" className="dark w-full max-w-[340px] min-w-0 overflow-hidden rounded-xl bg-sidebar text-sidebar-foreground shadow-lg ring-1 ring-sidebar-border">
+      <div className="flex h-14 items-center gap-2 px-3">
+        <Callout n={1} />
+        <span className="flex-1 truncate text-[15px] font-medium">Производственный контур</span>
+        <PanelLeftIcon className="size-4 text-sidebar-foreground/60" />
       </div>
-      <div className="flex flex-col gap-0.5 p-2">
-        <div className="flex items-center gap-2 px-2 pb-1">{callout(2)}<span className="text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase">Площадка Липецк</span></div>
+      <div className="mx-3 h-px bg-sidebar-border" />
+      <div className="flex flex-col gap-1 p-2">
+        <div className="flex items-center gap-2 px-2 pb-1">
+          <Callout n={2} />
+          <span className="flex-1 truncate text-[11px] font-semibold tracking-[0.08em] text-sidebar-foreground/55 uppercase">Площадка Липецк</span>
+          <span className="text-[11px] text-sidebar-foreground/40 tabular-nums">3</span>
+        </div>
         {apps.map((k) =>
           k === "maintenance" ? (
-            <div key={k} className="rounded-lg bg-sidebar-accent">
-              <div className="flex items-center gap-2.5 px-2 py-2">
+            <div key={k} className="my-1 rounded-xl bg-sidebar-accent/70 ring-1 ring-sidebar-border">
+              <div className="flex items-center gap-3 px-2 py-2">
                 <ModuleTile moduleKey={k} />
-                <span className="flex-1 text-sm">{PLATFORM_MODULES[k].name}</span>
-                {callout(4)}
-                <ChevronDownIcon className="size-4 rotate-180 text-muted-foreground" />
+                <span className="min-w-0 flex-1 truncate text-sm font-medium">{PLATFORM_MODULES[k].name}</span>
+                <Callout n={4} />
+                <ChevronDownIcon className="size-4 rotate-180 text-sidebar-foreground/60" />
               </div>
-              <div className="pb-2">
-                {["Заявки", "План ТО", "Оборудование"].map((t, i) => (
-                  <div key={t} className={cn("relative flex items-center gap-2 py-1.5 pr-3 pl-[50px] text-sm text-muted-foreground", i === 0 && "text-foreground")}>
-                    {i === 0 && <span className="absolute inset-y-1 left-0.5 w-[5px] -skew-x-[14deg] bg-sidebar-primary" />}
-                    <span className="flex-1">{t}</span>
-                    {i === 0 && callout(5)}
-                  </div>
+              <ul className="pr-1.5 pb-2 pl-6">
+                {pages.map((p, i) => (
+                  <li key={p.t} className="relative pl-3.5">
+                    <Elbow last={i === pages.length - 1} />
+                    <div
+                      className={cn(
+                        "relative flex min-h-9 items-center gap-2 rounded-lg py-1.5 pr-2 pl-3 text-sm text-sidebar-foreground/65",
+                        i === 0 && "bg-sidebar-foreground/10 font-medium text-sidebar-foreground"
+                      )}
+                    >
+                      {i === 0 && <span className="absolute inset-y-2 left-1 w-[3px] -skew-x-[14deg] rounded-[1px] bg-sidebar-primary" />}
+                      <span className="flex-1">{p.t}</span>
+                      {i === 0 && <Callout n={5} />}
+                      {p.badge && (
+                        <span className="inline-flex h-5 min-w-6 items-center justify-center rounded-md bg-sidebar-primary px-1.5 text-xs font-medium text-sidebar-primary-foreground tabular-nums">{p.badge}</span>
+                      )}
+                    </div>
+                  </li>
                 ))}
-              </div>
+              </ul>
             </div>
           ) : (
-            <div key={k} className="flex items-center gap-2.5 px-2 py-2 text-sm text-muted-foreground">
+            <div key={k} className="flex items-center gap-3 px-2 py-1.5 text-sm text-sidebar-foreground/70">
               <ModuleTile moduleKey={k} />
-              <span className="flex-1">{PLATFORM_MODULES[k].name}</span>
-              {k === "andon" && callout(3)}
+              <span className="min-w-0 flex-1 truncate">{PLATFORM_MODULES[k].name}</span>
+              {k === "andon" && (
+                <>
+                  <Callout n={3} />
+                  <span className="inline-flex h-5 min-w-6 items-center justify-center rounded-md px-1.5 text-xs font-medium tabular-nums ring-1 ring-sidebar-border ring-inset">3</span>
+                </>
+              )}
             </div>
           )
         )}
       </div>
-      <div className="flex items-center gap-2.5 border-t px-3 py-3">
-        <span className="flex size-8 items-center justify-center rounded-full bg-module-soft text-xs font-semibold text-module-strong">PZ</span>
-        <span className="flex flex-1 flex-col text-xs"><span>p.zheludkov</span><span className="text-muted-foreground tabular-nums">Сессия: 07:42:15</span></span>
-        {callout(6)}
-        <LogOutIcon className="size-4 text-muted-foreground" />
+      <div className="flex flex-col gap-2 p-2 pt-4">
+        <div className="flex items-center gap-2">
+          <Callout n={6} />
+          <div className="grid flex-1 grid-cols-3 gap-0.5 rounded-xl bg-sidebar-foreground/[0.06] p-0.5 text-[12px] text-sidebar-foreground/60">
+            {["Светлая", "Тёмная", "Авто"].map((t, i) => (
+              <span key={t} className={cn("flex h-7 items-center justify-center rounded-[10px]", i === 0 && "bg-sidebar-accent text-sidebar-foreground ring-1 ring-sidebar-border")}>{t}</span>
+            ))}
+          </div>
+        </div>
+        <div className="flex items-center gap-2.5 rounded-xl bg-sidebar-accent/70 p-2 ring-1 ring-sidebar-border">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-module-soft text-xs font-semibold text-module-strong">PZ</span>
+          <span className="flex min-w-0 flex-1 flex-col text-xs"><span className="font-medium">p.zheludkov</span><span className="text-sidebar-foreground/55 tabular-nums">Сессия: 07:42:15</span></span>
+          <Callout n={7} />
+          <LogOutIcon className="size-4 text-sidebar-foreground/60" />
+        </div>
       </div>
+    </div>
+  )
+}
+
+/** Свёрнутое меню — рельс из плиток. */
+function SidebarRailAnatomy() {
+  const apps: PlatformModuleKey[] = ["andon", "maintenance", "plantReport"]
+  return (
+    <div data-module="maintenance" className="dark flex w-[60px] shrink-0 flex-col items-center gap-2 self-stretch rounded-xl bg-sidebar py-3 text-sidebar-foreground shadow-lg ring-1 ring-sidebar-border">
+      <Callout n={8} />
+      <div className="h-px w-8 bg-sidebar-border" />
+      {apps.map((k) => (
+        <span key={k} className={cn("relative rounded-lg p-1", k === "maintenance" && "bg-sidebar-foreground/10 ring-1 ring-sidebar-border")}>
+          <ModuleTile moduleKey={k} />
+          {k === "andon" && <span className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-sidebar-primary ring-2 ring-sidebar" />}
+        </span>
+      ))}
+      <span className="mt-auto flex size-8 items-center justify-center rounded-full bg-module-soft text-xs font-semibold text-module-strong">PZ</span>
     </div>
   )
 }
@@ -134,17 +197,22 @@ export function NavigationPage() {
         ]}
       />
 
-      <DocSection title="Боковое меню" description="То же меню, что слева на этой странице и в текущих Vue-проектах. Цифры — зоны меню.">
-        <div className="grid items-start gap-6 lg:grid-cols-[360px_1fr]">
-          <SidebarAnatomy />
+      <DocSection title="Боковое меню" description="То же меню, что слева на этой странице. Структура — как в текущих Vue-проектах, вид — плавающая графитовая панель. Цифры — зоны меню.">
+        <div className="grid items-start gap-6 lg:grid-cols-[auto_1fr]">
+          <div className="flex items-stretch gap-3">
+            <SidebarAnatomy />
+            <SidebarRailAnatomy />
+          </div>
           <ol className="flex flex-col gap-3 text-sm">
             {[
-              ["Шапка", "Знак «ПК» и название платформы → на главную. Кнопка сворачивает меню полностью (Ctrl + B)."],
-              ["Площадка", "Название площадки из config.js — на разных заводах разный набор модулей."],
-              ["Другие модули", "Плитка + название. Открываются в новой вкладке. Модуль без ссылки скрыт."],
-              ["Текущий модуль", "Подложка, стрелка сворачивает разделы. Группы разделов тоже сворачиваются."],
-              ["Активный раздел", "Наклонный «слеш» слева — мотив логотипа, цветом акцента модуля (--module-strong)."],
+              ["Шапка", "Знак «ПК» и название платформы → на главную. Кнопка сворачивает меню в рельс (Ctrl + B)."],
+              ["Площадка", "Название площадки из config.js и число модулей — на разных заводах разный набор."],
+              ["Другие модули", "Плитка + название, счётчик (badge) — например, открытые заявки. Открываются в новой вкладке; при наведении — стрелка «↗»."],
+              ["Текущий модуль", "Карточка, стрелка сворачивает разделы. Разделы — дерево с линиями-связками, группы — ветки."],
+              ["Активный раздел", "Подложка и наклонный «слеш» — мотив логотипа, цветом модуля (--module-strong). Счётчик attention — цветом модуля."],
+              ["Тема", "Светлая · тёмная · авто — если передан onThemeChange. Меню графитовое в любой теме."],
               ["Пользователь", "Инициалы, логин, таймер сессии, выход."],
+              ["Свёрнутое меню", "Рельс из плиток с подсказками; счётчик — точкой. Плитка текущего модуля открывает его разделы окном сбоку."],
             ].map(([t, d], i) => (
               <li key={t} className="flex gap-3">
                 <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-foreground text-[11px] font-semibold text-background tabular-nums">{i + 1}</span>
@@ -152,7 +220,7 @@ export function NavigationPage() {
               </li>
             ))}
             <li className="mt-2 rounded-lg bg-muted/60 p-3 text-muted-foreground">
-              Ширина 360px. Постоянно — с 1024px; уже (планшет, телефон) — выезжающая панель по кнопке в шапке. На телефоне внутри модуля основная навигация — нижнее меню (BottomNav).
+              Ширина 360px, свёрнутое — 56px. Постоянно — с 1024px; уже (планшет, телефон) — выезжающая панель по кнопке в шапке. На телефоне внутри модуля основная навигация — нижнее меню (BottomNav).
             </li>
           </ol>
         </div>

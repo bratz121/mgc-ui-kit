@@ -184,7 +184,39 @@
   }
   [data-slot="tabs-trigger"],
   [data-slot="toggle-group-item"] {
-    min-height: 2.5rem;
+    min-height: 2.75rem;
+  }
+  /* Дни календаря — 44px */
+  [data-slot="calendar"] {
+    --cell-size: 2.75rem !important;
+  }
+  /* Мелкие и вложенные контролы: вёрстку не меняем, но расширяем область нажатия до 44×44
+     невидимым ::after (у этих элементов ::after больше ни для чего не используется). */
+  [data-slot="checkbox"],
+  [data-slot="radio-group-item"],
+  [data-slot="switch"],
+  [data-slot="input-group"] [data-slot="button"],
+  [data-slot="tag-input"] button,
+  [data-slot="combobox-chip-remove"],
+  [data-slot="card-action"] [data-slot="button"],
+  [data-slot="button-group"] [data-slot="button"] {
+    position: relative;
+  }
+  [data-slot="checkbox"]::after,
+  [data-slot="radio-group-item"]::after,
+  [data-slot="switch"]::after,
+  [data-slot="input-group"] [data-slot="button"]::after,
+  [data-slot="tag-input"] button::after,
+  [data-slot="combobox-chip-remove"]::after,
+  [data-slot="card-action"] [data-slot="button"]::after,
+  [data-slot="button-group"] [data-slot="button"]::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 2.75rem);
+    height: max(100%, 2.75rem);
+    transform: translate(-50%, -50%);
   }
   [data-slot="dropdown-menu-item"],
   [data-slot="select-item"],

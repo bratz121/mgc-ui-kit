@@ -72,6 +72,15 @@ for (const theme of THEMES) {
           return nodes.some((n) => alpha(getComputedStyle(n).backgroundColor) > 0.5)
         })
         if (!opaque) problems.push(`${name}: прозрачный фон`)
+        // Esc работает, когда фокус уже в окне — как у человека, который сначала видит окно.
+        // Без этого под нагрузкой тест изредка жмёт Esc раньше, чем окно забрало фокус.
+        await popup
+          .evaluate((el) => new Promise<void>((done) => {
+            const t0 = performance.now()
+            const tick = () => (el.contains(document.activeElement) || performance.now() - t0 > 1000 ? done() : requestAnimationFrame(tick))
+            tick()
+          }))
+          .catch(() => {})
         await page.keyboard.press("Escape")
         // у drawer анимация выезда длиннее, чем у меню, — ждём до 1,5 с
         const closed = await expect

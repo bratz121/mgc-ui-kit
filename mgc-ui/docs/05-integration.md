@@ -20,7 +20,7 @@
 | Vue + Vuetify 2/3 | `@mgc/ui/tokens.css`, `@mgc/ui/fonts.css`, темы из `@mgc/ui/vuetify` |
 | Vue + Tailwind v3 | пресет `@mgc/ui/tailwind-preset` + `@mgc/ui/tokens.css` |
 
-Next.js App Router: компоненты с хуками помечены `"use client"`; `styles.css` / `theme.css`
+Next.js App Router: весь пакет помечен `"use client"`; `styles.css` / `theme.css`
 подключаются в корневом `layout.tsx`.
 
 ## Связь с pc_ui_kit (ДС ГК Туран)

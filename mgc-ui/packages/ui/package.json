@@ -1,11 +1,13 @@
 {
   "name": "@mgc/ui",
-  "version": "0.5.0",
+  "version": "0.9.0",
   "description": "UI-кит MGC GROUP: компоненты React, токены, темы для Tailwind и Vuetify",
   "type": "module",
   "license": "UNLICENSED",
   "files": [
     "dist",
+    "ai",
+    "AGENTS.md",
     "README.md"
   ],
   "main": "./dist/index.js",

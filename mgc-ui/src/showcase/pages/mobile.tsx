@@ -106,7 +106,7 @@ function RequestsApp() {
         <div className="flex flex-1 flex-col">
           <div className="flex flex-col gap-3 px-4 py-4">
             <StatusBadge status={open.status} />
-            <h2 className="text-xl font-semibold">{open.equipment}</h2>
+            <h3 className="text-xl font-semibold">{open.equipment}</h3>
             <span className="font-mono text-sm text-muted-foreground">{open.code}</span>
           </div>
           {open.priority === "critical" && (
@@ -284,7 +284,7 @@ function PinLogin() {
       <div className="flex flex-col items-center gap-3 text-center">
         <Logo variant="mark" className="h-10 text-brand" />
         <div className="flex flex-col gap-1">
-          <h2 className="text-xl font-semibold">Терминал участка</h2>
+          <h3 className="text-xl font-semibold">Терминал участка</h3>
           <p className="text-sm text-muted-foreground">Сварочный участок · пост 2</p>
         </div>
       </div>

@@ -24,7 +24,6 @@ export function OverviewPage({ go, pages }: { go: (id: string) => void; pages: S
             Один набор компонентов, одни токены, одни правила — для Андона, ТОиР, производственного отчёта и всех модулей платформы.
           </p>
           <div className="flex flex-wrap gap-2">
-            <Badge variant="brand">v0.2</Badge>
             <Badge className="bg-white/10 text-white">Tailwind v4</Badge>
             <Badge className="bg-white/10 text-white">shadcn/ui · Base UI</Badge>
             <Badge className="bg-white/10 text-white">Светлая и тёмная темы</Badge>

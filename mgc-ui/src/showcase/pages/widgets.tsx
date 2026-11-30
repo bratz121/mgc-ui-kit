@@ -43,9 +43,9 @@ import { PriorityCell, RecentRequests } from "./tables"
 type WidgetDef = { title: string; description: string; defaultSize: WidgetSize; render: () => React.ReactNode; bare?: boolean }
 
 const LIBRARY: Record<string, WidgetDef> = {
-  "kpi-output": { title: "Выпуск за смену", description: "KPI, шт", defaultSize: 1, bare: true, render: () => <StatCard label="Выпуск за смену" value="1 248" unit="шт" delta={4.2} className="h-full" /> },
-  "kpi-oee": { title: "OEE завода", description: "KPI, %", defaultSize: 1, bare: true, render: () => <StatCard label="OEE завода" value="78,4" unit="%" delta={1.3} className="h-full" /> },
-  "kpi-downtime": { title: "Простои", description: "KPI, мин", defaultSize: 1, bare: true, render: () => <StatCard label="Простои" value="47" unit="мин" delta={12} higherIsBetter={false} className="h-full" /> },
+  "kpi-output": { title: "Выпуск за смену", description: "KPI, шт", defaultSize: 1, bare: true, render: () => <StatCard label="Выпуск за смену" value="1 248" unit="шт" delta={4.2} deltaLabel="к прошлой смене" chart={{ type: "bars", data: [1120, 1184, 1090, 1205, 1162, 980, 1197, 1248] }} className="h-full" /> },
+  "kpi-oee": { title: "OEE завода", description: "KPI, %", defaultSize: 1, bare: true, render: () => <StatCard label="OEE завода" value="78,4" unit="%" delta={1.3} deltaLabel="к прошлой неделе" chart={{ type: "meter", value: 78.4, target: 85 }} className="h-full" /> },
+  "kpi-downtime": { title: "Простои", description: "KPI, мин", defaultSize: 1, bare: true, render: () => <StatCard label="Простои" value="47" unit="мин" delta={12} higherIsBetter={false} deltaLabel="к прошлой смене" chart={{ type: "area", data: [38, 44, 41, 36, 45, 40, 42, 47] }} className="h-full" /> },
   "chart-output": { title: "Выпуск: план и факт", description: "Неделя, шт", defaultSize: 2, render: () => <OutputChart /> },
   "chart-oee": { title: "OEE по участкам", description: "14 дней, %", defaultSize: 2, render: () => <OeeChart height="h-56" /> },
   lines: {

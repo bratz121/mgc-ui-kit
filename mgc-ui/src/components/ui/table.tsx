@@ -87,13 +87,15 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
   )
 }
 
-function TableHead({ className, ...props }: React.ComponentProps<"th">) {
+function TableHead({ className, scope = "col", ...props }: React.ComponentProps<"th">) {
   return (
     <th
       data-slot="table-head"
+      // MGC: scope="col" по умолчанию — скринридер связывает ячейку с её колонкой
+      scope={scope}
       className={cn(
-        // MGC: шапка — мелкий вторичный текст на подложке, отступы 12px, крайние 16px
-        "h-9 bg-muted/60 px-3 text-left align-middle text-[11px] font-semibold tracking-wider whitespace-nowrap text-muted-foreground uppercase first:pl-4 last:pr-4 [&:has([role=checkbox])]:w-10 [&:has([role=checkbox])]:pr-0",
+        // MGC: шапка — 13px обычным регистром (читается в цеху; одинаково в Table и DataTable), отступы 12px, крайние 16px
+        "h-10 bg-muted/60 px-3 text-left align-middle text-[13px] font-medium whitespace-nowrap text-muted-foreground first:pl-4 last:pr-4 group-data-[density=compact]/table:h-9 [&:has([role=checkbox])]:w-10 [&:has([role=checkbox])]:pr-0",
         className
       )}
       {...props}
@@ -106,8 +108,8 @@ function TableCell({ className, ...props }: React.ComponentProps<"td">) {
     <td
       data-slot="table-cell"
       className={cn(
-        // MGC: плотность задаётся data-density на <table>: compact / default / comfortable
-        "px-3 py-2.5 align-middle whitespace-nowrap first:pl-4 last:pr-4 group-data-[density=comfortable]/table:py-3.5 group-data-[density=compact]/table:py-1.5 [&:has([role=checkbox])]:pr-0",
+        // MGC: плотность — data-density на <table>: comfortable (по умолчанию в DataTable, 15px) / default / compact (14px)
+        "px-3 py-2.5 align-middle whitespace-nowrap first:pl-4 last:pr-4 group-data-[density=comfortable]/table:py-3.5 group-data-[density=comfortable]/table:text-[15px] group-data-[density=compact]/table:py-1.5 [&:has([role=checkbox])]:pr-0",
         className
       )}
       {...props}

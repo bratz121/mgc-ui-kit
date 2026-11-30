@@ -66,6 +66,7 @@ export * from "../components/ui/tooltip"
 // Компоненты MGC
 export * from "../components/mgc/action-buttons"
 export * from "../components/mgc/chart-card"
+export * from "../components/mgc/chart-kit"
 export * from "../components/mgc/chart-legend"
 export * from "../components/mgc/data-table"
 export * from "../components/mgc/date-picker"
@@ -83,6 +84,7 @@ export * from "../components/platform/module-context"
 export * from "../components/platform/modules"
 export * from "../components/platform/platform-header"
 export * from "../components/platform/platform-sidebar"
+export * from "../components/platform/version-badge"
 
 // Мобильные
 export * from "../components/mobile/mobile"
@@ -95,3 +97,7 @@ export * from "../components/brand/slash"
 export { useIsMobile } from "../hooks/use-mobile"
 export { ThemeProvider, useTheme } from "../components/theme-provider"
 export { cn } from "cn"
+
+// Та же копия, что внутри кита: вторая копия sonner уведомления не покажет
+export { toast } from "sonner"
+export type { ColumnDef } from "@tanstack/react-table"

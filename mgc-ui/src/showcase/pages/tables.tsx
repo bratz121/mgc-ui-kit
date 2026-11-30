@@ -27,7 +27,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Switch } from "@/components/ui/switch"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Table, TableCaption, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { DocPage, DocSection, Example, PropsTable, Rules } from "../doc"
 import { AREAS, PRIORITY_LABEL, REQUESTS, type Priority, type Request } from "../data"
 
@@ -80,7 +80,7 @@ export const requestColumns: ColumnDef<Request, unknown>[] = [
   {
     accessorKey: "id",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Номер" />,
-    cell: ({ row }) => <span className="font-mono text-xs">{row.original.id}</span>,
+    cell: ({ row }) => <span className="font-mono text-[13px]">{row.original.id}</span>,
     enableHiding: false,
     meta: { label: "Номер", mobile: "subtitle" },
   },
@@ -88,19 +88,19 @@ export const requestColumns: ColumnDef<Request, unknown>[] = [
     accessorKey: "equipment",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Оборудование" />,
     cell: ({ row }) => (
-      <div className="flex min-w-0 flex-col">
-        <span className="max-w-56 truncate font-medium">{row.original.equipment}</span>
-        <span className="font-mono text-xs text-muted-foreground">{row.original.code}</span>
+      <div className="flex min-w-0 flex-col" title={row.original.equipment}>
+        <span className="truncate font-medium">{row.original.equipment}</span>
+        <span className="font-mono text-[13px] text-muted-foreground">{row.original.code}</span>
       </div>
     ),
-    meta: { label: "Оборудование", mobile: "title" },
+    meta: { label: "Оборудование", mobile: "title", grow: true },
   },
   {
     id: "area",
     accessorKey: "area",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Участок" />,
     cell: ({ row }) => <span className="text-muted-foreground">{row.original.area}</span>,
-    meta: { label: "Участок", hideBelow: "xl" },
+    meta: { label: "Участок", priority: 3 },
   },
   {
     id: "priority",
@@ -111,7 +111,7 @@ export const requestColumns: ColumnDef<Request, unknown>[] = [
       const o: Priority[] = ["critical", "high", "normal", "low"]
       return o.indexOf(a.original.priority) - o.indexOf(b.original.priority)
     },
-    meta: { label: "Приоритет", hideBelow: "md" },
+    meta: { label: "Приоритет", priority: 1 },
   },
   {
     accessorKey: "downtime",
@@ -123,13 +123,13 @@ export const requestColumns: ColumnDef<Request, unknown>[] = [
     accessorKey: "assignee",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Исполнитель" />,
     cell: ({ row }) => <span className={row.original.assignee === "—" ? "text-muted-foreground" : undefined}>{row.original.assignee}</span>,
-    meta: { label: "Исполнитель", hideBelow: "xl" },
+    meta: { label: "Исполнитель", priority: 2 },
   },
   {
     accessorKey: "createdTs",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Создана" />,
     cell: ({ row }) => <span className="text-muted-foreground tabular-nums">{row.original.created}</span>,
-    meta: { label: "Создана" },
+    meta: { label: "Создана", priority: 4 },
   },
   {
     id: "status",
@@ -152,6 +152,28 @@ export const requestFacets: FacetFilter[] = [
   { columnId: "priority", title: "Приоритет", options: (Object.keys(PRIORITY_LABEL) as Priority[]).map((p) => ({ value: p, label: PRIORITY_LABEL[p], icon: PRIORITY_ICON[p] })) },
   { columnId: "area", title: "Участок", options: AREAS.map((a) => ({ value: a, label: a })) },
 ]
+
+/* ── Колонки с фильтрами в шапке ── */
+
+const HEADER_FILTERS: Record<string, NonNullable<ColumnDef<Request, unknown>["meta"]>> = {
+  equipment: { filter: "text" },
+  area: { filter: "select" },
+  priority: {
+    filter: "select",
+    filterOptions: (Object.keys(PRIORITY_LABEL) as Priority[]).map((p) => ({ value: p, label: PRIORITY_LABEL[p], icon: PRIORITY_ICON[p] })),
+  },
+  downtime: { filter: "range", unit: "мин" },
+  createdTs: { filter: "date" },
+  assignee: { filter: "select" },
+  status: { filter: "select", filterOptions: STATUS_LIST.map((s) => ({ value: s.key, label: s.label })) },
+}
+
+/** Те же колонки реестра, но с фильтром в шапке: meta.filter задаёт его тип. */
+export const requestColumnsWithHeaderFilters: ColumnDef<Request, unknown>[] = requestColumns.map((c) => {
+  const key = c.id ?? ("accessorKey" in c ? String(c.accessorKey) : "")
+  const extra = HEADER_FILTERS[key]
+  return extra ? { ...c, meta: { ...c.meta, ...extra } } : c
+})
 
 /* ── Карточка заявки в боковой панели ── */
 
@@ -195,7 +217,7 @@ export function RequestSheet({ request, onClose }: { request: Request | null; on
 
 /* ── Реестр целиком (используется на странице и в шаблоне) ── */
 
-export function RequestsDataTable({ maxHeight }: { maxHeight?: string }) {
+export function RequestsDataTable({ maxHeight, stickyHeader = 64 }: { maxHeight?: string; stickyHeader?: number | false }) {
   const [open, setOpen] = React.useState<Request | null>(null)
   return (
     <>
@@ -207,6 +229,8 @@ export function RequestsDataTable({ maxHeight }: { maxHeight?: string }) {
         facets={requestFacets}
         onRowClick={setOpen}
         maxHeight={maxHeight}
+        stickyHeader={maxHeight || stickyHeader === false ? undefined : stickyHeader}
+        caption="Реестр заявок на ремонт"
         toolbarActions={
           <Button variant="outline" onClick={() => toast("Формируем Excel…")}>
             <DownloadIcon data-icon="inline-start" /><span className="max-sm:sr-only">Экспорт</span>
@@ -230,6 +254,7 @@ export function RequestsDataTable({ maxHeight }: { maxHeight?: string }) {
 export function RecentRequests({ rows }: { rows: Request[] }) {
   return (
     <Table data-density="compact">
+      <TableCaption className="sr-only">Последние заявки на ремонт</TableCaption>
       <TableHeader>
         <TableRow className="hover:bg-transparent">
           <TableHead>Номер</TableHead>
@@ -241,10 +266,10 @@ export function RecentRequests({ rows }: { rows: Request[] }) {
       <TableBody>
         {rows.map((r) => (
           <TableRow key={r.id}>
-            <TableCell className="font-mono text-xs">{r.id}</TableCell>
+            <TableCell className="font-mono text-[13px]">{r.id}</TableCell>
             <TableCell className="max-w-48">
               <div className="truncate">{r.equipment}</div>
-              <div className="font-mono text-xs text-muted-foreground">{r.code}</div>
+              <div className="font-mono text-[13px] text-muted-foreground">{r.code}</div>
             </TableCell>
             <TableCell className="text-right tabular-nums max-md:hidden">{r.downtime}</TableCell>
             <TableCell><StatusBadge status={r.status} /></TableCell>
@@ -262,12 +287,52 @@ export function TablesPage() {
   return (
     <DocPage
       title="Таблицы"
-      lead="DataTable — основной способ работы со списком сущностей: поиск, фильтры по значениям, сортировка, выбор колонок и плотности, массовые действия, пагинация. Узкий экран — карточки вместо горизонтальной прокрутки. Клик по строке открывает карточку записи сбоку."
+      lead="DataTable — основной способ работы со списком сущностей: поиск, фильтры по значениям, сортировка, выбор колонок и плотности, массовые действия, пагинация. Горизонтальной прокрутки нет: не помещается — таблица сама скрывает второстепенные колонки, а совсем узко — показывает карточки. Строка открывает карточку записи — мышью, Enter или пробелом."
     >
-      <DocSection title="DataTable: реестр заявок" description="120 заявок. Попробуйте: фильтр «Статус», сортировку по «Простой», выбор строк, меню «Вид». Сузьте окно — таблица станет списком карточек.">
-        <Example viewports className="block p-3">
+      <DocSection title="DataTable: реестр заявок" description="120 заявок. Попробуйте: фильтр «Статус», сортировку по «Простой», выбор строк, Tab до строки и Enter. Переключите ширину превью: сначала уйдут «Создана», «Участок», «Исполнитель» (они остаются в меню «Вид» и в карточке записи), на телефоне — карточки.">
+        <Example viewports className="block p-0">
           <RequestsDataTable />
         </Example>
+      </DocSection>
+
+      <DocSection
+        title="Фильтры в шапке колонок"
+        description="Воронка рядом с названием колонки — фильтр под тип данных: список значений с поиском и счётчиками (Статус, Приоритет, Участок, Исполнитель), «содержит» (Оборудование), число от–до (Простой), период (Создана). Включённые фильтры — плашками над таблицей, у каждой ✕ и «Сбросить все». Как в Excel: фильтруют там же, где смотрят."
+      >
+        <Example
+          className="block p-0"
+          code={`const columns: ColumnDef<Request, unknown>[] = [
+  { accessorKey: "status",   header: ({ column }) => <DataTableColumnHeader column={column} title="Статус" />,
+    meta: { label: "Статус", filter: "select", filterOptions: statuses } },     // список значений
+  { accessorKey: "equipment", meta: { label: "Оборудование", filter: "text" } }, // «содержит»
+  { accessorKey: "downtime",  meta: { label: "Простой", filter: "range", unit: "мин" } }, // от–до
+  { accessorKey: "createdTs", meta: { label: "Создана", filter: "date" } },     // период, значение — мс
+]
+
+<DataTable columns={columns} data={rows} caption="Реестр заявок" />`}
+        >
+          <DataTable
+            columns={requestColumnsWithHeaderFilters}
+            data={REQUESTS}
+            getRowId={(r) => r.id}
+            searchPlaceholder="Номер, оборудование, код"
+            caption="Реестр заявок, фильтры в шапке колонок"
+            today={new Date(2026, 10, 27)}
+            initialPageSize={10}
+            className="rounded-none ring-0"
+          />
+        </Example>
+        <Rules
+          do={[
+            "Фильтр в шапке — для таблиц, где фильтруют по многим колонкам (реестры, журналы); тип фильтра — по данным колонки.",
+            "Числа — диапазон с единицей; даты — период с готовыми вариантами («Сегодня», «30 дней»).",
+            "Включённые фильтры всегда видны плашками над таблицей — с ✕ и «Сбросить все».",
+          ]}
+          dont={[
+            "Не дублируйте один и тот же фильтр и в шапке, и в панели над таблицей.",
+            "Не ставьте фильтр на колонку с уникальными значениями (номер) — для неё есть поиск.",
+          ]}
+        />
       </DocSection>
 
       <DocSection title="Состояния: загрузка и пусто">
@@ -281,17 +346,31 @@ export function TablesPage() {
         </div>
       </DocSection>
 
-      <DocSection title="Закреплённая шапка" description="maxHeight — таблица прокручивается внутри, шапка остаётся на месте. Для экранов-мониторов и длинных списков без пагинации.">
-        <DataTable columns={requestColumns.filter((c) => c.id !== "select")} data={REQUESTS} initialPageSize={50} pageSizeOptions={[50, 100]} maxHeight="22rem" initialDensity="compact" />
+      <DocSection title="Закреплённая шапка" description="stickyHeader — шапка прилипает к верху страницы под шапкой приложения (64px), прокручивается сама страница: одна прокрутка, колесо мыши не «застревает». Для длинных списков без пагинации.">
+        <Example
+          className="block p-0"
+          code={`<DataTable columns={columns} data={rows} stickyHeader={64} initialPageSize={50} caption="Реестр заявок" />`}
+        >
+          <DataTable
+            columns={requestColumns.filter((c) => c.id !== "select")}
+            data={REQUESTS}
+            initialPageSize={50}
+            pageSizeOptions={[50, 100]}
+            stickyHeader={64}
+            initialDensity="compact"
+            caption="Реестр заявок, закреплённая шапка"
+            className="rounded-none ring-0"
+          />
+        </Example>
       </DocSection>
 
-      <DocSection title="Простая таблица" description="Table без DataTable — для коротких фиксированных списков в карточках дашборда (до 10 строк, без фильтров). На узком экране второстепенные колонки скрываются (max-md:hidden).">
+      <DocSection title="Простая таблица" description="Table без DataTable — для коротких фиксированных списков в карточках дашборда (до 10 строк, без фильтров). Шапка та же, что у DataTable. На узком экране второстепенные колонки скрываются (max-md:hidden). caption — название для скринридера.">
         <Example className="block p-0" code={`<Table data-density="compact">\n  <TableHeader>…</TableHeader>\n  <TableBody>…</TableBody>\n</Table>`}>
           <RecentRequests rows={REQUESTS.slice(0, 5)} />
         </Example>
       </DocSection>
 
-      <DocSection title="Описание колонок">
+      <DocSection title="Описание колонок" description="Колонки — ColumnDef из TanStack Table; мета колонки задаёт подпись, выравнивание, порядок автоскрытия и роль в карточке.">
         <Example
           className="block"
           code={`const columns: ColumnDef<Request, unknown>[] = [
@@ -299,8 +378,13 @@ export function TablesPage() {
   {
     accessorKey: "id",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Номер" />,
-    cell: ({ row }) => <span className="font-mono text-xs">{row.original.id}</span>,
+    cell: ({ row }) => <span className="font-mono text-[13px]">{row.original.id}</span>,
     meta: { label: "Номер", mobile: "subtitle" },   // роль в карточке на телефоне
+  },
+  {
+    accessorKey: "area",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Участок" />,
+    meta: { label: "Участок", priority: 3 },        // не помещается — скрывается первой (больше — раньше)
   },
   {
     accessorKey: "downtime",
@@ -314,13 +398,13 @@ export function TablesPage() {
   columns={columns}
   data={rows}
   facets={[{ columnId: "status", title: "Статус", options }]}
-  onRowClick={openSheet}
+  onRowClick={openSheet}          // мышь, Enter, пробел
+  stickyHeader={64}               // шапка прилипает под шапкой приложения
+  caption="Реестр заявок"         // название для скринридера
   bulkActions={(rows, clear) => <Button size="sm">Назначить</Button>}
   toolbarActions={<Button variant="outline">Экспорт</Button>}
 />`}
-        >
-          <span className="text-sm text-muted-foreground">Код описания колонок и вызова — по кнопке «Код».</span>
-        </Example>
+        />
         <PropsTable
           rows={[
             { name: "columns / data", values: "ColumnDef[] / T[]", note: "Колонки TanStack Table v8 и данные" },
@@ -328,10 +412,14 @@ export function TablesPage() {
             { name: "onRowClick", values: "(row) => void", note: "Открыть карточку записи (Sheet справа)" },
             { name: "bulkActions", values: "(rows, clear) => ReactNode", note: "Панель действий при выделении строк" },
             { name: "toolbarActions", values: "ReactNode", note: "Кнопки справа в тулбаре" },
-            { name: "initialDensity", values: "compact | default | comfortable", note: "Плотность; пользователь меняет в «Вид»" },
-            { name: "maxHeight", values: "CSS-длина", note: "Внутренняя прокрутка + закреплённая шапка" },
+            { name: "initialDensity", values: "comfortable (по умолч.) | default | compact", note: "comfortable — 15px и строка 52px, для цеха; пользователь меняет в «Вид»" },
+            { name: "stickyHeader", values: "boolean | число", note: "Шапка прилипает к странице; число — отступ сверху (высота шапки приложения)" },
+            { name: "caption", values: "string", note: "Название таблицы для скринридера" },
+            { name: "maxHeight", values: "CSS-длина", note: "Своя прокрутка — только для панелей фиксированной высоты" },
             { name: "loading", values: "boolean", note: "Скелетон вместо строк" },
             { name: "meta.align", values: "left | right", note: "right — числа" },
+            { name: "meta.grow", values: "boolean", note: "Колонка забирает остаток ширины и сжимается первой (длинные названия — «…»)" },
+            { name: "meta.priority", values: "число", note: "Не помещается — скрывается колонка с наибольшим priority; без priority не скрывается" },
             { name: "meta.mobile", values: "title | subtitle | badge | hidden", note: "Роль поля в карточке на узком экране" },
           ]}
         />
@@ -339,14 +427,16 @@ export function TablesPage() {
 
       <Rules
         do={[
-          "Первая колонка — идентификатор моноширинным; числа — вправо, с единицей в шапке.",
+          "Первая колонка — выбор строк (если есть массовые действия), за ней идентификатор моноширинным; числа — вправо, с единицей в шапке.",
+          "Задайте meta.priority второстепенным колонкам — они уйдут первыми, когда не хватает ширины.",
           "Действия строки — в меню «⋯»; частые массовые — в панели выделения.",
           "Клик по строке — карточка в Sheet; таблица остаётся видна.",
           "Задайте meta.mobile — на телефоне строка станет понятной карточкой.",
           "Пустой результат фильтра — с кнопкой «Сбросить фильтры».",
         ]}
         dont={[
-          "Не используйте горизонтальную прокрутку как решение для телефона.",
+          "Не используйте горизонтальную прокрутку — ни на телефоне, ни на мониторе.",
+          "Не делайте таблице свою вертикальную прокрутку внутри страницы — используйте stickyHeader.",
           "Не ставьте больше 2 кнопок прямо в строку.",
           "Не красьте строки целиком по статусу — статус несёт StatusBadge.",
           "Не используйте зебру и вертикальные линии.",
