@@ -105,6 +105,35 @@
   пересчёт размера — после остановки (`debounce`). Анимация при появлении и смене данных осталась.
   Замер на «Диаграммах» (production, CPU ×4): JS при сворачивании 854 → 164 мс, медианный кадр 67 → 17 мс.
 
+## @mgc/ui-vue 0.2.0 — 28.11.2026
+
+**Во Vue перенесена основная часть кита** — было 9 компонентов, стало больше 60 (docs/09-vue.md → «Что внутри»).
+- Формы: `Field*`, `Label`, `Textarea`, `InputGroup`, `NativeSelect`, `Combobox` (поиск и множественный выбор чипами),
+  `RadioGroup`, `Switch`, `Slider` (имена бегунков), `TagInput`, `OkNok`.
+- Даты: `Calendar` (неделя с понедельника, выбор месяца и года сеткой), `DatePicker` (маска ДД.ММ.ГГГГ), `DateRangePicker` (пресеты).
+- Окна: `AlertDialog`, `Sheet`, `ContextMenu`, `HoverCard`, `Command` / `CommandDialog`, `Toaster` + `toast` (vue-sonner, статусные цвета кита).
+- Отображение: `Alert` (статусные варианты), `Avatar`, `Accordion`, `Tabs` (линия — акцент модуля), `Breadcrumb`, `Pagination`,
+  `Progress` (акцент модуля), `Empty`, `Item`, `ButtonGroup`, `Toggle` / `ToggleGroup`, `Kbd`, `Spinner`, `ScrollArea`, `Collapsible`.
+- MGC: `StatCard`, `AsyncButton`, `HoldButton`, `ShowMoreList`, `ExpandableText`; навигация между приложениями —
+  `ModuleLink`, `RelatedRecords`, `BackLink`, `RecordPager`.
+- Витрина разбита на 6 страниц с поиском (Ctrl+K). Автотесты: 49 проверок — каждая страница в обеих темах (axe),
+  все окна, сценарии форм и таблицы; `test:consumer` прогоняет их на установленном архиве.
+- Пока только в React: графики, перетаскивание (WidgetBoard/Kanban), Carousel, Resizable, Menubar, NavigationMenu, Drawer, InputOTP, мобильные компоненты.
+
+## @mgc/ui-vue 0.1.0 — 28.11.2026
+
+**Vue 3-версия кита — пакет `@mgc/ui-vue`** (`packages/ui-vue`, docs/09-vue.md). Основа: shadcn-vue (Reka UI) + Tailwind v4.
+- Каркас платформы: `PlatformSidebar` (тот же вид и структура, что в `SideBar.vue` и React-версии), `PlatformHeader`,
+  `ModuleSwitcher`, `ModuleProvider` / `useModule` (`data-module` на `<html>`), `SidebarProvider` / `SidebarInset`.
+- Компоненты с правками `// MGC:`, как в React: `Button`, `Badge`, `StatusBadge`, `Card`, `Input`, `Select`, `Dialog`,
+  `DropdownMenu`, `Table`, `DataTable` (поиск, фильтры со счётчиками, вид колонок и плотность, выделение, пагинация, карточки на узком экране),
+  а также `Checkbox`, `Popover`, `Tooltip`, `Separator`, `Skeleton`.
+- Своих токенов нет: тема из `@mgc/ui/theme.css` (peer-зависимость). Данные модулей и картинки меню при сборке
+  берутся из `src/components/platform/modules.ts` и `assets.ts`.
+- `theme.css` — для проектов на Tailwind v4 (классы React-компонентов не попадают в сборку), `styles.css` — готовые стили без Tailwind.
+- Витрина `npm run dev` и автотесты Playwright + axe (`npm run test:e2e`): каркас, окна, таблица; светлая и тёмная темы, desktop и mobile.
+- `npm run test:consumer` — архивы `npm pack` ставятся в чистое приложение Vue 3 + Vite (с Tailwind v4 и без) и проходят те же тесты.
+
 ## 0.5.0 — 28.11.2026
 
 **Один пакет `@mgc/ui`** — кит ставится одной командой `npm i @mgc/ui` вместо копирования файлов.

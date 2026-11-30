@@ -32,3 +32,5 @@ dist-pack
 
 # Файлы для скачивания на витрине — собираются npm run pack:lib
 public/download/
+showcase-dist
+.tmp-css-*
