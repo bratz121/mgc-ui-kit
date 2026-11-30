@@ -1,4 +1,4 @@
-/* @mgc/ui 0.9.0 — темы Vuetify. Сгенерировано scripts/build-package.mjs. */
+/* @mgc/ui 0.10.0 — темы Vuetify. Сгенерировано scripts/build-package.mjs. */
 
 /**
  * Vuetify 3:
