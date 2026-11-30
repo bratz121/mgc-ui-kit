@@ -1,4 +1,4 @@
-/* @mgc/ui 0.10.0 — темы Vuetify. Сгенерировано scripts/build-package.mjs. */
+/* @mgc/ui 0.11.0 — темы Vuetify. Сгенерировано scripts/build-package.mjs. */
 
 /**
  * Vuetify 3:
@@ -23,7 +23,7 @@ export const mgcVuetifyThemes = {
       "on-primary": "#ffffff",
       "secondary": "#eeeeee",
       "on-secondary": "#161616",
-      "accent": "#ec0000",
+      "accent": "#161616",
       "brand": "#ec0000",
       "on-brand": "#ffffff",
       "error": "#d40000",
@@ -52,7 +52,7 @@ export const mgcVuetifyThemes = {
       "on-primary": "#161616",
       "secondary": "#292929",
       "on-secondary": "#f5f5f5",
-      "accent": "#ff3b3b",
+      "accent": "#f5f5f5",
       "brand": "#ff3b3b",
       "on-brand": "#161616",
       "error": "#fc5855",

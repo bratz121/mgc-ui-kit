@@ -1,4 +1,4 @@
-/* @mgc/ui 0.10.0 — пресет Tailwind v3. Сгенерировано scripts/build-package.mjs. */
+/* @mgc/ui 0.11.0 — пресет Tailwind v3. Сгенерировано scripts/build-package.mjs. */
 
 /**
  * tailwind.config.js:  module.exports = { presets: [require("@mgc/ui/tailwind-preset")], content: [...] }
@@ -37,6 +37,7 @@ module.exports = {
                   "DEFAULT": "var(--accent)",
                   "foreground": "var(--accent-foreground)"
             },
+            "selected": "var(--selected)",
             "brand": {
                   "DEFAULT": "var(--brand)",
                   "foreground": "var(--brand-foreground)",

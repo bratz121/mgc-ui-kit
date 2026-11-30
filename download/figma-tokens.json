@@ -136,6 +136,10 @@
       "value": "#161616",
       "type": "color"
     },
+    "selected": {
+      "value": "#dedede",
+      "type": "color"
+    },
     "brand": {
       "value": "#ec0000",
       "type": "color"
@@ -213,7 +217,7 @@
       "type": "color"
     },
     "chart-2": {
-      "value": "#b05459",
+      "value": "#b5689d",
       "type": "color"
     },
     "chart-3": {
@@ -330,6 +334,10 @@
       "value": "#f5f5f5",
       "type": "color"
     },
+    "selected": {
+      "value": "#383838",
+      "type": "color"
+    },
     "brand": {
       "value": "#ff3b3b",
       "type": "color"
@@ -407,7 +415,7 @@
       "type": "color"
     },
     "chart-2": {
-      "value": "#b65a5f",
+      "value": "#a2568a",
       "type": "color"
     },
     "chart-3": {
