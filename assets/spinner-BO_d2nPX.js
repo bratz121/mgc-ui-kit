@@ -1,1 +1,0 @@
-import{Na as e,Pa as t,go as n}from"./index-ClzywWAr.js";var r=e();function i({className:e,...i}){return(0,r.jsx)(n,{"data-slot":`spinner`,role:`status`,"aria-label":`Загрузка`,className:t(`size-4 animate-spin`,e),...i})}export{i as t};

@@ -1,4 +1,4 @@
-/* @mgc/ui 0.11.0 — дизайн-токены (CSS-переменные, без Tailwind). Сгенерировано scripts/build-package.mjs. */
+/* @mgc/ui 0.13.0 — дизайн-токены (CSS-переменные, без Tailwind). Сгенерировано scripts/build-package.mjs. */
 /*
  * MGC GROUP — дизайн-токены.
  *
@@ -209,208 +209,216 @@
  *   --module-mark    точный цвет логотипа — ТОЛЬКО декоративные метки и тёмные поверхности (на светлом фоне часто < 3:1);
  *   --module-strong  текст и значок маркера модуля — ≥ 4.5:1 на фоне и на --module-soft;
  *   --module-soft    подложка маркера модуля;
- *   --module-solid / --module-solid-foreground  заливка с текстом поверх (бейдж модуля) — ≥ 4.5:1.
+ *   --module-solid / --module-solid-foreground  заливка с текстом поверх (бейдж модуля) — ≥ 4.5:1;
+ *   --module-accent  «где я»: слеш активного раздела, активная вкладка, прогресс, нижнее меню. У модуля = strong,
+ *                    у платформы — графитовый (цвет текста темы), чтобы красный оставался сигналом тревоги.
+ * У каждого значения пара -light / -dark; какое из них действует, решает тема (правила ниже, после модулей).
  * Модуль задаётся атрибутом data-module на <html> (или на любом контейнере). По умолчанию — платформа (красный).
  * Спецификация: docs/02-tokens.md → «Акценты модулей».
  */
 
 :root, [data-module="platform"] {
   --module-mark: #ec0000;
-  --module-strong: oklch(0.560 0.230 29.2);
-  --module-soft: oklch(0.955 0.021 29.2);
-  --module-solid: var(--module-strong);
-  --module-solid-foreground: oklch(1 0 0);
-}
-
-.dark, .dark [data-module="platform"], [data-module="platform"].dark, [data-module="platform"] .dark {
-  --module-strong: oklch(0.720 0.174 29.2);
-  --module-soft: oklch(0.290 0.120 29.2);
-  --module-solid-foreground: oklch(0.2 0 0);
+  --module-strong-light: oklch(0.560 0.230 29.2);
+  --module-strong-dark: oklch(0.720 0.174 29.2);
+  --module-soft-light: oklch(0.955 0.021 29.2);
+  --module-soft-dark: oklch(0.290 0.120 29.2);
+  --module-solid-foreground-light: oklch(1 0 0);
+  --module-solid-foreground-dark: oklch(0.2 0 0);
+  --module-accent-light: var(--mgc-black);
+  --module-accent-dark: oklch(0.97 0 0);
 }
 
 /* Простои и дефекты — #9ab98c */
 [data-module="andon"] {
   --module-mark: #9ab98c;
-  --module-strong: oklch(0.530 0.086 136.1);
-  --module-soft: oklch(0.955 0.037 136.1);
-  --module-solid: var(--module-strong);
-  --module-solid-foreground: oklch(1 0 0);
-}
-.dark[data-module="andon"], .dark [data-module="andon"], [data-module="andon"] .dark {
-  --module-strong: oklch(0.720 0.086 136.1);
-  --module-soft: oklch(0.290 0.046 136.1);
-  --module-solid-foreground: oklch(0.2 0 0);
+  --module-strong-light: oklch(0.530 0.086 136.1);
+  --module-strong-dark: oklch(0.720 0.086 136.1);
+  --module-soft-light: oklch(0.955 0.037 136.1);
+  --module-soft-dark: oklch(0.290 0.046 136.1);
+  --module-solid-foreground-light: oklch(1 0 0);
+  --module-solid-foreground-dark: oklch(0.2 0 0);
+  --module-accent-light: oklch(0.530 0.086 136.1);
+  --module-accent-dark: oklch(0.720 0.086 136.1);
 }
 
 /* Техобслуживание — #5b77aa */
 [data-module="maintenance"] {
   --module-mark: #5b77aa;
-  --module-strong: oklch(0.535 0.103 261.9);
-  --module-soft: oklch(0.955 0.020 261.9);
-  --module-solid: var(--module-strong);
-  --module-solid-foreground: oklch(1 0 0);
-}
-.dark[data-module="maintenance"], .dark [data-module="maintenance"], [data-module="maintenance"] .dark {
-  --module-strong: oklch(0.720 0.103 261.9);
-  --module-soft: oklch(0.290 0.053 261.9);
-  --module-solid-foreground: oklch(0.2 0 0);
+  --module-strong-light: oklch(0.535 0.103 261.9);
+  --module-strong-dark: oklch(0.720 0.103 261.9);
+  --module-soft-light: oklch(0.955 0.020 261.9);
+  --module-soft-dark: oklch(0.290 0.053 261.9);
+  --module-solid-foreground-light: oklch(1 0 0);
+  --module-solid-foreground-dark: oklch(0.2 0 0);
+  --module-accent-light: oklch(0.535 0.103 261.9);
+  --module-accent-dark: oklch(0.720 0.103 261.9);
 }
 
 /* Производственный отчёт — #92915d */
 [data-module="plantReport"] {
   --module-mark: #92915d;
-  --module-strong: oklch(0.535 0.086 107.3);
-  --module-soft: oklch(0.955 0.037 107.3);
-  --module-solid: var(--module-strong);
-  --module-solid-foreground: oklch(1 0 0);
-}
-.dark[data-module="plantReport"], .dark [data-module="plantReport"], [data-module="plantReport"] .dark {
-  --module-strong: oklch(0.720 0.086 107.3);
-  --module-soft: oklch(0.290 0.046 107.3);
-  --module-solid-foreground: oklch(0.2 0 0);
+  --module-strong-light: oklch(0.535 0.086 107.3);
+  --module-strong-dark: oklch(0.720 0.086 107.3);
+  --module-soft-light: oklch(0.955 0.037 107.3);
+  --module-soft-dark: oklch(0.290 0.046 107.3);
+  --module-solid-foreground-light: oklch(1 0 0);
+  --module-solid-foreground-dark: oklch(0.2 0 0);
+  --module-accent-light: oklch(0.535 0.086 107.3);
+  --module-accent-dark: oklch(0.720 0.086 107.3);
 }
 
 /* Постоянные улучшения — #d9c791 */
 [data-module="qrci"] {
   --module-mark: #d9c791;
-  --module-strong: oklch(0.535 0.088 91.8);
-  --module-soft: oklch(0.955 0.037 91.8);
-  --module-solid: var(--module-strong);
-  --module-solid-foreground: oklch(1 0 0);
-}
-.dark[data-module="qrci"], .dark [data-module="qrci"], [data-module="qrci"] .dark {
-  --module-strong: oklch(0.720 0.088 91.8);
-  --module-soft: oklch(0.290 0.047 91.8);
-  --module-solid-foreground: oklch(0.2 0 0);
+  --module-strong-light: oklch(0.535 0.088 91.8);
+  --module-strong-dark: oklch(0.720 0.088 91.8);
+  --module-soft-light: oklch(0.955 0.037 91.8);
+  --module-soft-dark: oklch(0.290 0.047 91.8);
+  --module-solid-foreground-light: oklch(1 0 0);
+  --module-solid-foreground-dark: oklch(0.2 0 0);
+  --module-accent-light: oklch(0.535 0.088 91.8);
+  --module-accent-dark: oklch(0.720 0.088 91.8);
 }
 
 /* Управление изменениями — #c19478 */
 [data-module="change"] {
   --module-mark: #c19478;
-  --module-strong: oklch(0.540 0.081 53.2);
-  --module-soft: oklch(0.955 0.025 53.2);
-  --module-solid: var(--module-strong);
-  --module-solid-foreground: oklch(1 0 0);
-}
-.dark[data-module="change"], .dark [data-module="change"], [data-module="change"] .dark {
-  --module-strong: oklch(0.720 0.081 53.2);
-  --module-soft: oklch(0.290 0.044 53.2);
-  --module-solid-foreground: oklch(0.2 0 0);
+  --module-strong-light: oklch(0.540 0.081 53.2);
+  --module-strong-dark: oklch(0.720 0.081 53.2);
+  --module-soft-light: oklch(0.955 0.025 53.2);
+  --module-soft-dark: oklch(0.290 0.044 53.2);
+  --module-solid-foreground-light: oklch(1 0 0);
+  --module-solid-foreground-dark: oklch(0.2 0 0);
+  --module-accent-light: oklch(0.540 0.081 53.2);
+  --module-accent-dark: oklch(0.720 0.081 53.2);
 }
 
 /* Аудиты — #d5cabb */
 [data-module="audits"] {
   --module-mark: #d5cabb;
-  --module-strong: oklch(0.535 0.060 75.8);
-  --module-soft: oklch(0.955 0.018 75.8);
-  --module-solid: var(--module-strong);
-  --module-solid-foreground: oklch(1 0 0);
-}
-.dark[data-module="audits"], .dark [data-module="audits"], [data-module="audits"] .dark {
-  --module-strong: oklch(0.720 0.060 75.8);
-  --module-soft: oklch(0.290 0.022 75.8);
-  --module-solid-foreground: oklch(0.2 0 0);
+  --module-strong-light: oklch(0.535 0.060 75.8);
+  --module-strong-dark: oklch(0.720 0.060 75.8);
+  --module-soft-light: oklch(0.955 0.018 75.8);
+  --module-soft-dark: oklch(0.290 0.022 75.8);
+  --module-solid-foreground-light: oklch(1 0 0);
+  --module-solid-foreground-dark: oklch(0.2 0 0);
+  --module-accent-light: oklch(0.535 0.060 75.8);
+  --module-accent-dark: oklch(0.720 0.060 75.8);
 }
 
 /* Оперативное планирование — #d9c791 */
 [data-module="planning"] {
   --module-mark: #d9c791;
-  --module-strong: oklch(0.535 0.088 91.8);
-  --module-soft: oklch(0.955 0.037 91.8);
-  --module-solid: var(--module-strong);
-  --module-solid-foreground: oklch(1 0 0);
-}
-.dark[data-module="planning"], .dark [data-module="planning"], [data-module="planning"] .dark {
-  --module-strong: oklch(0.720 0.088 91.8);
-  --module-soft: oklch(0.290 0.047 91.8);
-  --module-solid-foreground: oklch(0.2 0 0);
+  --module-strong-light: oklch(0.535 0.088 91.8);
+  --module-strong-dark: oklch(0.720 0.088 91.8);
+  --module-soft-light: oklch(0.955 0.037 91.8);
+  --module-soft-dark: oklch(0.290 0.047 91.8);
+  --module-solid-foreground-light: oklch(1 0 0);
+  --module-solid-foreground-dark: oklch(0.2 0 0);
+  --module-accent-light: oklch(0.535 0.088 91.8);
+  --module-accent-dark: oklch(0.720 0.088 91.8);
 }
 
 /* Развитие проектов — #d9c791 */
 [data-module="projects"] {
   --module-mark: #d9c791;
-  --module-strong: oklch(0.535 0.088 91.8);
-  --module-soft: oklch(0.955 0.037 91.8);
-  --module-solid: var(--module-strong);
-  --module-solid-foreground: oklch(1 0 0);
-}
-.dark[data-module="projects"], .dark [data-module="projects"], [data-module="projects"] .dark {
-  --module-strong: oklch(0.720 0.088 91.8);
-  --module-soft: oklch(0.290 0.047 91.8);
-  --module-solid-foreground: oklch(0.2 0 0);
+  --module-strong-light: oklch(0.535 0.088 91.8);
+  --module-strong-dark: oklch(0.720 0.088 91.8);
+  --module-soft-light: oklch(0.955 0.037 91.8);
+  --module-soft-dark: oklch(0.290 0.047 91.8);
+  --module-solid-foreground-light: oklch(1 0 0);
+  --module-solid-foreground-dark: oklch(0.2 0 0);
+  --module-accent-light: oklch(0.535 0.088 91.8);
+  --module-accent-dark: oklch(0.720 0.088 91.8);
 }
 
 /* Рекламации — #c19478 */
 [data-module="claims"] {
   --module-mark: #c19478;
-  --module-strong: oklch(0.540 0.081 53.2);
-  --module-soft: oklch(0.955 0.025 53.2);
-  --module-solid: var(--module-strong);
-  --module-solid-foreground: oklch(1 0 0);
-}
-.dark[data-module="claims"], .dark [data-module="claims"], [data-module="claims"] .dark {
-  --module-strong: oklch(0.720 0.081 53.2);
-  --module-soft: oklch(0.290 0.044 53.2);
-  --module-solid-foreground: oklch(0.2 0 0);
+  --module-strong-light: oklch(0.540 0.081 53.2);
+  --module-strong-dark: oklch(0.720 0.081 53.2);
+  --module-soft-light: oklch(0.955 0.025 53.2);
+  --module-soft-dark: oklch(0.290 0.044 53.2);
+  --module-solid-foreground-light: oklch(1 0 0);
+  --module-solid-foreground-dark: oklch(0.2 0 0);
+  --module-accent-light: oklch(0.540 0.081 53.2);
+  --module-accent-dark: oklch(0.720 0.081 53.2);
 }
 
 /* Запрос на квотацию — #c19478 */
 [data-module="quotation"] {
   --module-mark: #c19478;
-  --module-strong: oklch(0.540 0.081 53.2);
-  --module-soft: oklch(0.955 0.025 53.2);
-  --module-solid: var(--module-strong);
-  --module-solid-foreground: oklch(1 0 0);
-}
-.dark[data-module="quotation"], .dark [data-module="quotation"], [data-module="quotation"] .dark {
-  --module-strong: oklch(0.720 0.081 53.2);
-  --module-soft: oklch(0.290 0.044 53.2);
-  --module-solid-foreground: oklch(0.2 0 0);
+  --module-strong-light: oklch(0.540 0.081 53.2);
+  --module-strong-dark: oklch(0.720 0.081 53.2);
+  --module-soft-light: oklch(0.955 0.025 53.2);
+  --module-soft-dark: oklch(0.290 0.044 53.2);
+  --module-solid-foreground-light: oklch(1 0 0);
+  --module-solid-foreground-dark: oklch(0.2 0 0);
+  --module-accent-light: oklch(0.540 0.081 53.2);
+  --module-accent-dark: oklch(0.720 0.081 53.2);
 }
 
 /* Управление документацией — #b3814c */
 [data-module="docs"] {
   --module-mark: #b3814c;
-  --module-strong: oklch(0.540 0.112 66.4);
-  --module-soft: oklch(0.955 0.029 66.4);
-  --module-solid: var(--module-strong);
-  --module-solid-foreground: oklch(1 0 0);
-}
-.dark[data-module="docs"], .dark [data-module="docs"], [data-module="docs"] .dark {
-  --module-strong: oklch(0.720 0.112 66.4);
-  --module-soft: oklch(0.290 0.057 66.4);
-  --module-solid-foreground: oklch(0.2 0 0);
+  --module-strong-light: oklch(0.540 0.112 66.4);
+  --module-strong-dark: oklch(0.720 0.112 66.4);
+  --module-soft-light: oklch(0.955 0.029 66.4);
+  --module-soft-dark: oklch(0.290 0.057 66.4);
+  --module-solid-foreground-light: oklch(1 0 0);
+  --module-solid-foreground-dark: oklch(0.2 0 0);
+  --module-accent-light: oklch(0.540 0.112 66.4);
+  --module-accent-dark: oklch(0.720 0.112 66.4);
 }
 
 /* Управление чертежами — #7c6e6c */
 [data-module="drawings"] {
   --module-mark: #7c6e6c;
-  --module-strong: oklch(0.535 0.020 27.4);
-  --module-soft: oklch(0.955 0.015 27.4);
-  --module-solid: var(--module-strong);
-  --module-solid-foreground: oklch(1 0 0);
-}
-.dark[data-module="drawings"], .dark [data-module="drawings"], [data-module="drawings"] .dark {
-  --module-strong: oklch(0.720 0.020 27.4);
-  --module-soft: oklch(0.290 0.019 27.4);
-  --module-solid-foreground: oklch(0.2 0 0);
+  --module-strong-light: oklch(0.535 0.020 27.4);
+  --module-strong-dark: oklch(0.720 0.020 27.4);
+  --module-soft-light: oklch(0.955 0.015 27.4);
+  --module-soft-dark: oklch(0.290 0.019 27.4);
+  --module-solid-foreground-light: oklch(1 0 0);
+  --module-solid-foreground-dark: oklch(0.2 0 0);
+  --module-accent-light: oklch(0.535 0.020 27.4);
+  --module-accent-dark: oklch(0.720 0.020 27.4);
 }
 
 /* Информационные доски — #aa9a9a */
 [data-module="infoboards"] {
   --module-mark: #aa9a9a;
-  --module-strong: oklch(0.535 0.021 17.6);
-  --module-soft: oklch(0.955 0.016 17.6);
-  --module-solid: var(--module-strong);
-  --module-solid-foreground: oklch(1 0 0);
-}
-.dark[data-module="infoboards"], .dark [data-module="infoboards"], [data-module="infoboards"] .dark {
-  --module-strong: oklch(0.720 0.021 17.6);
-  --module-soft: oklch(0.290 0.019 17.6);
-  --module-solid-foreground: oklch(0.2 0 0);
+  --module-strong-light: oklch(0.535 0.021 17.6);
+  --module-strong-dark: oklch(0.720 0.021 17.6);
+  --module-soft-light: oklch(0.955 0.016 17.6);
+  --module-soft-dark: oklch(0.290 0.019 17.6);
+  --module-solid-foreground-light: oklch(1 0 0);
+  --module-solid-foreground-dark: oklch(0.2 0 0);
+  --module-accent-light: oklch(0.535 0.021 17.6);
+  --module-accent-dark: oklch(0.720 0.021 17.6);
 }
 
-/* Активное меню и счётчики нейтральные: акцент модуля — только у логотипа и маркера модуля */
+/*
+ * Светлые и тёмные значения объявлены у самого модуля (выше), а выбирает их тема — через наследование.
+ * Поэтому вложенный data-module (превью чужого модуля, окно входа) всегда берёт значения ближайшего модуля,
+ * в том числе внутри тёмной зоны (.dark), и не зависит от порядка правил в файле.
+ */
+:root, [data-module] {
+  --module-strong: var(--module-strong-light);
+  --module-soft: var(--module-soft-light);
+  --module-solid: var(--module-strong);
+  --module-solid-foreground: var(--module-solid-foreground-light);
+  --module-accent: var(--module-accent-light);
+}
+.dark, .dark [data-module], [data-module].dark {
+  --module-strong: var(--module-strong-dark);
+  --module-soft: var(--module-soft-dark);
+  --module-solid: var(--module-strong);
+  --module-solid-foreground: var(--module-solid-foreground-dark);
+  --module-accent: var(--module-accent-dark);
+}
+
+/* Счётчики нейтральные; «слеш» активного раздела берёт --module-accent напрямую */
 [data-module], :root, .dark {
   --sidebar-primary: var(--sidebar-foreground);
   --sidebar-primary-foreground: var(--sidebar);

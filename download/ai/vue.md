@@ -76,6 +76,11 @@ body,
 | `actions={…}`, `icon={…}` | слоты `#actions`, `#icon` | так же |
 | `toolbarActions`, `bulkActions` у таблицы | слоты `#toolbar-actions`, `#bulk-actions="{ rows, clear }"` | так же |
 | `renderItem` / `renderCard` у списков с перетаскиванием | слот `v-slot="{ item }"` и `<DragHandle />` внутри | так же |
+| `value` + `onChange` у `NumberInput`, `TimeInput`, `FileUpload`, `TreeView` | `v-model` | `v-model` |
+| `onSave` у `EditInPlace` | `:save` | так же |
+| `children` у `DescriptionItem` | `value` или слот | так же |
+| `onStepClick`, `onTaskClick` | `clickable` и `@step-click`, `@task-click` | так же |
+| `onSegmentClick` | `@segment-click` | так же |
 | Recharts | `vccs` | `@mgc/ui-vue2/charts` |
 | `lucide-react` | `@lucide/vue` | `@mgc/ui-vue2/icons` |
 
