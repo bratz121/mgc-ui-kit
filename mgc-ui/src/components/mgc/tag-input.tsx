@@ -99,7 +99,7 @@ export function TagInput({
       className={cn(
         "flex min-h-8 w-full cursor-text flex-wrap items-center gap-1 rounded-lg border border-input bg-transparent px-1.5 py-1 text-sm transition-colors",
         "focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50",
-        "aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20",
+        "aria-invalid:border-warning aria-invalid:ring-3 aria-invalid:ring-warning/20",
         "data-disabled:pointer-events-none data-disabled:opacity-50 dark:bg-input/30",
         className
       )}

@@ -22,7 +22,7 @@ defineSlots<{ status?(p: { item: Rec }): unknown }>()
       >
         <ModuleTile :module-key="it.module" />
         <span class="flex min-w-0 flex-1 flex-col">
-          <span class="truncate text-sm font-medium group-hover:text-module-strong">{{ it.title }}</span>
+          <span class="truncate text-sm font-medium group-hover:underline">{{ it.title }}</span>
           <span class="truncate text-xs text-muted-foreground">{{ PLATFORM_MODULES[it.module].name }}{{ it.meta ? ` · ${it.meta}` : "" }}</span>
         </span>
         <slot name="status" :item="it" />

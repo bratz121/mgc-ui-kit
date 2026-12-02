@@ -33,7 +33,7 @@ onBeforeUnmount(() => ro?.disconnect())
       v-if="overflow || open"
       type="button"
       :aria-expanded="open"
-      class="rounded-sm text-sm font-medium text-module-strong underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+      class="rounded-sm text-sm font-medium text-foreground underline decoration-foreground/30 underline-offset-4 hover:decoration-foreground outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
       @click="open = !open"
     >
       {{ open ? "Свернуть" : "Читать полностью" }}

@@ -135,7 +135,7 @@ function ShellWire() {
                 )}
               >
                 {i === 0 && (
-                  <span className="mr-1 h-2.5 w-[3px] -skew-x-[14deg] bg-module-strong" />
+                  <span className="mr-1 h-2.5 w-[3px] -skew-x-[14deg] bg-sidebar-primary" />
                 )}
                 <Bar w={w} className="bg-sidebar-foreground/25" />
               </span>
@@ -144,7 +144,7 @@ function ShellWire() {
           <div className="mt-auto flex flex-col gap-1 rounded-md bg-sidebar-foreground/8 p-1.5">
             <span className="flex items-center gap-1.5">
               <N n={2} dark />
-              <span className="size-5 shrink-0 rounded-full bg-module-soft" />
+              <span className="size-5 shrink-0 rounded-full bg-muted" />
               <span className="min-w-0 flex-1 truncate font-medium">ФИО</span>
               <LogOutIcon
                 className="size-3.5 shrink-0 text-sidebar-foreground/70"
@@ -491,7 +491,7 @@ function PhoneWire({ terminal }: { terminal?: boolean }) {
                 Участок сварки
               </span>
               <span className="flex items-center gap-1 rounded-full border px-1.5 py-0.5">
-                <span className="size-3.5 rounded-full bg-module-soft" />
+                <span className="size-3.5 rounded-full bg-muted" />
                 Иванов
               </span>
             </>
@@ -502,7 +502,7 @@ function PhoneWire({ terminal }: { terminal?: boolean }) {
                 Заявка
               </span>
               <MoreVerticalIcon className="size-3.5" />
-              <span className="size-5 rounded-full bg-module-soft" />
+              <span className="size-5 rounded-full bg-muted" />
             </>
           )}
         </div>
@@ -617,7 +617,7 @@ const PLACES: { what: string; where: string; never: string }[] = [
   },
   {
     what: "Ошибка поля формы",
-    where: "Под полем (FieldError), поле с красной рамкой",
+    where: "Под полем (FieldError), поле с янтарной рамкой",
     never: "Только тостом, только вверху формы",
   },
   {

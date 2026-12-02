@@ -56,7 +56,7 @@ import { VersionBadge, type VersionInfo } from "./version-badge"
  *   у текущего модуля раскрываются его разделы → пользователь, сессия, выход.
  *
  * Вид (0.6): графитовая плавающая панель в обеих темах; разделы — дерево с линиями-связками,
- * активный раздел — подложка и фирменный наклонный «слеш» цвета модуля; счётчики-пилюли;
+ * активный раздел — подложка и нейтральный наклонный «слеш»; счётчики-пилюли;
  * свёрнутое меню — рельс из плиток с подсказками, разделы открываются окном сбоку;
  * внизу — переключатель темы и карточка пользователя.
  * Спецификация: docs/04-patterns.md → «Каркас приложения».
@@ -69,8 +69,8 @@ export type PlatformPage = {
   group?: string
   /** Счётчик справа: открытые заявки, непрочитанное и т. п. */
   badge?: number | string
-  /** attention — счётчик цветом модуля (требует действия). */
-  badgeTone?: "default" | "attention"
+  /** attention — светлая нейтральная заливка; overdue — красный, только для просроченного. */
+  badgeTone?: "default" | "attention" | "overdue"
 }
 
 export type PlatformTheme = "light" | "dark" | "system"
@@ -79,7 +79,7 @@ export type PlatformSidebarProps = {
   platformTitle?: string
   locationName: string
   /** Модули площадки в порядке показа; пустой url — модуль скрыт (кроме текущего). badge — счётчик модуля. */
-  modules: { key: PlatformModuleKey; url?: string; badge?: number | string }[]
+  modules: { key: PlatformModuleKey; url?: string; badge?: number | string; badgeTone?: PlatformPage["badgeTone"] }[]
   currentModule: PlatformModuleKey
   pages: PlatformPage[]
   activePageId: string
@@ -154,7 +154,7 @@ function CountPill({
   className,
 }: {
   value: number | string
-  tone?: "default" | "attention"
+  tone?: "default" | "attention" | "overdue"
   className?: string
 }) {
   const text = typeof value === "number" ? value.toLocaleString("ru-RU") : value
@@ -162,13 +162,16 @@ function CountPill({
     <span
       className={cn(
         "inline-flex h-5 min-w-6 shrink-0 items-center justify-center rounded-md px-1.5 text-xs font-medium tabular-nums",
-        tone === "attention"
-          ? "bg-sidebar-primary text-sidebar-primary-foreground"
-          : "text-sidebar-foreground/80 ring-1 ring-sidebar-border ring-inset",
+        tone === "overdue"
+          ? "bg-destructive text-destructive-foreground"
+          : tone === "attention"
+            ? "bg-sidebar-primary text-sidebar-primary-foreground"
+            : "text-sidebar-foreground/80 ring-1 ring-sidebar-border ring-inset",
         className
       )}
     >
       {text}
+      {tone === "overdue" && <span className="sr-only"> просрочено</span>}
     </span>
   )
 }
@@ -237,8 +240,8 @@ function PageLink({
         "group/page relative flex min-h-9 items-center pointer-coarse:min-h-11 gap-2 rounded-lg py-1.5 pr-2 pl-3 text-[14px] text-sidebar-foreground/65 transition-colors outline-none",
         "hover:bg-sidebar-foreground/[0.06] hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring",
         "data-active:bg-sidebar-foreground/10 data-active:font-medium data-active:text-sidebar-foreground",
-        // фирменный наклонный «слеш» цвета модуля у активного раздела
-        "before:absolute before:inset-y-2 before:left-1 before:w-[3px] before:-skew-x-[14deg] before:rounded-[1px] before:bg-sidebar-primary before:opacity-0 before:transition-opacity data-active:before:opacity-100"
+        // наклонный «слеш» у активного раздела — нейтральный
+        "before:absolute before:inset-y-2 before:left-1 before:w-[3px] before:-skew-x-[14deg] before:rounded-[1px] before:bg-module-accent before:opacity-0 before:transition-opacity data-active:before:opacity-100"
       )}
     >
       <span className="min-w-0 flex-1 truncate">{page.title}</span>
@@ -449,7 +452,7 @@ export function PlatformSidebar({
 
   const visible = modules.filter((m) => m.key === currentModule || m.url)
   const current = PLATFORM_MODULES[currentModule]
-  const currentBadge = modules.find((m) => m.key === currentModule)?.badge
+  const { badge: currentBadge, badgeTone: currentBadgeTone } = modules.find((m) => m.key === currentModule) ?? {}
 
   // Кнопка модуля в рельсе: плитка по центру, счётчик — точкой в углу
   // В рельсе: плитка + короткая подпись под ней — модуль понятен без подсказки
@@ -548,7 +551,7 @@ export function PlatformSidebar({
             </span>
           </div>
           <SidebarMenu className="gap-1">
-            {visible.map(({ key, url, badge }) => {
+            {visible.map(({ key, url, badge, badgeTone }) => {
               const m = PLATFORM_MODULES[key]
 
               if (key !== currentModule) {
@@ -556,7 +559,7 @@ export function PlatformSidebar({
                   <SidebarMenuItem key={key}>
                     <SidebarMenuButton
                       tooltip={
-                        badge !== undefined ? `${m.name} · ${badge}` : m.name
+                        badge !== undefined ? `${m.name} · ${badge}${badgeTone === "overdue" ? " просрочено" : ""}` : m.name
                       }
                       className={cn(
                         "group/module relative h-auto min-h-11 gap-3 rounded-lg py-1.5 text-[15px] text-sidebar-foreground/70 hover:bg-sidebar-foreground/[0.06] hover:text-sidebar-foreground",
@@ -575,7 +578,7 @@ export function PlatformSidebar({
                         {badge !== undefined && (
                           <span
                             aria-hidden
-                            className="absolute -top-0.5 -right-0.5 hidden size-2.5 rounded-full bg-sidebar-primary ring-2 ring-sidebar group-data-[collapsible=icon]:block"
+                            className={cn("absolute -top-0.5 -right-0.5 hidden size-2.5 rounded-full ring-2 ring-sidebar group-data-[collapsible=icon]:block", badgeTone === "overdue" ? "bg-destructive" : "bg-sidebar-primary")}
                           />
                         )}
                       </span>
@@ -589,6 +592,7 @@ export function PlatformSidebar({
                       {badge !== undefined && (
                         <CountPill
                           value={badge}
+                          tone={badgeTone}
                           className="transition-transform duration-200 group-hover/module:-translate-x-5 group-focus-visible/module:-translate-x-5 group-data-[collapsible=icon]:hidden"
                         />
                       )}
@@ -679,7 +683,7 @@ export function PlatformSidebar({
                         {current.name}
                       </span>
                       {currentBadge !== undefined && (
-                        <CountPill value={currentBadge} />
+                        <CountPill value={currentBadge} tone={currentBadgeTone} />
                       )}
                     </SidebarMenuButton>
                     <Button
@@ -739,7 +743,7 @@ export function PlatformSidebar({
               }
             >
               <Avatar className="size-10">
-                <AvatarFallback className="bg-module-soft text-sm font-semibold text-module-strong">
+                <AvatarFallback className="bg-muted text-sm font-semibold text-foreground">
                   {initialsOf(user.name ?? user.login)}
                 </AvatarFallback>
               </Avatar>
@@ -775,7 +779,7 @@ export function PlatformSidebar({
         ) : (
           <div className="flex items-center gap-2.5 rounded-xl bg-sidebar-accent/70 p-2 ring-1 ring-sidebar-border">
             <Avatar className="size-10">
-              <AvatarFallback className="bg-module-soft text-sm font-semibold text-module-strong">
+              <AvatarFallback className="bg-muted text-sm font-semibold text-foreground">
                 {initialsOf(user.name ?? user.login)}
               </AvatarFallback>
             </Avatar>

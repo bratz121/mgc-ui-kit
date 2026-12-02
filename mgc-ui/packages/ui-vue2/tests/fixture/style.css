@@ -1,0 +1,2 @@
+@import "tailwindcss" source("../../../ui-vue/src");
+@import "@mgc/ui/theme.css";

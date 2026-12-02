@@ -12,7 +12,7 @@ const messages = computed(() => {
 </script>
 
 <template>
-  <div v-if="$slots.default || messages.length" role="alert" data-slot="field-error" :class="cn('text-sm font-normal text-destructive', props.class)">
+  <div v-if="$slots.default || messages.length" role="alert" data-slot="field-error" :class="cn('text-sm font-normal text-warning', props.class)">
     <slot>
       <template v-if="messages.length === 1">{{ messages[0] }}</template>
       <ul v-else class="ml-4 flex list-disc flex-col gap-1">

@@ -13,6 +13,7 @@ async function checkInside(page: Page, selector: string) {
 
 for (const theme of THEMES) {
   test(`окна на «Окнах и меню» · ${theme}`, async ({ page }) => {
+    test.setTimeout(120_000) // шесть окон, каждое проверяет axe
     await open(page, theme, "overlays")
     const main = page.locator("main")
 
@@ -75,6 +76,7 @@ for (const theme of THEMES) {
   })
 
   test(`окна на «Формах» · ${theme}`, async ({ page }) => {
+    test.setTimeout(120_000)
     await open(page, theme, "forms")
     const main = page.locator("main")
 

@@ -97,10 +97,12 @@ export function DocPage({
   title,
   lead,
   children,
+  showToc = true,
 }: {
   title: string
   lead?: React.ReactNode
   children: React.ReactNode
+  showToc?: boolean
 }) {
   const ref = React.useRef<HTMLElement>(null)
   const toc = useToc(ref)
@@ -112,13 +114,13 @@ export function DocPage({
           {/* h1 — заголовок страницы; хлебные крошки в шапке — навигация, не заголовок */}
           <h1 className="flex items-baseline gap-3 text-3xl font-semibold tracking-tight md:text-4xl"><BrandSlash />{title}</h1>
           {lead && <p className="text-base text-pretty text-muted-foreground">{lead}</p>}
-          <PageTocMenu toc={toc} />
+          {showToc && <PageTocMenu toc={toc} />}
         </header>
         {children}
       </article>
-      <aside className="hidden w-52 shrink-0 min-[100rem]:block">
+      {showToc && <aside className="hidden w-52 shrink-0 min-[100rem]:block">
         <PageToc toc={toc} />
-      </aside>
+      </aside>}
     </div>
   )
 }
@@ -150,6 +152,11 @@ export function DocSection({
   )
 }
 
+/** true — выбран Vue, а код примера написан для React: это нужно подписать. */
+const ShowsReactCode = React.createContext(false)
+export const ShowsReactCodeProvider = ShowsReactCode.Provider
+const useShowsReactCode = () => React.useContext(ShowsReactCode)
+
 type Viewport = "auto" | "tablet" | "phone"
 const VIEWPORT_WIDTH: Record<Viewport, string | undefined> = { auto: undefined, tablet: "768px", phone: "375px" }
 
@@ -159,13 +166,17 @@ export function Example({
   children,
   className,
   viewports,
+  vue,
 }: {
   code?: string
+  /** Пример на Vue — в режиме Vue код остальных примеров подписан «React». */
+  vue?: boolean
   /** Без children — только код, развёрнут сразу. */
   children?: React.ReactNode
   className?: string
   viewports?: boolean
 }) {
+  const reactCode = useShowsReactCode() && !vue
   const codeOnly = children === undefined || children === null
   const [showCode, setShowCode] = React.useState(codeOnly)
   const [vp, setVp] = React.useState<Viewport>("auto")
@@ -201,6 +212,7 @@ export function Example({
                 ))}
               </div>
             )}
+            {code && reactCode && <span className="px-2 text-[13px] text-muted-foreground">Код для React</span>}
             {code && (
               <>
                 <Button variant="ghost" size="sm" onClick={() => setShowCode((v) => !v)}>
@@ -255,7 +267,7 @@ export function Rules({ do: dos, dont }: { do: React.ReactNode[]; dont: React.Re
         </ul>
       </div>
       <div className="rounded-xl border bg-card p-5">
-        <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-destructive">
+        <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-warning">
           <XIcon className="size-4" /> Не делайте
         </div>
         <ul className="flex flex-col gap-2 text-sm">

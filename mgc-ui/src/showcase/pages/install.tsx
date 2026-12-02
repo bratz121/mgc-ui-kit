@@ -32,12 +32,16 @@ import {
 } from "@/components/ui/item"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { DocPage, DocSection, Mono } from "@/showcase/doc"
+import { frameworkOf, useFramework, type Framework } from "@/showcase/framework"
 
 const VERSION = __KIT_VERSION__
 /** Файлы для скачивания лежат на этом же сайте: public/download (собирает npm run pack:lib). */
 const DOWNLOAD = `${import.meta.env.BASE_URL}download/`
 const TARBALL = `mgc-ui-${VERSION}.tgz`
-const tarballUrl = () => new URL(DOWNLOAD + TARBALL, window.location.href).href
+const VUE_TARBALL = { vue3: `mgc-ui-vue-${__VUE_VERSIONS__.vue3}.tgz`, vue2: `mgc-ui-vue2-${__VUE_VERSIONS__.vue2}.tgz` }
+const fileUrl = (file: string) => new URL(DOWNLOAD + file, window.location.href).href
+/** Адреса архивов для фреймворка: Vue-пакетам нужен ещё и @mgc/ui — токены, шрифты, темы. */
+const packageUrls = (framework: Framework) => [fileUrl(TARBALL), ...(framework === "react" ? [] : [fileUrl(VUE_TARBALL[framework])])]
 /** Инструкция для ИИ-агента: исходник — packages/ui/AGENTS.md и packages/ui/ai/. */
 const agentsUrl = () => new URL(`${DOWNLOAD}AGENTS.md`, window.location.href).href
 
@@ -87,26 +91,27 @@ const MODULE_ITEMS: { value: PlatformModuleKey | null; label: string }[] = [
     .map((m) => ({ value: m.key, label: m.key === "platform" ? "Другая система (общий акцент)" : m.name })),
 ]
 
-function aiPrompt(module: PlatformModuleKey | null, installed: boolean) {
+function aiPrompt(framework: Framework, module: PlatformModuleKey | null, installed: boolean) {
   const moduleLine = module
     ? `Модуль: ${module}${module === "platform" ? "" : ` (${PLATFORM_MODULES[module].name})`}`
     : "Модуль: определи по проекту; если однозначно не получается, спроси меня"
   return [
-    "Переведи весь интерфейс этого проекта на UI-кит MGC GROUP (@mgc/ui).",
+    `Переведи весь интерфейс этого проекта на UI-кит MGC GROUP (${frameworkOf(framework).pkg}).`,
     "",
     installed
-      ? "Инструкция: node_modules/@mgc/ui/AGENTS.md (пакет уже установлен)."
+      ? `Инструкция: node_modules/@mgc/ui/AGENTS.md (${framework === "react" ? "пакет уже установлен" : "пакеты уже установлены"}).`
       : `Инструкция: ${agentsUrl()}\nФайлы ai/… из неё лежат на сайте в той же папке.`,
     "Прочитай инструкцию целиком и выполни все шаги по порядку, от описи до отчёта. Следующий шаг начинай, когда выполнено условие «Готово» текущего.",
     "",
     moduleLine,
-    ...(installed ? [] : [`Пакет: ${tarballUrl()} (поставь пакетным менеджером проекта)`]),
+    `Фреймворк: ${frameworkOf(framework).label}`,
+    ...(installed ? [] : [`Поставь пакетным менеджером проекта: ${packageUrls(framework).join(" ")}`]),
     "",
     "Меняй только внешний вид: данные, маршруты, права и логика остаются прежними. Переведи все экраны, а не только пример. В конце дай отчёт из шага 10.",
   ].join("\n")
 }
 
-function AiSetup() {
+function AiSetup({ framework }: { framework: Framework }) {
   const [module, setModule] = React.useState<PlatformModuleKey | null>(null)
   return (
     <div className="grid max-w-3xl gap-5">
@@ -129,13 +134,13 @@ function AiSetup() {
           <TabsTrigger value="installed">Пакет уже установлен</TabsTrigger>
         </TabsList>
         <TabsContent value="online" className="pt-3">
-          <Code label="Запрос для ИИ" wrap>{aiPrompt(module, false)}</Code>
+          <Code label="Запрос для ИИ" wrap>{aiPrompt(framework, module, false)}</Code>
         </TabsContent>
         <TabsContent value="installed" className="pt-3">
           <p className="mb-3 text-sm text-muted-foreground">
             Если у ИИ нет доступа к этому сайту, поставьте пакет сами (команда ниже, в «Откуда брать»). Инструкция лежит внутри пакета.
           </p>
-          <Code label="Запрос для ИИ" wrap>{aiPrompt(module, true)}</Code>
+          <Code label="Запрос для ИИ" wrap>{aiPrompt(framework, module, true)}</Code>
         </TabsContent>
       </Tabs>
 
@@ -167,14 +172,17 @@ function AiSetup() {
         </Step>
       </Steps>
 
-      <Alert>
-        <SparklesIcon />
-        <AlertTitle>Vue-проекты</AlertTitle>
-        <AlertDescription>
-          Компоненты пакета написаны на React. Во Vue ИИ подключит токены, шрифты и темы, а существующие компоненты проекта
-          оформит по правилам кита.
-        </AlertDescription>
-      </Alert>
+      {framework !== "react" && (
+        <Alert>
+          <SparklesIcon />
+          <AlertTitle>{frameworkOf(framework).label}: настоящие компоненты</AlertTitle>
+          <AlertDescription>
+            {framework === "vue2"
+              ? "Нужна Vue 2.7.14 или новее. Кит работает рядом с Vuetify, поэтому экраны можно переводить по одному."
+              : "Нужна Vue 3.5.22 или новее (QRCI сейчас на 3.4, его нужно обновить). С Vuetify используется изолированная сборка, экраны можно переводить по одному."}
+          </AlertDescription>
+        </Alert>
+      )}
     </div>
   )
 }
@@ -196,6 +204,8 @@ function Step({ title, children }: { title: React.ReactNode; children?: React.Re
 
 const FILES: { file: string; title: string; description: string; icon: React.ReactNode }[] = [
   { file: TARBALL, title: "Пакет @mgc/ui", description: "Всё сразу: компоненты, стили, токены, темы. Ставится через npm i", icon: <BoxIcon /> },
+  { file: VUE_TARBALL.vue3, title: "Пакет @mgc/ui-vue", description: "Компоненты для Vue 3. Ставится вместе с @mgc/ui", icon: <BoxIcon /> },
+  { file: VUE_TARBALL.vue2, title: "Пакет @mgc/ui-vue2", description: "Те же компоненты для Vue 2.7. Ставится вместе с @mgc/ui", icon: <BoxIcon /> },
   { file: "AGENTS.md", title: "Инструкция для ИИ", description: "По ней ИИ-агент сам настраивает кит в проекте. Есть и внутри пакета", icon: <SparklesIcon /> },
   { file: "tokens.css", title: "Токены CSS", description: "Только переменные: цвета, радиус, тени, акценты модулей. Для Vue и любого HTML", icon: <PaletteIcon /> },
   { file: "vuetify.js", title: "Темы Vuetify 2/3", description: "Светлая и тёмная тема, цвета модулей", icon: <FileCodeIcon /> },
@@ -205,16 +215,19 @@ const FILES: { file: string; title: string; description: string; icon: React.Rea
 ]
 
 export function InstallPage() {
+  const { framework } = useFramework()
   // витрина — SPA без SSR, адрес сайта известен сразу
-  const url = tarballUrl()
+  const url = packageUrls("react")[0]
+  const install = `npm i ${packageUrls(framework).join(" ")}`
+  const { label, pkg } = frameworkOf(framework)
 
   return (
     <DocPage
       title="Установка"
       lead={
         <>
-          Кит — один npm-пакет <Mono>@mgc/ui</Mono>. Ставится одной командой. Подключается в React, Next.js и Vue-проекты,
-          из него же берутся темы Vuetify, пресет Tailwind и токены для Figma.
+          Кит есть для React, Vue 3 и Vue 2. Сейчас показана установка для {label}: пакет <Mono>{pkg}</Mono>
+          {framework === "react" ? "" : " и @mgc/ui, из которого берутся токены, шрифты и темы"}. Другую версию выберите в шапке.
         </>
       }
     >
@@ -222,7 +235,7 @@ export function InstallPage() {
         title="Настроить с помощью ИИ"
         description="Самый простой способ: скопируйте запрос и вставьте его в ИИ-агент, открытый в папке проекта. Он установит кит и переведёт на него весь интерфейс. Остальные разделы страницы нужны для ручной настройки."
       >
-        <AiSetup />
+        <AiSetup framework={framework} />
       </DocSection>
 
       <DocSection
@@ -231,15 +244,17 @@ export function InstallPage() {
       >
         <div className="grid max-w-3xl gap-4">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="outline" className="font-mono">v{VERSION}</Badge>
+            <Badge variant="outline" className="font-mono">{pkg} {framework === "react" ? VERSION : __VUE_VERSIONS__[framework]}</Badge>
             <span className="text-sm text-muted-foreground">текущая версия · что изменилось — в CHANGELOG.md репозитория</span>
           </div>
-          <Code label="С сайта кита — работает уже сейчас">{`npm i ${url}`}</Code>
-          <Code label="Из npm-реестра Gitea — после публикации">{`npm i @mgc/ui`}</Code>
+          <Code label="С сайта кита">{install}</Code>
+          <Code label="Из npm-реестра Gitea — после публикации">{framework === "react" ? "npm i @mgc/ui" : `npm i @mgc/ui ${pkg}`}</Code>
           <Alert>
             <AlertTitle>Зависимости ставятся сами</AlertTitle>
             <AlertDescription>
-              Base UI, Recharts, TanStack Table, dnd-kit, lucide и остальное npm скачает вместе с пакетом из обычного реестра.
+              {framework === "vue2"
+                ? "Всё, что нужно киту, уже внутри пакета. "
+                : `${framework === "react" ? "Base UI, Recharts" : "Reka UI, vccs (графики)"}, TanStack Table, dnd-kit, lucide и остальное npm скачает вместе с пакетом из обычного реестра. `}
               За корпоративным прокси нужен настроенный <Mono>npm config set proxy</Mono>.
             </AlertDescription>
           </Alert>
@@ -247,13 +262,24 @@ export function InstallPage() {
       </DocSection>
 
       <DocSection title="Подключение в проект" description="Выберите стек проекта — шаги для него.">
-        <Tabs defaultValue="react" className="max-w-3xl">
+        {/* key: при смене фреймворка открывается его первая вкладка */}
+        <Tabs key={framework} defaultValue={framework} className="max-w-3xl">
           <TabsList className="grid w-full grid-cols-2 gap-0.5 group-data-horizontal/tabs:h-auto sm:grid-cols-3 lg:flex lg:w-fit [&>[role=tab]]:h-7">
-            <TabsTrigger value="react">React</TabsTrigger>
-            <TabsTrigger value="tailwind">React + Tailwind 4</TabsTrigger>
-            <TabsTrigger value="next">Next.js</TabsTrigger>
-            <TabsTrigger value="vuetify">Vue + Vuetify</TabsTrigger>
-            <TabsTrigger value="tw3">Vue + Tailwind 3</TabsTrigger>
+            {framework === "react" && (
+              <>
+                <TabsTrigger value="react">React</TabsTrigger>
+                <TabsTrigger value="tailwind">React + Tailwind 4</TabsTrigger>
+                <TabsTrigger value="next">Next.js</TabsTrigger>
+              </>
+            )}
+            {framework === "vue3" && (
+              <>
+                <TabsTrigger value="vue3">Vue 3 + Tailwind 4</TabsTrigger>
+                <TabsTrigger value="isolated">Vue 3 + Vuetify</TabsTrigger>
+              </>
+            )}
+            {framework === "vue2" && <TabsTrigger value="vue2">Vue 2 + Vuetify</TabsTrigger>}
+            {framework !== "react" && <TabsTrigger value="themes">Темы Vuetify и Tailwind 3</TabsTrigger>}
             <TabsTrigger value="figma">Figma</TabsTrigger>
           </TabsList>
 
@@ -332,54 +358,136 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </Steps>
           </TabsContent>
 
-          <TabsContent value="vuetify" className="pt-5">
+          <TabsContent value="vue3" className="pt-5">
+            <p className="mb-5 text-sm text-muted-foreground">Новый проект или проект, где уже есть Tailwind 4.</p>
+            <Steps>
+              <Step title="Установите пакеты"><Code>{install}</Code></Step>
+              <Step title="Подключите тему после tailwindcss">
+                <Code label="src/style.css">{`@import "tailwindcss";
+@import "@mgc/ui-vue/theme.css";`}</Code>
+              </Step>
+              <Step title="Используйте компоненты">
+                <Code label="src/App.vue">{`<script setup>
+import { Button, ModuleProvider, StatCard, Toaster } from "@mgc/ui-vue"
+</script>
+
+<template>
+  <ModuleProvider module="qrci">
+    <StatCard label="Выполнение плана" :value="94" unit="%" />
+    <Button>Создать заявку</Button>
+    <Toaster />
+  </ModuleProvider>
+</template>`}</Code>
+              </Step>
+            </Steps>
+          </TabsContent>
+
+          <TabsContent value="isolated" className="pt-5">
             <p className="mb-5 text-sm text-muted-foreground">
-              Андон, Техобслуживание, plant, plant-report-group. React не нужен — берутся только токены, шрифты и темы.
+              QRCI и другие проекты с Vuetify, Tailwind 3 или своими стилями. Стили кита и проекта не влияют друг на друга.
             </p>
             <Steps>
-              <Step title="Установите пакет">
-                <Code>{`npm i ${url}`}</Code>
+              <Step title="Обновите Vue до 3.5.22 или новее и установите пакеты">
+                <Code>{`npm i vue@^3.5.22`}</Code>
+                <Code label="Пакеты кита">{install}</Code>
               </Step>
-              <Step title="Подключите токены и шрифты">
-                <Code label="src/main.js">{`import "@mgc/ui/tokens.css"
-import "@mgc/ui/fonts.css"`}</Code>
+              <Step title="Подключите изолированные стили">
+                <Code label="src/main.js">{`import "@mgc/ui-vue/isolated.css"`}</Code>
               </Step>
-              <Step title="Подключите тему Vuetify">
-                <Code label="src/plugins/vuetify.js — Vuetify 3">{`import { createVuetify } from "vuetify"
+              <Step title={<>Импортируйте компоненты только из <Mono>@mgc/ui-vue/isolated</Mono></>}>
+                <Code label="src/App.vue">{`<script setup>
+import { Button, StatCard, Toaster } from "@mgc/ui-vue/isolated"
+</script>
+
+<template>
+  <div>
+    <StatCard label="Открытые QRCI" :value="12" />
+    <Button>Создать</Button>
+    <Toaster />
+  </div>
+</template>`}</Code>
+              </Step>
+            </Steps>
+          </TabsContent>
+
+          <TabsContent value="vue2" className="pt-5">
+            <p className="mb-5 text-sm text-muted-foreground">
+              Андон, ТОиР, plant, plant-report-group, change-management: Vue 2.7, Vue CLI 5. Стили кита и Vuetify не влияют друг на друга.
+            </p>
+            <Steps>
+              <Step title="Установите пакеты"><Code>{install}</Code></Step>
+              <Step title="Подключите стили">
+                <Code label="src/main.js">{`import "@mgc/ui-vue2/styles.css"`}</Code>
+              </Step>
+              <Step title="Используйте компоненты">
+                <Code label="src/App.vue">{`<template>
+  <div>
+    <StatCard label="Выполнение плана" :value="94" unit="%" />
+    <MgcSwitch v-model="onlyMine" aria-label="Только мои" />
+    <Button @click="open = true"><PlusIcon data-icon="inline-start" />Создать</Button>
+    <Dialog :open.sync="open">
+      <DialogContent>
+        <DialogTitle>Новая заявка</DialogTitle>
+        <DialogDescription>Заполните данные</DialogDescription>
+      </DialogContent>
+    </Dialog>
+    <Toaster />
+  </div>
+</template>
+
+<script>
+import { Button, Dialog, DialogContent, DialogDescription, DialogTitle, MgcSwitch, StatCard, Toaster } from "@mgc/ui-vue2"
+import { PlusIcon } from "@mgc/ui-vue2/icons"
+
+export default {
+  components: { Button, Dialog, DialogContent, DialogDescription, DialogTitle, MgcSwitch, PlusIcon, StatCard, Toaster },
+  data: () => ({ open: false, onlyMine: false }),
+}
+</script>`}</Code>
+              </Step>
+              <Step title={<>Вместо <Mono>v-model:open</Mono> пишите <Mono>:open.sync</Mono>, вместо <Mono>Switch</Mono> — <Mono>MgcSwitch</Mono></>}>
+                <p className="text-sm text-muted-foreground">
+                  Имена вроде Switch и Line Vue 2 считает тегами SVG. Значки и графики — из <Mono>@mgc/ui-vue2/icons</Mono> и{" "}
+                  <Mono>@mgc/ui-vue2/charts</Mono>.
+                </p>
+              </Step>
+            </Steps>
+          </TabsContent>
+
+          <TabsContent value="themes" className="pt-5">
+            <p className="mb-5 text-sm text-muted-foreground">
+              Чтобы экраны, которые ещё на Vuetify или Tailwind 3, были в цветах кита.
+            </p>
+            <Steps>
+              {framework === "vue3" ? (
+                <Step title="Тема Vuetify 3">
+                  <Code label="src/plugins/vuetify.js">{`import { createVuetify } from "vuetify"
 import { mgcVuetifyThemes } from "@mgc/ui/vuetify"
 
 export default createVuetify({
   theme: { defaultTheme: "mgcLight", themes: mgcVuetifyThemes },
 })`}</Code>
-                <Code label="src/plugins/vuetify.js — Vuetify 2">{`import Vuetify from "vuetify/lib"
+                </Step>
+              ) : (
+                <Step title="Тема Vuetify 2">
+                  <Code label="src/plugins/vuetify.js">{`import Vuetify from "vuetify/lib"
 import { mgcVuetify2Themes } from "@mgc/ui/vuetify"
 
 export default new Vuetify({ theme: { themes: mgcVuetify2Themes } })`}</Code>
-              </Step>
-              <Step title="В своих стилях — переменные кита">
-                <Code label="*.vue / *.scss">{`.card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); }
-.active::before { background: var(--module-strong); }`}</Code>
-              </Step>
-            </Steps>
-          </TabsContent>
-
-          <TabsContent value="tw3" className="pt-5">
-            <p className="mb-5 text-sm text-muted-foreground">change-management: Vue + Tailwind 3.</p>
-            <Steps>
-              <Step title="Установите пакет">
-                <Code>{`npm i ${url}`}</Code>
-              </Step>
-              <Step title="Добавьте пресет">
+                </Step>
+              )}
+              <Step title="Пресет Tailwind 3">
                 <Code label="tailwind.config.js">{`module.exports = {
   presets: [require("@mgc/ui/tailwind-preset")],
   content: ["./src/**/*.{vue,js,ts}"],
 }`}</Code>
               </Step>
-              <Step title="Подключите токены и шрифты">
-                <Code label="src/main.js">{`import "@mgc/ui/tokens.css"
-import "@mgc/ui/fonts.css"`}</Code>
+              <Step title="Переключайте тему кита и тему Vuetify вместе">
+                <p className="text-sm text-muted-foreground">
+                  Класс <Mono>dark</Mono> на <Mono>{"<html>"}</Mono> меняет только кит. Если не переключить Vuetify, тёмные компоненты окажутся
+                  на светлой странице.
+                </p>
               </Step>
-              <Step title={<>Прозрачность через <Mono>/50</Mono> в v3 с переменными не работает — используйте токены <Mono>*-soft</Mono></>} />
             </Steps>
           </TabsContent>
 
@@ -406,9 +514,9 @@ import "@mgc/ui/fonts.css"`}</Code>
       >
         <div className="grid max-w-3xl gap-4 md:grid-cols-2">
           <Code label="Тёмная тема">{`document.documentElement.classList.add("dark")
-// React: <ThemeProvider> делает это сам`}</Code>
+// <ThemeProvider> делает это сам`}</Code>
           <Code label="Акцент модуля">{`document.documentElement.dataset.module = "andon"
-// React: <ModuleProvider module="andon">`}</Code>
+// то же: <ModuleProvider module="andon">`}</Code>
         </div>
       </DocSection>
 
@@ -442,7 +550,7 @@ import "@mgc/ui/fonts.css"`}</Code>
         </ItemGroup>
       </DocSection>
 
-      <DocSection title="Что внутри пакета">
+      <DocSection title="Что внутри пакетов">
         <div className="grid max-w-3xl gap-2 text-sm">
           {[
             ["@mgc/ui", "Компоненты React и хуки: Button, DataTable, DatePicker, PlatformSidebar, мобильные…"],
@@ -453,6 +561,8 @@ import "@mgc/ui/fonts.css"`}</Code>
             ["@mgc/ui/vuetify", "Темы Vuetify 2/3 и цвета модулей"],
             ["@mgc/ui/tailwind-preset", "Пресет Tailwind v3"],
             ["@mgc/ui/figma-tokens.json", "Токены Tokens Studio"],
+            ["@mgc/ui-vue", "Компоненты Vue 3: theme.css для Tailwind 4, styles.css без Tailwind, isolated и isolated.css рядом с Vuetify"],
+            ["@mgc/ui-vue2", "Компоненты Vue 2.7: styles.css, charts и icons"],
             ["AGENTS.md и ai/", "Инструкция для ИИ: шаги, стеки, замена компонентов, места элементов (в node_modules/@mgc/ui)"],
           ].map(([path, what]) => (
             <div key={path} className="grid gap-1 border-b pb-2 sm:grid-cols-[16rem_1fr] sm:gap-4">
@@ -468,7 +578,10 @@ import "@mgc/ui/fonts.css"`}</Code>
           {[
             ["Компоненты без стилей", "Не подключён styles.css (или theme.css в проектах на Tailwind 4)."],
             ["Стили применились дважды, отступы «поехали»", "Подключены и styles.css, и theme.css — оставьте один."],
-            ["Шрифт системный, не Plex", "Во Vue-проектах не подключён @mgc/ui/fonts.css."],
+            ["Шрифт системный, не Plex", "Не подключены стили кита. Если нужны только токены — подключите @mgc/ui/fonts.css."],
+            ["Рядом с Vuetify «поехали» отступы", "Во Vue 3 компоненты импортируются из @mgc/ui-vue, а нужны из @mgc/ui-vue/isolated вместе с isolated.css."],
+            ["Тёмные компоненты на светлой странице", "Переключилась только тема кита. Переключайте вместе с ней тему Vuetify."],
+            ["Vue 2: Switch или Line не появляется", "В шаблоне нужны имена MgcSwitch и MgcLine."],
             ["Акцент красный, а не цвет модуля", "Нет data-module на <html> (или ModuleProvider в React)."],
             ["npm не может скачать зависимости", "Настройте прокси: npm config set proxy http://… и https-proxy."],
           ].map(([q, a]) => (

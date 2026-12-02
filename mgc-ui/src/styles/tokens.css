@@ -74,12 +74,13 @@
   --muted-foreground: var(--mgc-gray-700); /* 6.8:1 на белом */
   --accent: oklch(0.949 0 0);
   --accent-foreground: var(--mgc-black);
+  --selected: oklch(0.9 0 0); /* выделение: строка, включённый фильтр. Темнее наведения (--muted) */
 
-  --brand: var(--mgc-red); /* логотип, активная навигация, бренд-акценты */
+  --brand: var(--mgc-red); /* только логотип */
   --brand-foreground: var(--mgc-white); /* 4.6:1 */
   --brand-soft: oklch(0.95 0.03 25); /* подложка аватара, бренд-бейджей */
 
-  --destructive: oklch(0.546 0.224 29.2); /* #d40000 — ошибки, остановка, удаление */
+  --destructive: oklch(0.546 0.224 29.2); /* #d40000 — только «Критично», опасные действия и счётчик просроченного */
   --destructive-foreground: var(--mgc-white);
   --success: oklch(0.5 0.1 140);
   --success-foreground: var(--mgc-white);
@@ -99,7 +100,7 @@
   /* Графики: тона дополнительной палитры, насыщенность поднята до порога различимости.
      Проверено dataviz/validate_palette (CVD, контраст, светлота) — см. docs/02-tokens.md */
   --chart-1: oklch(0.480 0.121 261.9); /* #365ba1 сталь */
-  --chart-2: oklch(0.561 0.120 18.4); /* #b05459 роза */
+  --chart-2: oklch(0.620 0.120 340); /* #b5689d слива */
   --chart-3: oklch(0.639 0.120 100.1); /* #9d8d26 олива */
   --chart-4: oklch(0.644 0.114 215.6); /* #009eb9 сланец */
   --chart-5: oklch(0.600 0.120 62.4); /* #b26e27 охра */
@@ -149,6 +150,7 @@
   --muted-foreground: oklch(0.74 0 0);
   --accent: oklch(0.28 0 0);
   --accent-foreground: oklch(0.97 0 0);
+  --selected: oklch(0.34 0 0);
 
   --brand: oklch(0.655 0.231 26.4); /* #ff3b3b — светлее для тёмного фона */
   --brand-foreground: var(--mgc-black); /* тёмный текст на светлом красном #ff3b3b: 5.1:1 (белый — 3.5:1) */
@@ -172,7 +174,7 @@
   --ring: oklch(0.6 0 0);
 
   --chart-1: oklch(0.581 0.120 261.8); /* #5279c1 сталь */
-  --chart-2: oklch(0.580 0.119 18.1); /* #b65a5f роза */
+  --chart-2: oklch(0.560 0.120 340); /* #a2568a слива */
   --chart-3: oklch(0.612 0.127 99.1); /* #978400 олива */
   --chart-4: oklch(0.623 0.114 220.7); /* #0096b7 сланец */
   --chart-5: oklch(0.580 0.136 59.9); /* #b36300 охра */

@@ -71,7 +71,7 @@ const EVENTS = Array.from({ length: 12 }, (_, i) => ({ time: `${String(8 + i).pa
         <template #icon><ClockIcon class="size-4" /></template>
       </StatCard>
       <StatCard label="OEE" value="78,4" unit="%" :delta="-1.3" tone="olive" />
-      <StatCard label="Открытые заявки" :value="23" tone="brand">
+      <StatCard label="Открытые заявки" :value="23">
         <template #icon><WrenchIcon class="size-4" /></template>
       </StatCard>
     </div>

@@ -97,7 +97,7 @@ function InspectionChecklist({ terminal }: { terminal?: boolean }) {
         <span className="font-medium">Кузов VIN …4471 · пост ОТК-2</span>
         <span className="flex gap-3 tabular-nums">
           <span className="text-success">ОК {ok}</span>
-          <span className="text-destructive">НОК {nok}</span>
+          <span className="text-warning">НОК {nok}</span>
           <span className="text-muted-foreground">Н/П {na}</span>
           <span className="text-muted-foreground">Не проверено {total - done}</span>
         </span>
@@ -107,7 +107,7 @@ function InspectionChecklist({ terminal }: { terminal?: boolean }) {
         {CHECKPOINTS.map((c, i) => {
           const v = vals[c.id] ?? null
           return (
-            <li key={c.id} className={cn("flex flex-col gap-3 p-3 md:p-4", v === "nok" && "bg-destructive-soft/50")}>
+            <li key={c.id} className={cn("flex flex-col gap-3 p-3 md:p-4", v === "nok" && "bg-warning-soft/50")}>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <span className="w-6 font-mono text-xs text-muted-foreground tabular-nums">{i + 1}.</span>
                 <div className="flex min-w-0 flex-1 flex-col">
@@ -138,7 +138,7 @@ function InspectionChecklist({ terminal }: { terminal?: boolean }) {
         <Alert variant="success"><AlertTitle>Кузов годен</AlertTitle><AlertDescription>Все точки контроля в норме.</AlertDescription></Alert>
       )}
       {nok > 0 && (
-        <Alert variant="critical"><AlertTitle>Несоответствий: {nok}</AlertTitle><AlertDescription>Кузов уйдёт на доработку. {missingNotes ? `Опишите несоответствия (${missingNotes}).` : "Описания заполнены."}</AlertDescription></Alert>
+        <Alert variant="warning"><AlertTitle>Несоответствий: {nok}</AlertTitle><AlertDescription>Кузов уйдёт на доработку. {missingNotes ? `Опишите несоответствия (${missingNotes}).` : "Описания заполнены."}</AlertDescription></Alert>
       )}
       <div className="flex justify-end gap-2">
         <Button variant="outline" onClick={() => { setVals({}); setNotes({}) }}>Сбросить</Button>
@@ -238,7 +238,7 @@ export function ControlsPage() {
                 {[["desktop", "Рабочее место", "Монитор, мышь, клавиатура", MonitorIcon], ["tablet", "Планшет", "Обход оборудования", TabletIcon], ["phone", "Телефон", "Мастер смены на ходу", SmartphoneIcon]].map(([v, t, d, I]) => {
                   const Icon = I as typeof MonitorIcon
                   return (
-                    <FieldLabel key={v as string} htmlFor={`d-${v}`} className="rounded-xl border p-0 has-data-checked:border-module-strong has-data-checked:bg-module-soft">
+                    <FieldLabel key={v as string} htmlFor={`d-${v}`} className="rounded-xl border p-0 has-data-checked:border-primary has-data-checked:bg-selected">
                       <Field orientation="horizontal" className="p-3">
                         <Icon className="size-5 text-muted-foreground" />
                         <FieldContent>

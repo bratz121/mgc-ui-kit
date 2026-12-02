@@ -38,6 +38,8 @@ export default defineConfig({
     outDir: "dist",
     emptyOutDir: true,
     sourcemap: false,
+    // имена не сокращаем: по cn() и cva() scripts/isolate.mjs находит классы; код сожмёт сборка проекта
+    minify: false,
     lib: {
       entry: resolve(import.meta.dirname, "src/index.ts"),
       formats: ["es"],

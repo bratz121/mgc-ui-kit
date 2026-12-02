@@ -1,6 +1,6 @@
 {
   "name": "@mgc/ui-vue",
-  "version": "0.2.0",
+  "version": "0.6.0",
   "description": "UI-кит MGC GROUP для Vue 3: каркас платформы (боковое меню, шапка, переключатель модулей) и базовые компоненты на shadcn-vue (Reka UI)",
   "type": "module",
   "license": "UNLICENSED",
@@ -19,6 +19,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./isolated": {
+      "types": "./dist/isolated.d.ts",
+      "import": "./dist/isolated.js"
+    },
+    "./isolated.css": "./dist/isolated.css",
     "./styles.css": "./dist/styles.css",
     "./theme.css": "./dist/theme.css",
     "./package.json": "./package.json"
@@ -34,16 +39,25 @@
     "test:consumer": "node scripts/check-consumer.mjs"
   },
   "peerDependencies": {
-    "@mgc/ui": ">=0.5.0",
-    "vue": "^3.4.0"
+    "@mgc/ui": ">=0.11.0",
+    "vue": ">=3.5.22 <4"
   },
   "dependencies": {
+    "@dnd-kit/abstract": "^0.5.3",
+    "@dnd-kit/collision": "^0.5.3",
+    "@dnd-kit/dom": "^0.5.3",
+    "@dnd-kit/helpers": "^0.5.3",
+    "@dnd-kit/vue": "^0.5.3",
     "@lucide/vue": "^1.82.0",
     "@tanstack/vue-table": "^8.21.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "embla-carousel": "^8.6.0",
+    "embla-carousel-vue": "^8.6.0",
+    "motion-v": "^2.13.0",
     "reka-ui": "^2.12.0",
     "tailwind-merge": "^3.7.1",
+    "vccs": "^1.1.0",
     "vue-sonner": "^2.0.9"
   },
   "devDependencies": {
@@ -55,6 +69,7 @@
     "@tailwindcss/vite": "^4",
     "@types/node": "^24",
     "@vitejs/plugin-vue": "^6.0.11",
+    "lightningcss": "^1.33.0",
     "tailwindcss": "^4",
     "typescript": "~6.0.2",
     "vite": "^8",

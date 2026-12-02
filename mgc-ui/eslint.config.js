@@ -6,7 +6,7 @@ import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist', 'packages/*/dist', 'packages/ui-vue', 'dist-pack', 'playwright-report', 'test-results']),
+  globalIgnores(['packages/ui-vue2/types', 'packages/ui-vue2/src/generated', 'public/vue-examples', 'dist', 'packages/*/dist', 'packages/ui-vue', 'dist-pack', 'playwright-report', 'test-results']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [

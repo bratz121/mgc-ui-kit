@@ -2,7 +2,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 
 /* Классы — как в React-ките (ui/field.tsx, ui/input-group.tsx). */
 
-export const fieldVariants = cva("group/field flex w-full gap-2 data-[invalid=true]:text-destructive", {
+export const fieldVariants = cva("group/field flex w-full gap-2 data-[invalid=true]:text-warning", {
   variants: {
     orientation: {
       vertical: "flex-col *:w-full [&>.sr-only]:w-auto",

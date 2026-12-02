@@ -60,7 +60,7 @@ function onClick(e: MouseEvent, k: PlatformModuleKey) {
           :class="
             cn(
               'flex min-h-20 flex-col items-center justify-center gap-1.5 rounded-lg p-2 text-center text-xs leading-tight transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50',
-              k === props.current && 'bg-module-soft font-medium text-module-strong'
+              k === props.current && 'bg-selected font-medium text-foreground'
             )
           "
           @click="onClick($event, k)"

@@ -13,3 +13,5 @@ export const SelectValue = slotComponent("SelectValue", RekaSelectValue, "select
 export const SelectGroup = slotComponent("SelectGroup", RekaSelectGroup, "select-group", "scroll-my-1 p-1")
 export const SelectLabel = slotComponent("SelectLabel", RekaSelectLabel, "select-label", "px-1.5 py-1 text-xs text-muted-foreground")
 export const SelectSeparator = slotComponent("SelectSeparator", RekaSelectSeparator, "select-separator", "pointer-events-none -mx-1 my-1 h-px bg-border")
+
+export { SelectScrollDownButton, SelectScrollUpButton } from "./scroll-buttons"

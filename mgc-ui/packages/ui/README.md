@@ -17,11 +17,11 @@ React 19 нужен только React-проектам: Vue-проектам п
 | Файл | Что в нём |
 |---|---|
 | `AGENTS.md` | 10 шагов от описи экранов до отчёта; у каждого шага есть условие «Готово» |
-| `ai/react.md`, `ai/vue.md` | Подключение под стек; агент читает только файл своего стека |
+| `ai/react.md`, `ai/vue.md` | Подключение под стек; агент читает только файл своего стека. Во Vue он ставит `@mgc/ui-vue` или `@mgc/ui-vue2` |
 | `ai/components.md` | Что на что менять, отличия Base UI, таблицы, статусы, графики |
 | `ai/layout.md` | Места элементов на экране. Собирается из `docs/04-patterns.md`, руками не правится |
 
-Файлы лежат в пакете (`node_modules/@mgc/ui/`) и на сайте (`/download/`). Адрес последней версии — в `/download/latest.json`.
+Файлы лежат в пакете (`node_modules/@mgc/ui/`) и на сайте (`/download/`). Адреса последних версий всех пакетов — в `/download/latest.json`, поле `packages`.
 Исходники — `packages/ui/AGENTS.md` и `packages/ui/ai/`. Примеры кода в них должны собираться как есть: после правки
 проверьте их в чистых проектах Vite и Next.js.
 
@@ -82,6 +82,9 @@ export function App() {
   В React — `ModuleProvider`; во Vue — `document.documentElement.dataset.module = "andon"`.
 
 ## Vue 2/3 + Vuetify
+
+> Компоненты для Vue — в отдельных пакетах: Vue 3 — [09-vue.md](09-vue.md), Vue 2.7 — [10-vue2.md](10-vue2.md).
+> Ниже описаны токены и темы, чтобы экраны на Vuetify были в цветах кита.
 
 ```js
 // main.js
@@ -148,13 +151,14 @@ npm i https://bratz121.github.io/mgc-ui-kit/download/mgc-ui-<версия>.tgz
 
 ```bash
 npm run build:lib     # packages/ui/dist: JS + типы, styles/theme/tokens/fonts.css, vuetify, preset, figma
-npm run pack:lib      # dist-pack/mgc-ui-<версия>.tgz + файлы для скачивания в public/download
+npm run pack:lib      # все три пакета и примеры Vue; архивы — в dist-pack и public/download
 npm run build:pages   # витрина для GitHub Pages (base /mgc-ui-kit/) вместе с файлами для скачивания
 cd packages/ui && npm publish   # нужен .npmrc с токеном write:package
 ```
 
-Опубликованную версию не меняйте: любая правка пакета — новый номер. Старые архивы `download/mgc-ui-*.tgz` на сайте
+Опубликованную версию не меняйте: любая правка пакета — новый номер. У `@mgc/ui-vue` и `@mgc/ui-vue2` свои номера. Старые архивы всех пакетов (`download/mgc-ui*.tgz`) на сайте
 сохраняйте: на них ссылаются lock-файлы проектов, и без архива `npm ci` упадёт.
 
 Версия пакета берётся из `package.json` кита. Что изменилось — `CHANGELOG.md`.
-Перед публикацией: `npm run build && npm run lint && npm run test:e2e`.
+Перед публикацией: `npm run build:vue-examples && npm run test:parity && npm run build && npm run lint && npm run test:e2e`,
+тесты в `packages/ui-vue` и `packages/ui-vue2`, в обоих — ещё и `npm run test:consumer`.

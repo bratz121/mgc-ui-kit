@@ -210,13 +210,13 @@ function HeaderFilter<TData, TValue>({ column, title }: { column: Column<TData, 
             aria-label={`Фильтр: ${title}${active ? " (включён)" : ""}`}
             className={cn(
               "relative inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground/70 transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted data-popup-open:text-foreground",
-              active && "bg-module-soft text-module-strong hover:bg-module-soft hover:text-module-strong"
+              active && "bg-selected text-foreground hover:bg-selected hover:text-foreground"
             )}
           />
         }
       >
         <FilterIcon className="size-3.5" />
-        {active && <span aria-hidden className="absolute top-1 right-1 size-1.5 rounded-full bg-module-strong" />}
+        {active && <span aria-hidden className="absolute top-1 right-1 size-1.5 rounded-full bg-primary" />}
       </PopoverTrigger>
       <PopoverContent align="start" className="w-auto min-w-64 gap-0 p-0">
         <div className="flex items-center justify-between gap-3 border-b px-3 py-2">
@@ -369,7 +369,7 @@ function ActiveFilters<TData>({ table, facets }: { table: TanTable<TData>; facet
         const label = meta?.label ?? facet?.title ?? f.id
         const text = describeFilter(kind, f.value, meta?.filterOptions ?? facet?.options, meta?.unit)
         return (
-          <span key={f.id} className="inline-flex h-7 items-center gap-1 rounded-md bg-module-soft pr-0.5 pl-2.5 text-[13px]">
+          <span key={f.id} className="inline-flex h-7 items-center gap-1 rounded-md bg-selected pr-0.5 pl-2.5 text-[13px]">
             <span className="text-muted-foreground">{label}:</span>
             <span className="max-w-64 truncate font-medium">{text}</span>
             <button
@@ -685,7 +685,7 @@ function MobileCard<TData>({ row, onClick }: { row: Row<TData>; onClick?: () => 
       role="listitem"
       data-state={row.getIsSelected() ? "selected" : undefined}
       className={cn(
-        "flex flex-col gap-3 border-b px-4 py-3.5 last:border-b-0 data-[state=selected]:bg-module-soft",
+        "flex flex-col gap-3 border-b px-4 py-3.5 last:border-b-0 data-[state=selected]:bg-selected",
         onClick && "cursor-pointer outline-none focus-visible:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-muted/60"
       )}
       onClick={onClick}
@@ -905,7 +905,7 @@ export function DataTable<TData>({
 
       {/* Панель массовых действий */}
       {bulkActions && selected.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 border-b bg-module-soft px-4 py-2 animate-in fade-in duration-150">
+        <div className="flex flex-wrap items-center gap-2 border-b bg-selected px-4 py-2 animate-in fade-in duration-150">
           <span className="text-sm font-medium tabular-nums">Выбрано: {selected.length}</span>
           <div className="flex flex-wrap items-center gap-2">{bulkActions(selected, () => table.resetRowSelection())}</div>
           <Button variant="ghost" size="sm" className="ml-auto" onClick={() => table.resetRowSelection()}>

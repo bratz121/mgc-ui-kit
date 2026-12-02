@@ -159,7 +159,7 @@ const vuetifyColors = (c) => ({
   "on-primary": c["--primary-foreground"],
   secondary: c["--secondary"],
   "on-secondary": c["--secondary-foreground"],
-  accent: c["--brand"],
+  accent: c["--primary"],
   brand: c["--brand"],
   "on-brand": c["--brand-foreground"],
   error: c["--destructive"],

@@ -7,13 +7,13 @@ import { cn } from "cn"
  * Спецификация: docs/03-components.md → StatCard.
  *
  * Мини-график (chart) — по задаче показателя:
- *   bars  — значения по периодам (смены, дни): текущий период цветом модуля, прошлые приглушены;
+ *   bars  — значения по периодам (смены, дни): текущий период графитом, прошлые приглушены;
  *   area  — тренд: линия 2px + заливка, точка на последнем значении;
  *   meter — доля к цели (OEE, выполнение плана): дуга-шкала, отметка цели.
- * Значение и подписи — цветами текста; цвет у графика — только у текущего периода (акцент модуля).
+ * Значение и подписи — цветами текста; цвет у графика — только у текущего периода (графит или tone).
  * Изменение окрашено по смыслу: рост хорошо/плохо задаёт higherIsBetter.
  *
- * emphasis — одна главная цифра экрана: сплошной цвет модуля. Не больше одной на экран.
+ * emphasis — одна главная цифра экрана: сплошной графит. Не больше одной на экран.
  */
 
 type Tone = "none" | "steel" | "rose" | "olive" | "slate" | "ochre" | "brand"
@@ -27,7 +27,7 @@ const toneAccent: Record<Tone, string> = {
   olive: "[--stat-accent:var(--chart-3)]",
   slate: "[--stat-accent:var(--chart-4)]",
   ochre: "[--stat-accent:var(--chart-5)]",
-  brand: "[--stat-accent:var(--brand)]",
+  brand: "[--stat-accent:var(--primary)]",
 }
 
 const toneClass: Record<Tone, string> = {
@@ -37,7 +37,7 @@ const toneClass: Record<Tone, string> = {
   olive: "bg-chart-3",
   slate: "bg-chart-4",
   ochre: "bg-chart-5",
-  brand: "bg-brand",
+  brand: "bg-primary",
 }
 
 export type StatCardChart =
@@ -248,7 +248,7 @@ export function StatCard({
   icon?: React.ReactNode
   /** Мини-график справа: bars / area / meter. */
   chart?: StatCardChart
-  /** Главная цифра экрана — сплошной цвет модуля. Одна на экран. */
+  /** Главная цифра экрана — сплошной графит. Одна на экран. */
   emphasis?: boolean
   /** Доля от целого: полоса внизу карточки — «6% · 12 из 187 заявок». */
   share?: { value: number; total: number; of?: string }
@@ -265,15 +265,15 @@ export function StatCard({
       data-emphasis={emphasis || undefined}
       className={cn(
         "@container/stat relative flex min-w-0 flex-col gap-4 rounded-xl border p-5",
-        // переменные графика: обычная карточка — акцент модуля на нейтральном фоне
+        // переменные графика: обычная карточка — графит на нейтральном фоне
         "border-border bg-card text-card-foreground shadow-xs",
-        "[--stat-accent:var(--module-strong)] [--stat-muted:color-mix(in_oklch,var(--foreground)_11%,transparent)] [--stat-muted-hover:color-mix(in_oklch,var(--foreground)_22%,transparent)]",
-        "[--stat-track:var(--module-soft)] [--stat-target:var(--foreground)] [--stat-surface:var(--card)] [--stat-label:var(--muted-foreground)]",
-        // главная цифра: сплошной цвет модуля, график — светлыми ступенями того же цвета
+        "[--stat-accent:var(--primary)] [--stat-muted:color-mix(in_oklch,var(--foreground)_11%,transparent)] [--stat-muted-hover:color-mix(in_oklch,var(--foreground)_22%,transparent)]",
+        "[--stat-track:var(--muted)] [--stat-target:var(--foreground)] [--stat-surface:var(--card)] [--stat-label:var(--muted-foreground)]",
+        // главная цифра: сплошной графит, график — светлыми ступенями того же цвета
         toneAccent[tone],
-        "data-emphasis:border-transparent data-emphasis:bg-module-solid data-emphasis:text-module-solid-foreground data-emphasis:shadow-md",
-        "data-emphasis:[--stat-accent:var(--module-solid-foreground)] data-emphasis:[--stat-muted:color-mix(in_oklch,var(--module-solid-foreground)_28%,transparent)] data-emphasis:[--stat-muted-hover:color-mix(in_oklch,var(--module-solid-foreground)_45%,transparent)]",
-        "data-emphasis:[--stat-track:color-mix(in_oklch,var(--module-solid-foreground)_25%,transparent)] data-emphasis:[--stat-target:var(--module-solid-foreground)] data-emphasis:[--stat-surface:var(--module-solid)] data-emphasis:[--stat-label:var(--module-solid-foreground)]",
+        "data-emphasis:border-transparent data-emphasis:bg-primary data-emphasis:text-primary-foreground data-emphasis:shadow-md",
+        "data-emphasis:[--stat-accent:var(--primary-foreground)] data-emphasis:[--stat-muted:color-mix(in_oklch,var(--primary-foreground)_28%,transparent)] data-emphasis:[--stat-muted-hover:color-mix(in_oklch,var(--primary-foreground)_45%,transparent)]",
+        "data-emphasis:[--stat-track:color-mix(in_oklch,var(--primary-foreground)_25%,transparent)] data-emphasis:[--stat-target:var(--primary-foreground)] data-emphasis:[--stat-surface:var(--primary)] data-emphasis:[--stat-label:var(--primary-foreground)]",
         className
       )}
     >
@@ -294,8 +294,8 @@ export function StatCard({
               <span
                 className={cn(
                   "inline-flex items-center gap-0.5 font-semibold",
-                  // на сплошном цвете модуля — без красно-зелёного: читаемость важнее, смысл несёт стрелка
-                  emphasis ? "text-module-solid-foreground" : good === null ? "text-muted-foreground" : good ? "text-success" : "text-destructive"
+                  // на сплошном графите — без цвета: читаемость важнее, смысл несёт стрелка
+                  emphasis ? "text-primary-foreground" : good === null ? "text-muted-foreground" : good ? "text-success" : "text-warning"
                 )}
               >
                 <DeltaIcon className="size-3.5" aria-hidden />
@@ -333,7 +333,7 @@ function ShareBar({ value, total, of }: { value: number; total: number; of?: str
       </div>
       <div className="flex items-baseline justify-between gap-2 text-xs text-(--stat-label)">
         <span>
-          <span className="font-semibold text-card-foreground in-data-emphasis:text-module-solid-foreground">{pctText}%</span> от всех
+          <span className="font-semibold text-card-foreground in-data-emphasis:text-primary-foreground">{pctText}%</span> от всех
         </span>
         <span className="truncate tabular-nums">
           {fmt(value)} из {fmt(total)}

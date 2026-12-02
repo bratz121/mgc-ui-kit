@@ -56,3 +56,13 @@ export const ContextMenuShortcut = slotComponent(
   "context-menu-shortcut",
   "ml-auto text-xs tracking-widest text-muted-foreground group-data-highlighted/context-menu-item:text-accent-foreground"
 )
+
+export {
+  ContextMenuCheckboxItem,
+  ContextMenuPortal,
+  ContextMenuRadioGroup,
+  ContextMenuRadioItem,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
+} from "./parts"

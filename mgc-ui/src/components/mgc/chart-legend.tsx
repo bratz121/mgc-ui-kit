@@ -87,7 +87,7 @@ export function InteractiveLegend({
         )
       })}
       {hidden.size > 0 && onReset && (
-        <button type="button" onClick={onReset} className="rounded-md px-2 text-sm text-module-strong underline-offset-4 hover:underline">
+        <button type="button" onClick={onReset} className="rounded-md px-2 text-sm text-foreground underline decoration-foreground/30 underline-offset-4 hover:decoration-foreground hover:underline">
           Показать все
         </button>
       )}

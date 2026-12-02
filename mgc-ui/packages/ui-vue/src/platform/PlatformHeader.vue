@@ -3,13 +3,14 @@ import { ArrowLeftIcon, PanelLeftIcon } from "@lucide/vue"
 import { computed } from "vue"
 
 import Button from "@/components/button/Button.vue"
-import { useSidebar } from "@/components/sidebar/context"
 import { Separator } from "@/components/misc"
+import { useSidebar } from "@/components/sidebar/context"
 
 /*
  * Шапка рабочей области — 64px, как AppBar.vue в текущих проектах.
- * Меню свёрнуто → слева кнопка его раскрытия. На внутренних страницах (есть обработчик @back) —
- * «На главную» + разделитель + заголовок. Справа — слот actions (версия, тема, помощь).
+ * На внутренних страницах (show-back) — «На главную» + разделитель + заголовок.
+ * title — заголовок страницы (h1); слот #title (хлебные крошки) — не заголовок: h1 тогда у самой страницы.
+ * Справа — слот #actions. Версии здесь нет: её место — последняя строка бокового меню.
  */
 const props = defineProps<{ title?: string; showBack?: boolean }>()
 const emit = defineEmits<{ back: [] }>()
@@ -22,7 +23,14 @@ const showMenuButton = computed(() => !open.value || isMobile.value)
   <header
     class="sticky top-0 z-10 flex h-16 shrink-0 items-center gap-3 border-b bg-background/90 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] backdrop-blur md:px-6"
   >
-    <Button v-if="showMenuButton" variant="outline" size="icon-lg" @click="toggleSidebar">
+    <!-- На десктопе рельс разворачивает знак «ПК»: кнопка нужна, только когда меню спрятано целиком, и на телефоне -->
+    <Button
+      v-if="showMenuButton"
+      variant="outline"
+      size="icon-lg"
+      class="lg:group-has-[[data-collapsible=icon]]/sidebar-wrapper:hidden"
+      @click="toggleSidebar"
+    >
       <PanelLeftIcon />
       <span class="sr-only">Развернуть меню</span>
     </Button>
@@ -33,9 +41,8 @@ const showMenuButton = computed(() => !open.value || isMobile.value)
       </Button>
       <Separator orientation="vertical" class="h-6 self-center!" />
     </template>
-    <h1 class="min-w-0 truncate text-lg font-medium">
-      <slot name="title">{{ props.title }}</slot>
-    </h1>
+    <div v-if="$slots.title" class="min-w-0 truncate text-lg font-medium"><slot name="title" /></div>
+    <h1 v-else-if="props.title" class="min-w-0 truncate text-lg font-medium">{{ props.title }}</h1>
     <div class="ml-auto flex items-center gap-2">
       <slot name="actions" />
     </div>

@@ -56,7 +56,7 @@ export function ModuleSwitcher({
                 }}
                 className={cn(
                   "flex min-h-20 flex-col items-center justify-center gap-1.5 rounded-lg p-2 text-center text-xs leading-tight transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
-                  on && "bg-module-soft font-medium text-module-strong"
+                  on && "bg-selected font-medium text-foreground"
                 )}
               >
                 <ModuleTile moduleKey={k} />
@@ -92,14 +92,14 @@ export function ModuleLink({
       rel="noopener noreferrer"
       data-module={module}
       className={cn(
-        "group inline-flex max-w-full items-center gap-2 rounded-lg border bg-card py-1.5 pr-2.5 pl-1.5 text-sm transition-colors outline-none hover:border-module-strong/50 hover:bg-module-soft focus-visible:ring-3 focus-visible:ring-ring/50",
+        "group inline-flex max-w-full items-center gap-2 rounded-lg border bg-card py-1.5 pr-2.5 pl-1.5 text-sm transition-colors outline-none hover:border-foreground/30 hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
         className
       )}
     >
       <ModuleTile moduleKey={module} className="size-7 [&_img]:size-7" />
       <span className="flex min-w-0 flex-col leading-tight">
         <span className="truncate text-[11px] text-muted-foreground">{m.name}</span>
-        <span className="truncate font-medium group-hover:text-module-strong">{children}</span>
+        <span className="truncate font-medium group-hover:underline">{children}</span>
       </span>
       <ExternalLinkIcon className="size-3.5 shrink-0 text-muted-foreground" aria-label="откроется в новой вкладке" />
     </a>
@@ -126,7 +126,7 @@ export function RelatedRecords({
           >
             <ModuleTile moduleKey={it.module} />
             <span className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-sm font-medium group-hover:text-module-strong">{it.title}</span>
+              <span className="truncate text-sm font-medium group-hover:underline">{it.title}</span>
               <span className="truncate text-xs text-muted-foreground">{PLATFORM_MODULES[it.module].name}{it.meta ? ` · ${it.meta}` : ""}</span>
             </span>
             {it.status}

@@ -1,35 +1,44 @@
 import type { ColumnDef, RowData } from "@tanstack/vue-table"
-import { h } from "vue"
+import { h, type Component } from "vue"
 
 import Checkbox from "@/components/checkbox/Checkbox.vue"
 import DataTableColumnHeader from "./DataTableColumnHeader.vue"
 
-/*
- * Мета колонки (columnDef.meta) — как в React-ките:
- * label — подпись в меню колонок и карточках, align: "right" — числа,
- * mobile: "title" | "subtitle" | "badge" | "hidden" — роль в карточке,
- * hideBelow — скрывать колонку в узком контейнере.
- */
+/* Мета колонки (columnDef.meta) — как в React-ките (components/mgc/data-table.tsx). */
 declare module "@tanstack/vue-table" {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   interface ColumnMeta<TData extends RowData, TValue> {
+    /** Подпись в меню колонок, карточках и плашках фильтров. */
     label?: string
+    /** right — числа. */
     align?: "left" | "right"
+    /** Роль колонки в карточке записи. */
     mobile?: "title" | "subtitle" | "badge" | "hidden"
-    /** Скрывать колонку, когда контейнер таблицы уже порога: "md" < 768px, "lg" < 896px, "xl" < 1024px. */
+    /** Порядок автоскрытия, когда колонки не помещаются: больше — скрывается раньше. 0 / нет — не скрывать. */
+    priority?: number
+    /** Колонка забирает остаток ширины и сжимается первой: длинный текст обрезается «…». */
+    grow?: boolean
+    /** Устаревшее (до 0.7): то же, что priority — xl = 3, lg = 2, md = 1. */
     hideBelow?: "md" | "lg" | "xl"
+    /**
+     * Фильтр в шапке колонки (воронка рядом с названием, шапка — sortableHeader / DataTableColumnHeader):
+     * select — список значений с поиском и счётчиками; text — «содержит»;
+     * range — число от–до; date — период (значение колонки — время в мс).
+     */
+    filter?: FilterKind
+    /** Варианты для filter: "select" (иначе — уникальные значения колонки). */
+    filterOptions?: FilterOption[]
+    /** Единица для filter: "range" — в подписях («мин»). */
+    unit?: string
   }
 }
 
 export type Density = "compact" | "default" | "comfortable"
+export type FilterKind = "select" | "text" | "range" | "date"
+export type FilterOption = { value: string; label: string; icon?: Component }
+export type FacetFilter = { columnId: string; title: string; options: FilterOption[] }
 
-export type FacetFilter = {
-  columnId: string
-  title: string
-  options: { value: string; label: string }[]
-}
-
-/** Шапка колонки с сортировкой: { header: sortableHeader("Статус") }. */
+/** Шапка колонки с сортировкой и фильтром: { header: sortableHeader("Статус") }. */
 export function sortableHeader<TData>(title: string): ColumnDef<TData, unknown>["header"] {
   return ({ column }) => h(DataTableColumnHeader, { column: column as never, title })
 }

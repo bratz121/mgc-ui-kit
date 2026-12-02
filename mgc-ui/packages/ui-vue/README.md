@@ -1,7 +1,7 @@
 # @mgc/ui-vue
 
-UI-кит MGC GROUP для **Vue 3**: каркас платформы «Производственный контур» (боковое меню, шапка,
-переключатель модулей, акценты модулей) и базовые компоненты. Основа: shadcn-vue (Reka UI) и Tailwind v4.
+UI-кит MGC GROUP для **Vue 3.5.22+**: те же компоненты, что в React-пакете `@mgc/ui`. Основа: Reka UI и Tailwind v4.
+Для Vue 2.7 — пакет `@mgc/ui-vue2`.
 
 ```bash
 npm i @mgc/ui @mgc/ui-vue
@@ -14,10 +14,16 @@ npm i @mgc/ui @mgc/ui-vue
 @import "@mgc/ui-vue/theme.css";
 ```
 
-Без Tailwind:
+Без Tailwind и других библиотек стилей:
 
 ```js
 import "@mgc/ui-vue/styles.css"
+```
+
+Рядом с Vuetify, Tailwind 3 или Bootstrap — изолированная сборка. Компоненты тогда импортируются из `@mgc/ui-vue/isolated`:
+
+```js
+import "@mgc/ui-vue/isolated.css"
 ```
 
 ```vue

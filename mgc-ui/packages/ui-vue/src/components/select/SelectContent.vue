@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { ChevronDownIcon, ChevronUpIcon } from "@lucide/vue"
-import { SelectContent, SelectPortal, SelectScrollDownButton, SelectScrollUpButton, SelectViewport } from "reka-ui"
+import { SelectContent, SelectPortal, SelectViewport } from "reka-ui"
 import type { HTMLAttributes } from "vue"
 
 import { cn } from "@/lib/utils"
+import { SelectScrollDownButton, SelectScrollUpButton } from "./scroll-buttons"
 
 defineOptions({ inheritAttrs: false })
 const props = withDefaults(
@@ -35,15 +35,11 @@ const props = withDefaults(
         )
       "
     >
-      <SelectScrollUpButton class="top-0 z-10 flex w-full cursor-default items-center justify-center bg-popover py-1 [&_svg:not([class*='size-'])]:size-4">
-        <ChevronUpIcon />
-      </SelectScrollUpButton>
+      <SelectScrollUpButton />
       <SelectViewport :class="cn(props.position === 'popper' && 'w-full min-w-(--reka-select-trigger-width)')">
         <slot />
       </SelectViewport>
-      <SelectScrollDownButton class="bottom-0 z-10 flex w-full cursor-default items-center justify-center bg-popover py-1 [&_svg:not([class*='size-'])]:size-4">
-        <ChevronDownIcon />
-      </SelectScrollDownButton>
+      <SelectScrollDownButton />
     </SelectContent>
   </SelectPortal>
 </template>

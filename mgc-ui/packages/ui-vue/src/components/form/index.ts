@@ -93,3 +93,5 @@ export const InputGroupText = slotComponent(
   "input-group-text",
   "flex items-center gap-2 text-sm text-muted-foreground [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4"
 )
+
+export { default as InputGroupTextarea } from "./InputGroupTextarea.vue"

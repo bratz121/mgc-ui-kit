@@ -3,26 +3,13 @@
  *
  * niceTicks       — круглые шаги оси: 0 · 250 · 500 …, а не 0 · 350 · 700 · 1 050.
  * PlanTick        — план засечкой поверх столбика факта (Scatter shape), а не вторым столбиком рядом.
- * ThresholdSplit  — градиент «выше / ниже нормы»: отрезки линии и заливка ниже нормы — красным.
+ * ThresholdSplit  — градиент «выше / ниже нормы»: отрезки линии и заливка ниже нормы — янтарным.
  *
  * Линии — только type="linear": сглаживание (monotone) рисует значения, которых не было.
  */
 import type * as React from "react"
 
-const NICE = [1, 2, 2.5, 5, 10]
-
-/** Круглые деления оси от min до ближайшего круглого значения ≥ max. count — желаемое число шагов. */
-export function niceTicks(max: number, count = 5, min = 0): number[] {
-  const span = Math.max(1e-9, max - min)
-  const raw = span / count
-  const pow = 10 ** Math.floor(Math.log10(raw))
-  const step = (NICE.find((n) => n * pow >= raw) ?? 10) * pow
-  const start = Math.floor(min / step) * step
-  const end = Math.ceil(max / step) * step
-  const out: number[] = []
-  for (let v = start; v <= end + step / 2; v += step) out.push(Math.round(v * 1e6) / 1e6)
-  return out
-}
+export { niceTicks } from "./nice-ticks"
 
 /** Засечка плана поверх столбика: горизонтальная (обычные столбцы) или вертикальная (layout="vertical"). */
 export function PlanTick({
@@ -61,7 +48,7 @@ export function ThresholdSplit({
   values,
   threshold,
   above = "var(--chart-1)",
-  below = "var(--destructive)",
+  below = "var(--warning)",
   fillOpacity = 0.12,
 }: {
   id: string

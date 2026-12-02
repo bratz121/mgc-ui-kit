@@ -37,6 +37,20 @@ import {
   logoProjects,
   logoQrci,
   logoQuotation,
+  logoAndonInk,
+  logoAuditsInk,
+  logoChangeInk,
+  logoClaimsInk,
+  logoDocsInk,
+  logoDrawingsInk,
+  logoInfoboardsInk,
+  logoMaintenanceInk,
+  logoPlanningInk,
+  logoPlantReportInk,
+  logoPlatformInk,
+  logoProjectsInk,
+  logoQrciInk,
+  logoQuotationInk,
 } from "./assets"
 
 export type PlatformModuleKey =
@@ -65,6 +79,8 @@ export type PlatformModule = {
   accent: string
   /** Белый логотип модуля — только на тёмном фоне. */
   logo?: string
+  /** Чёрный логотип с цветным «слешем» — на светлом фоне (окно загрузки). */
+  logoInk?: string
   icon?: string
   iconDark?: string
   /** Смежные модули — куда чаще всего переходят из этого (навигация «в соседние приложения»). */
@@ -72,20 +88,20 @@ export type PlatformModule = {
 }
 
 export const PLATFORM_MODULES: Record<PlatformModuleKey, PlatformModule> = {
-  platform: { key: "platform", name: "Производственный контур", short: "Контур", accent: "#ec0000", logo: logoPlatform },
-  andon: { key: "andon", name: "Простои и дефекты", short: "Андон", accent: "#9ab98c", logo: logoAndon, icon: andon, iconDark: andonDark, related: ["maintenance", "plantReport", "qrci"] },
-  maintenance: { key: "maintenance", name: "Техобслуживание", short: "ТОиР", accent: "#5b77aa", logo: logoMaintenance, icon: maintenance, iconDark: maintenanceDark, related: ["andon", "planning", "docs"] },
-  plantReport: { key: "plantReport", name: "Производственный отчёт", short: "Отчёт", accent: "#92915d", logo: logoPlantReport, icon: plantReport, iconDark: plantReportDark, related: ["andon", "planning", "qrci"] },
-  qrci: { key: "qrci", name: "Постоянные улучшения", short: "QRCI", accent: "#d9c791", logo: logoQrci, icon: qrci, iconDark: qrciDark, related: ["andon", "claims", "projects"] },
-  change: { key: "change", name: "Управление изменениями", short: "Изменения", accent: "#c19478", logo: logoChange, icon: change, iconDark: changeDark, related: ["drawings", "docs", "projects"] },
-  audits: { key: "audits", name: "Аудиты", short: "Аудиты", accent: "#d5cabb", logo: logoAudits, icon: audits, iconDark: auditsDark, related: ["qrci", "docs"] },
-  planning: { key: "planning", name: "Оперативное планирование", short: "План", accent: "#d9c791", logo: logoPlanning, icon: planningTile, iconDark: planningTileDark, related: ["plantReport", "maintenance"] },
-  projects: { key: "projects", name: "Развитие проектов", short: "Проекты", accent: "#d9c791", logo: logoProjects, related: ["change", "quotation"] },
-  claims: { key: "claims", name: "Рекламации", short: "Рекламации", accent: "#c19478", logo: logoClaims, related: ["qrci", "andon", "quotation"] },
-  quotation: { key: "quotation", name: "Запрос на квотацию", short: "Квотация", accent: "#c19478", logo: logoQuotation, related: ["projects", "drawings"] },
-  docs: { key: "docs", name: "Управление документацией", short: "Документы", accent: "#b3814c", logo: logoDocs, icon: docsTile, iconDark: docsTileDark, related: ["drawings", "change", "audits"] },
-  drawings: { key: "drawings", name: "Управление чертежами", short: "Чертежи", accent: "#7c6e6c", logo: logoDrawings, related: ["docs", "change"] },
-  infoboards: { key: "infoboards", name: "Информационные доски", short: "Доски", accent: "#aa9a9a", logo: logoInfoboards, related: ["plantReport", "andon"] },
+  platform: { key: "platform", name: "Производственный контур", short: "Контур", accent: "#ec0000", logo: logoPlatform, logoInk: logoPlatformInk },
+  andon: { key: "andon", name: "Простои и дефекты", short: "Андон", accent: "#9ab98c", logo: logoAndon, logoInk: logoAndonInk, icon: andon, iconDark: andonDark, related: ["maintenance", "plantReport", "qrci"] },
+  maintenance: { key: "maintenance", name: "Техобслуживание", short: "ТОиР", accent: "#5b77aa", logo: logoMaintenance, logoInk: logoMaintenanceInk, icon: maintenance, iconDark: maintenanceDark, related: ["andon", "planning", "docs"] },
+  plantReport: { key: "plantReport", name: "Производственный отчёт", short: "Отчёт", accent: "#92915d", logo: logoPlantReport, logoInk: logoPlantReportInk, icon: plantReport, iconDark: plantReportDark, related: ["andon", "planning", "qrci"] },
+  qrci: { key: "qrci", name: "Постоянные улучшения", short: "QRCI", accent: "#d9c791", logo: logoQrci, logoInk: logoQrciInk, icon: qrci, iconDark: qrciDark, related: ["andon", "claims", "projects"] },
+  change: { key: "change", name: "Управление изменениями", short: "Изменения", accent: "#c19478", logo: logoChange, logoInk: logoChangeInk, icon: change, iconDark: changeDark, related: ["drawings", "docs", "projects"] },
+  audits: { key: "audits", name: "Аудиты", short: "Аудиты", accent: "#d5cabb", logo: logoAudits, logoInk: logoAuditsInk, icon: audits, iconDark: auditsDark, related: ["qrci", "docs"] },
+  planning: { key: "planning", name: "Оперативное планирование", short: "План", accent: "#d9c791", logo: logoPlanning, logoInk: logoPlanningInk, icon: planningTile, iconDark: planningTileDark, related: ["plantReport", "maintenance"] },
+  projects: { key: "projects", name: "Развитие проектов", short: "Проекты", accent: "#d9c791", logo: logoProjects, logoInk: logoProjectsInk, related: ["change", "quotation"] },
+  claims: { key: "claims", name: "Рекламации", short: "Рекламации", accent: "#c19478", logo: logoClaims, logoInk: logoClaimsInk, related: ["qrci", "andon", "quotation"] },
+  quotation: { key: "quotation", name: "Запрос на квотацию", short: "Квотация", accent: "#c19478", logo: logoQuotation, logoInk: logoQuotationInk, related: ["projects", "drawings"] },
+  docs: { key: "docs", name: "Управление документацией", short: "Документы", accent: "#b3814c", logo: logoDocs, logoInk: logoDocsInk, icon: docsTile, iconDark: docsTileDark, related: ["drawings", "change", "audits"] },
+  drawings: { key: "drawings", name: "Управление чертежами", short: "Чертежи", accent: "#7c6e6c", logo: logoDrawings, logoInk: logoDrawingsInk, related: ["docs", "change"] },
+  infoboards: { key: "infoboards", name: "Информационные доски", short: "Доски", accent: "#aa9a9a", logo: logoInfoboards, logoInk: logoInfoboardsInk, related: ["plantReport", "andon"] },
   uiKit: { key: "uiKit", name: "UI-кит MGC", short: "UI-кит", accent: "#ec0000", icon: uiKit, iconDark: uiKitDark },
 }
 

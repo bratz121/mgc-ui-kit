@@ -1,6 +1,8 @@
 import {
   DialogClose as RekaDialogClose,
   DialogDescription as RekaDialogDescription,
+  DialogOverlay as RekaDialogOverlay,
+  DialogPortal as RekaDialogPortal,
   DialogRoot,
   DialogTitle as RekaDialogTitle,
   DialogTrigger as RekaDialogTrigger,
@@ -15,6 +17,15 @@ export const Dialog = DialogRoot
 /** Триггер: <DialogTrigger as-child><Button>…</Button></DialogTrigger>. */
 export const DialogTrigger = RekaDialogTrigger
 export const DialogClose = RekaDialogClose
+
+export const DialogPortal = RekaDialogPortal
+/** Затемнение под окном. DialogContent ставит его сам; отдельно — только для своего окна. */
+export const DialogOverlay = slotComponent(
+  "DialogOverlay",
+  RekaDialogOverlay,
+  "dialog-overlay",
+  "fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0"
+)
 
 export const DialogHeader = slotComponent("DialogHeader", "div", "dialog-header", "flex flex-col gap-2")
 export const DialogFooter = slotComponent(

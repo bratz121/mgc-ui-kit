@@ -9,6 +9,7 @@ import {
 } from "reka-ui"
 import { defineComponent, h, type PropType } from "vue"
 
+import { Separator } from "@/components/misc"
 import { slotComponent, variantComponent, type ClassProp } from "@/lib/simple"
 import { cn } from "@/lib/utils"
 import { alertVariants, buttonGroupVariants, emptyMediaVariants, itemMediaVariants, itemVariants } from "./variants"
@@ -197,5 +198,28 @@ export const Spinner = defineComponent({
   props: { class: { type: [String, Array, Object] as PropType<ClassProp>, default: undefined }, label: { type: String, default: "Загрузка" } },
   setup(props) {
     return () => h(Loader2Icon, { "data-slot": "spinner", role: "status", "aria-label": props.label, class: cn("size-4 animate-spin", props.class) })
+  },
+})
+
+export { default as ProgressIndicator } from "./ProgressIndicator.vue"
+export { default as ProgressLabel } from "./ProgressLabel.vue"
+export { default as ProgressTrack } from "./ProgressTrack.vue"
+export { default as ProgressValue } from "./ProgressValue.vue"
+
+export const ButtonGroupSeparator = slotComponent(
+  "ButtonGroupSeparator",
+  Separator,
+  "button-group-separator",
+  "relative self-stretch bg-input data-horizontal:mx-px data-horizontal:w-auto data-vertical:my-px data-vertical:h-auto",
+  { orientation: "vertical" }
+)
+
+/** Блок с постоянным соотношением сторон: <AspectRatio :ratio="16 / 9">. */
+export const AspectRatio = defineComponent({
+  name: "AspectRatio",
+  props: { ratio: { type: Number, required: true }, class: { type: [String, Array, Object] as PropType<ClassProp>, default: undefined } },
+  setup(props, { slots }) {
+    return () =>
+      h("div", { "data-slot": "aspect-ratio", style: { "--ratio": props.ratio }, class: cn("relative aspect-(--ratio)", props.class) }, slots.default?.())
   },
 })

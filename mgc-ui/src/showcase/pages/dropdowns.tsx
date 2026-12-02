@@ -348,7 +348,7 @@ export function DropdownsPage() {
                 <ComboboxList>{(r: string) => <ComboboxItem key={r} value={r}>{r}</ComboboxItem>}</ComboboxList>
               </ComboboxContent>
             </Combobox>
-            <FieldDescription className="text-destructive">Укажите причину — без неё простой не закрыть</FieldDescription>
+            <FieldDescription className="text-warning">Укажите причину — без неё простой не закрыть</FieldDescription>
           </Field>
         </Example>
       </DocSection>

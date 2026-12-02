@@ -46,8 +46,8 @@ function ProgressIndicator({
   return (
     <ProgressPrimitive.Indicator
       data-slot="progress-indicator"
-      // MGC: индикатор — акцент текущего модуля
-      className={cn("h-full bg-module-strong transition-all", className)}
+      // MGC: индикатор графитовый, в тёмной теме светлый
+      className={cn("h-full bg-module-accent transition-all", className)}
       {...props}
     />
   )

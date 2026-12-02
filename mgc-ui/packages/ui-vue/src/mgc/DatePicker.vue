@@ -56,7 +56,7 @@ function pick(d: Date | undefined) {
         role="group"
         :class="
           cn(
-            'group/input-group relative flex h-8 w-full min-w-0 items-center rounded-lg border border-input shadow-2xs transition-colors has-[input:focus-visible]:border-ring has-[input:focus-visible]:ring-3 has-[input:focus-visible]:ring-ring/50 has-[[aria-invalid=true]]:border-destructive has-[[aria-invalid=true]]:ring-3 has-[[aria-invalid=true]]:ring-destructive/20 sm:w-48 dark:bg-input/30',
+            'group/input-group relative flex h-8 w-full min-w-0 items-center rounded-lg border border-input shadow-2xs transition-colors has-[input:focus-visible]:border-ring has-[input:focus-visible]:ring-3 has-[input:focus-visible]:ring-ring/50 has-[[aria-invalid=true]]:border-warning has-[[aria-invalid=true]]:ring-3 has-[[aria-invalid=true]]:ring-warning/20 sm:w-48 dark:bg-input/30',
             props.class
           )
         "

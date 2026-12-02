@@ -280,8 +280,8 @@ function ZoomableSeries() {
             <CartesianGrid vertical={false} />
             <XAxis dataKey="date" {...axis} minTickGap={24} />
             <YAxis {...axis} width={48} domain={[40, 100]} ticks={[40, 60, 80, 100]} tickFormatter={(v) => `${v}%`} />
-            <ReferenceArea y1={40} y2={85} fill="var(--destructive)" fillOpacity={0.06} ifOverflow="hidden" />
-            <ReferenceLine y={85} stroke="var(--destructive)" strokeOpacity={0.6} strokeDasharray="4 3" label={{ value: "Цель 85%", position: "insideTopRight", fill: "var(--muted-foreground)", fontSize: 12 }} />
+            <ReferenceArea y1={40} y2={85} fill="var(--warning)" fillOpacity={0.06} ifOverflow="hidden" />
+            <ReferenceLine y={85} stroke="var(--warning)" strokeOpacity={0.6} strokeDasharray="4 3" label={{ value: "Цель 85%", position: "insideTopRight", fill: "var(--muted-foreground)", fontSize: 12 }} />
             <ChartTooltip content={<ChartTooltipContent indicator="line" />} />
             {LINES.map((l) =>
               vis.hidden.has(l.key) ? null : (

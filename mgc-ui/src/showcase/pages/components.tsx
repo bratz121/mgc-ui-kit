@@ -49,6 +49,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { DocPage, DocSection, Example, Mono, PropsTable, Rules } from "../doc"
+import { MeterSection } from "@/showcase/pages/extra"
 
 /* ───────────────────────────── Формы ───────────────────────────── */
 
@@ -220,15 +221,14 @@ export function StatusesPage() {
         />
       </DocSection>
       <DocSection title="Бейджи" description="Badge — короткая метка: категория, счётчик, тег. Для статусов используйте StatusBadge.">
-        <Example code={`<Badge>Новое</Badge>\n<Badge variant="outline">Сварка</Badge>\n<Badge variant="success">+2,4%</Badge>\n<Badge variant="brand">MGC</Badge>`}>
+        <Example code={`<Badge>Новое</Badge>\n<Badge variant="outline">Сварка</Badge>\n<Badge variant="success">+2,4%</Badge>\n<Badge variant="destructive">Критично</Badge>`}>
           <Badge>По умолчанию</Badge>
           <Badge variant="secondary">Вторичный</Badge>
           <Badge variant="outline">Сварка</Badge>
           <Badge variant="info">Инфо</Badge>
           <Badge variant="success">+2,4%</Badge>
           <Badge variant="warning">Скоро срок</Badge>
-          <Badge variant="destructive">−1,1%</Badge>
-          <Badge variant="brand">MGC</Badge>
+          <Badge variant="destructive">Критично</Badge>
         </Example>
       </DocSection>
       <DocSection title="Уведомления в потоке" description="Alert — сообщение, привязанное к экрану или блоку. Не всплывает, не исчезает сам.">
@@ -261,7 +261,7 @@ function ServiceRing({ used, interval, tone }: { used: number; interval: number;
   const R = 30
   const L = 2 * Math.PI * R
   const p = Math.min(1, Math.max(0, used / interval))
-  const color = { ok: "var(--module-strong)", soon: "var(--warning)", due: "var(--destructive)" }[tone]
+  const color = { ok: "var(--primary)", soon: "var(--warning)", due: "var(--destructive)" }[tone]
   return (
     <svg viewBox="0 0 76 76" className="size-[76px] shrink-0" aria-hidden>
       <circle cx="38" cy="38" r={R} fill="none" stroke={`color-mix(in oklch, ${color} 16%, transparent)`} strokeWidth="8" />
@@ -362,7 +362,7 @@ function EquipmentCard({
         <ul className="mt-auto flex flex-wrap gap-x-4 gap-y-1.5 text-sm text-muted-foreground [&_svg]:size-4 [&_svg]:shrink-0">
           <li className="flex items-center gap-1.5"><ClockIcon aria-hidden /><span><span className="text-foreground">{hours} ч</span> наработки</span></li>
           <li className="flex items-center gap-1.5"><WrenchIcon aria-hidden /><span>ТО <span className="text-foreground">{lastService}</span></span></li>
-          <li className={cn("flex items-center gap-1.5", openRequests > 1 && "text-destructive")}>
+          <li className={cn("flex items-center gap-1.5", openRequests > 1 && "font-medium text-foreground")}>
             <ClipboardListIcon aria-hidden />
             <span>{openRequests ? `${openRequests} ${openRequests === 1 ? "заявка" : "заявки"}` : "нет заявок"}</span>
           </li>
@@ -371,7 +371,7 @@ function EquipmentCard({
 
       <CardFooter className="gap-2 border-t py-3">
         <span className="flex min-w-0 flex-1 items-center gap-2 text-sm">
-          <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-full bg-module-soft text-[11px] font-semibold text-module-strong">{initials}</span>
+          <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-semibold text-foreground">{initials}</span>
           <span className="truncate text-muted-foreground">{owner}</span>
         </span>
         <Button variant="ghost" size="sm">История</Button>
@@ -439,6 +439,8 @@ export function CardsPage() {
           ]}
         />
       </DocSection>
+      <MeterSection />
+
       <DocSection
         title="Card"
         description="Контейнер блока: CardHeader → CardTitle/CardDescription (+ CardAction) → CardContent → CardFooter. Пример — карточка оборудования в трёх состояниях: работает, скоро ТО, остановка."
@@ -503,7 +505,7 @@ export function CardsPage() {
           do={[
             "Одна карточка — один объект: название, код, где стоит, статус в шапке",
             "Цифры, по которым принимают решение, — крупно; подписи — мелко и приглушённо",
-            "Кольцо до ТО окрашено по оставшимся часам: штатно — цвет модуля, ≤ 24 ч — предупреждение, просрочено — красный",
+            "Кольцо до ТО окрашено по оставшимся часам: штатно — графит, ≤ 24 ч — предупреждение, просрочено — красный",
             "Одно главное действие в подвале; второстепенные — outline или ghost",
           ]}
           dont={[

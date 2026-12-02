@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test"
 
-import { axe, open, PAGES, THEMES } from "./helpers"
+import { axe, EXAMPLE_PAGES, open, PAGES, THEMES } from "./helpers"
 
 /*
  * Дымовой тест @mgc/ui-vue: витрина (или приложение с установленным пакетом) открывается в светлой и тёмной темах,
@@ -8,7 +8,7 @@ import { axe, open, PAGES, THEMES } from "./helpers"
  */
 
 for (const theme of THEMES) {
-  for (const id of PAGES) {
+  for (const id of [...PAGES, ...EXAMPLE_PAGES]) {
     test(`страница ${id} · ${theme}`, async ({ page }) => {
       const errors = await open(page, theme, id)
       await expect(page.locator("html")).toHaveClass(theme === "dark" ? /dark/ : /^(?!.*dark)/)
@@ -30,7 +30,7 @@ for (const theme of THEMES) {
       await expect(sidebar.getByText("Площадка Липецк")).toBeVisible()
       await expect(sidebar.getByRole("link", { name: "Техобслуживание" })).toBeVisible()
       await expect(sidebar.locator("[aria-current=page]")).toHaveText("Кнопки и бейджи")
-      await expect(sidebar.getByText("p.zheludkov")).toBeVisible()
+      await expect(sidebar.getByText("Иван Иванов")).toBeVisible()
       await expect(sidebar).toHaveClass(/dark/) // меню всегда графитовое
       // переход по разделу меню
       await sidebar.getByRole("link", { name: "Таблица данных" }).click()

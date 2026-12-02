@@ -112,7 +112,7 @@ function SidebarAnatomy() {
           </div>
         </div>
         <div className="flex items-center gap-2.5 rounded-xl bg-sidebar-accent/70 p-2 ring-1 ring-sidebar-border">
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-module-soft text-xs font-semibold text-module-strong">PZ</span>
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-foreground">PZ</span>
           <span className="flex min-w-0 flex-1 flex-col text-xs"><span className="font-medium">p.zheludkov</span><span className="text-sidebar-foreground/55 tabular-nums">Сессия: 07:42:15</span></span>
           <Callout n={7} />
           <LogOutIcon className="size-4 text-sidebar-foreground/60" />
@@ -135,7 +135,7 @@ function SidebarRailAnatomy() {
           {k === "andon" && <span className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-sidebar-primary ring-2 ring-sidebar" />}
         </span>
       ))}
-      <span className="mt-auto flex size-8 items-center justify-center rounded-full bg-module-soft text-xs font-semibold text-module-strong">PZ</span>
+      <span className="mt-auto flex size-8 items-center justify-center rounded-full bg-muted text-xs font-semibold text-foreground">PZ</span>
     </div>
   )
 }
@@ -209,7 +209,7 @@ export function NavigationPage() {
               ["Площадка", "Название площадки из config.js и число модулей — на разных заводах разный набор."],
               ["Другие модули", "Плитка + название, счётчик (badge) — например, открытые заявки. Открываются в новой вкладке; при наведении — стрелка «↗»."],
               ["Текущий модуль", "Карточка, стрелка сворачивает разделы. Разделы — дерево с линиями-связками, группы — ветки."],
-              ["Активный раздел", "Подложка и наклонный «слеш» — мотив логотипа, цветом модуля (--module-strong). Счётчик attention — цветом модуля."],
+              ["Активный раздел", "Подложка и наклонный «слеш» — нейтральный. Счётчики нейтральные; overdue — красный, только для просроченного."],
               ["Тема", "Светлая · тёмная · авто — если передан onThemeChange. Меню графитовое в любой теме."],
               ["Пользователь", "Инициалы, логин, таймер сессии, выход."],
               ["Свёрнутое меню", "Рельс из плиток с подсказками; счётчик — точкой. Плитка текущего модуля открывает его разделы окном сбоку."],
@@ -284,7 +284,7 @@ export function NavigationPage() {
           <ul className="flex flex-wrap gap-2">
             {REQUESTS.slice(0, 4).map((r) => (
               <li key={r.id}>
-                <a href="#" onClick={prevent} data-module="maintenance" className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors hover:bg-module-soft">
+                <a href="#" onClick={prevent} data-module="maintenance" className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors hover:bg-muted">
                   <ClockIcon className="size-3.5 text-muted-foreground" />
                   <span className="font-mono text-xs">{r.id}</span>
                   <span className="max-w-40 truncate">{r.equipment}</span>

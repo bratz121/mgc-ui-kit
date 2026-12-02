@@ -42,6 +42,7 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-selected: var(--selected);
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
   --color-brand-soft: var(--brand-soft);
@@ -50,6 +51,7 @@
   --color-module-soft: var(--module-soft);
   --color-module-solid: var(--module-solid);
   --color-module-solid-foreground: var(--module-solid-foreground);
+  --color-module-accent: var(--module-accent);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-destructive-soft: var(--destructive-soft);
@@ -115,13 +117,13 @@
 /* ── Поверхности браузера: выделение, каретка, скроллбары — из палитры ── */
 @layer base {
   ::selection {
-    background: color-mix(in oklch, var(--brand) 22%, transparent);
+    background: color-mix(in oklch, var(--foreground) 18%, transparent);
     color: var(--foreground);
   }
   input,
   textarea,
   [contenteditable] {
-    caret-color: var(--brand);
+    caret-color: var(--foreground);
   }
   html {
     scrollbar-color: color-mix(in oklch, var(--foreground) 22%, transparent) transparent;
@@ -231,4 +233,22 @@
   textarea {
     font-size: max(16px, 1em);
   }
+}
+
+/* Фирменный лоадер (ModuleLoader): логотип раздвигается слева направо — сначала «ПК», затем название модуля. */
+@theme {
+  --animate-logo-reveal: logo-reveal 1.8s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+  --animate-progress-indeterminate: progress-indeterminate 1.4s ease-in-out infinite;
+  @keyframes logo-reveal {
+    0% { clip-path: inset(0 100% 0 0); opacity: 0.35; transform: translateX(-18px); }
+    55%, 85% { clip-path: inset(0 0 0 0); opacity: 1; transform: translateX(0); }
+    100% { clip-path: inset(0 0 0 0); opacity: 0; transform: translateX(0); }
+  }
+  @keyframes progress-indeterminate {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(250%); }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-logo-reveal, .animate-progress-indeterminate { animation: none; }
 }

@@ -1,6 +1,7 @@
 import {
   DropdownMenuGroup as RekaGroup,
   DropdownMenuLabel as RekaLabel,
+  DropdownMenuPortal as RekaPortal,
   DropdownMenuRadioGroup as RekaRadioGroup,
   DropdownMenuRoot,
   DropdownMenuSeparator as RekaSeparator,
@@ -22,7 +23,8 @@ export const DropdownMenu = DropdownMenuRoot
 /** Триггер: <DropdownMenuTrigger as-child><Button variant="outline">…</Button></DropdownMenuTrigger>. */
 export const DropdownMenuTrigger = RekaTrigger
 export const DropdownMenuGroup = RekaGroup
-export const DropdownMenuRadioGroup = RekaRadioGroup
+export const DropdownMenuPortal = RekaPortal
+export const DropdownMenuRadioGroup: typeof RekaRadioGroup = RekaRadioGroup
 export const DropdownMenuSub = RekaSub
 
 export const DropdownMenuLabel = slotComponent(

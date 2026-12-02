@@ -135,7 +135,7 @@ export function VersionBadge({
               Что нового
             </Button>
           )}
-          <span role="status" className="text-center text-xs text-destructive empty:hidden">
+          <span role="status" className="text-center text-xs text-warning empty:hidden">
             {copied === "fail" ? "Не удалось скопировать — продиктуйте номер версии" : ""}
           </span>
         </div>

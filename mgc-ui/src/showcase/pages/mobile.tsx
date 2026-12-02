@@ -70,7 +70,7 @@ const NAV: BottomNavItem[] = [
   { id: "home", label: "Сводка", icon: HouseIcon },
   { id: "requests", label: "Заявки", icon: ClipboardListIcon, badge: 12 },
   { id: "plan", label: "План ТО", icon: CalendarClockIcon },
-  { id: "alerts", label: "События", icon: BellIcon, badge: 3 },
+  { id: "alerts", label: "События", icon: BellIcon, badge: 3, badgeTone: "overdue" },
   { id: "me", label: "Профиль", icon: UserIcon },
 ]
 
@@ -204,7 +204,7 @@ function ShiftDashboard() {
             <div key={l as string} className="flex flex-col gap-1 rounded-xl border bg-card p-3">
               <span className="text-xs text-muted-foreground">{l}</span>
               <span className="text-2xl font-semibold tabular-nums">{v}<span className="ml-1 text-xs font-normal text-muted-foreground">{u}</span></span>
-              <span className={cn("text-xs tabular-nums", good ? "text-success" : "text-destructive")}>{d}</span>
+              <span className={cn("text-xs tabular-nums", good ? "text-success" : "text-warning")}>{d}</span>
             </div>
           ))}
         </div>
@@ -322,7 +322,7 @@ function Notifications() {
               </div>
               <span className="truncate text-sm text-muted-foreground">{n.text}</span>
             </div>
-            {!read && i < 3 && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-brand" role="img" aria-label="Не прочитано" />}
+            {!read && i < 3 && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-primary" role="img" aria-label="Не прочитано" />}
           </div>
         ))}
       </div>

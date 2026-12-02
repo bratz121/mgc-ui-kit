@@ -6,18 +6,22 @@
 |---|---|---|
 | AdminPanel | Next.js 15 · React 19 · Tailwind 4 | Полностью: токены + компоненты |
 | pk-planning, rfid | Vite · React 19 | Полностью: токены + компоненты (+ Tailwind 4) |
-| change-management | Vue 2 · Tailwind 3 | Токены + Tailwind-пресет |
-| Андон, Maintenance, plant, plant-report-group | Vue 2 · Vuetify 2 | Только токены (CSS-переменные) |
-| qrci | Vue 3 | Токены (+ Tailwind по желанию) |
+| change-management | Vue 2.7 · Vuetify 2 · Tailwind 3 | Полностью: `@mgc/ui-vue2` |
+| Андон, Maintenance, plant, plant-report-group | Vue 2.7 · Vuetify 2 | Полностью: `@mgc/ui-vue2`, можно по одному экрану |
+| qrci | Vue 3 · Vuetify 3 | Полностью: `@mgc/ui-vue/isolated`. Сначала обновить Vue с 3.4 до 3.5.22 или новее |
 
-Во всех проектах кит ставится одним пакетом — `npm i @mgc/ui`. Подробно по каждому стеку,
+React-проекту нужен пакет `@mgc/ui`. Vue-проекту — он же (токены, шрифты, темы) и `@mgc/ui-vue` или `@mgc/ui-vue2`:
+[09-vue.md](09-vue.md), [10-vue2.md](10-vue2.md). Подробно по каждому стеку,
 установка из Gitea и публикация — [08-package.md](08-package.md).
 
 | Стек | Подключение |
 |---|---|
 | React без Tailwind | `import "@mgc/ui/styles.css"` + компоненты из `@mgc/ui` |
 | React + Tailwind v4 | `@import "tailwindcss"; @import "@mgc/ui/theme.css";` + компоненты из `@mgc/ui` |
-| Vue + Vuetify 2/3 | `@mgc/ui/tokens.css`, `@mgc/ui/fonts.css`, темы из `@mgc/ui/vuetify` |
+| Vue 3 + Tailwind v4 | `@mgc/ui-vue/theme.css` + компоненты из `@mgc/ui-vue` |
+| Vue 3 + Vuetify и другие стили | `@mgc/ui-vue/isolated.css` + компоненты из `@mgc/ui-vue/isolated` |
+| Vue 2.7 | `@mgc/ui-vue2/styles.css` + компоненты из `@mgc/ui-vue2` |
+| Экраны, которые ещё на Vuetify | темы из `@mgc/ui/vuetify` |
 | Vue + Tailwind v3 | пресет `@mgc/ui/tailwind-preset` + `@mgc/ui/tokens.css` |
 
 Next.js App Router: весь пакет помечен `"use client"`; `styles.css` / `theme.css`

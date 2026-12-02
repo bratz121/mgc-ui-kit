@@ -49,6 +49,7 @@ for (const mode of modes) {
             "@mgc/ui-vue": `file:${vueTgz.replaceAll("\\", "/")}`,
             "@lucide/vue": `^${ver("@lucide/vue")}`,
             "@tanstack/vue-table": `^${ver("@tanstack/vue-table")}`,
+            vccs: ver("vccs"),
           },
           devDependencies: {
             vite: `^${ver("vite")}`,
@@ -72,7 +73,7 @@ for (const mode of modes) {
       readFileSync(join(ROOT, "showcase/index.html"), "utf-8").replace("./main.ts", "/src/main.js").replace("— витрина", "— проверка установки")
     )
     mkdirSync(join(app, "src"))
-    if (mode === "tailwind") writeFileSync(join(app, "src/style.css"), `@import "tailwindcss";\n@import "@mgc/ui-vue/theme.css";\n@source "./";\n`)
+    if (mode === "tailwind") writeFileSync(join(app, "src/style.css"), `@import "tailwindcss";\n@import "@mgc/ui-vue/theme.css";\n@source "./";\n@source "../examples";\n`)
     writeFileSync(
       join(app, "src/main.js"),
       readFileSync(join(ROOT, "showcase/main.ts"), "utf-8").replace('import App from "./App.vue"', 'import App from "./Demo.vue"')
@@ -80,6 +81,7 @@ for (const mode of modes) {
     // Та же витрина (Demo.vue + pages/): импорт "@mgc/ui-vue" теперь — установленный архив
     copyFileSync(join(ROOT, "showcase/Demo.vue"), join(app, "src/Demo.vue"))
     cpSync(join(ROOT, "showcase/pages"), join(app, "src/pages"), { recursive: true })
+    cpSync(join(ROOT, "examples"), join(app, "examples"), { recursive: true })
 
     run("npm install --no-audit --no-fund --loglevel=error", app)
     if (mode === "styles") writeFileSync(join(app, "src/style.css"), stylesModeCss(app))
@@ -125,6 +127,7 @@ function stylesModeCss(app) {
   --color-destructive: var(--destructive);
 }
 @source "./";
+@source "../examples";
 @source not inline("${list}");
 `
 }

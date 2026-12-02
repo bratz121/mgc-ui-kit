@@ -104,7 +104,7 @@ export function ButtonsPage() {
           <Tooltip>
             <TooltipTrigger render={<Button variant="ghost" size="icon" className="relative" />}>
               <BellIcon />
-              <span className="absolute top-1 right-1 size-2 rounded-full bg-brand" />
+              <span className="absolute top-1 right-1 size-2 rounded-full bg-primary" />
               <span className="sr-only">Уведомления: 3 новых</span>
             </TooltipTrigger>
             <TooltipContent>Уведомления · 3 новых</TooltipContent>

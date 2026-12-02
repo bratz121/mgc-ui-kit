@@ -4,7 +4,8 @@
 Спецификации — `docs/`. Перед изменениями прочитайте `docs/02-tokens.md` и `docs/03-components.md`.
 
 - Токены — только в `src/styles/tokens.css` (`:root` и `.dark`) + связка в `src/index.css`. Никаких hex в компонентах.
-- Основная кнопка — графитовая (`variant="default"`). Красный (`brand`, `destructive`) — только бренд и критичное.
+- Основная кнопка — графитовая (`variant="default"`). `destructive` — только «Критично», опасные действия и счётчик просроченного (`badgeTone="overdue"`); `brand` — только логотип.
+  Ошибки полей, НОК и отклонения — `warning`. Акцент модуля — логотип, маркер модуля и «где я» (`--module-accent`: слеш активного раздела, активная вкладка, прогресс, нижнее меню; у платформы графитовый), выделение — `selected`.
 - Триггеры: `render={<Button />}`, не `asChild`. Select требует `items`. ToggleGroup: `defaultValue` — массив.
 - Формы — `FieldGroup` + `Field`; ошибки — `data-invalid` + `aria-invalid` + `FieldError`.
 - Все тексты, включая `sr-only`, — на русском. Числа `toLocaleString("ru-RU")`, даты `ДД.ММ.ГГГГ`.
@@ -13,5 +14,7 @@
 - Каждое изменение компонента/токена → раздел в `docs/` + пример на витрине + `CHANGELOG.md`.
 - Проверка: `npm run build && npm run lint && npm run test:e2e` (docs/07-testing.md).
 - Пакет `@mgc/ui`: `npm run build:lib` (docs/08-package.md). `src/lib/index.ts`, `platform/assets.ts` и `dist` генерируются — не править руками.
-- Vue 3: `packages/ui-vue` (`@mgc/ui-vue`, shadcn-vue/Reka) — docs/09-vue.md. Свои токены туда не добавлять — только `@mgc/ui/theme.css`; правка React-компонента из списка Vue → та же правка во Vue + `npm run test:e2e` там.
+- Vue 3: `packages/ui-vue` (docs/09-vue.md). Любой новый или изменённый React-компонент → то же во Vue + пример в `examples/` и `meta.json`.
+  Свои токены туда не добавлять. Vue 2 (`packages/ui-vue2`, docs/10-vue2.md) собирается из Vue 3, компоненты там не писать.
+- Состав трёх пакетов одинаковый: после изменений `npm run build:vue-examples && npm run test:parity`, затем тесты обоих пакетов Vue.
 - У каждого поля — доступное имя: `FieldLabel htmlFor` + `id` на контроле или `aria-label`.

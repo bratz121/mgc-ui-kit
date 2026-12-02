@@ -64,7 +64,8 @@ test("проваливание в аналитике: завод → участ�
 
 test("мобильный экран: чипы фильтров не сжимаются", async ({ page }) => {
   await openPage(page, "mobile-screens")
-  const chips = page.locator("main [role=radiogroup]").first()
+  // main main — сама страница: в шапке витрины есть своя группа, переключатель фреймворка
+  const chips = page.locator("main main [role=radiogroup]").first()
   const h = (await chips.boundingBox())!.height
   expect(h).toBeGreaterThan(40)
 })

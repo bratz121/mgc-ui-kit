@@ -5,7 +5,7 @@ import type { HTMLAttributes } from "vue"
 import { cn } from "@/lib/utils"
 import { tabsListVariants, type TabsListVariants } from "./variants"
 
-/* Список вкладок. variant="line" — подчёркивание цветом модуля. */
+/* Список вкладок. variant="line" — графитовое подчёркивание. */
 const props = withDefaults(defineProps<{ class?: HTMLAttributes["class"]; variant?: TabsListVariants["variant"] }>(), { variant: "default" })
 </script>
 

@@ -160,8 +160,8 @@ export function OeeChart({ height = "h-64" }: { height?: string }) {
         {/* ширина 48 — «100%» помещается целиком (при 36 обрезалась первая цифра) */}
         <YAxis {...axis} width={48} domain={[40, 100]} ticks={[40, 60, 80, 100]} tickFormatter={(v) => `${v}%`} />
         {/* зона ниже цели подсвечена: отрезки линий, попавшие в неё, — ниже нормы */}
-        <ReferenceArea y1={40} y2={85} fill="var(--destructive)" fillOpacity={0.06} ifOverflow="hidden" />
-        <ReferenceLine y={85} stroke="var(--destructive)" strokeOpacity={0.6} strokeDasharray="4 3" label={{ value: "Цель 85%", position: "insideTopRight", fill: "var(--muted-foreground)", fontSize: 12 }} />
+        <ReferenceArea y1={40} y2={85} fill="var(--warning)" fillOpacity={0.06} ifOverflow="hidden" />
+        <ReferenceLine y={85} stroke="var(--warning)" strokeOpacity={0.6} strokeDasharray="4 3" label={{ value: "Цель 85%", position: "insideTopRight", fill: "var(--muted-foreground)", fontSize: 12 }} />
         <ChartTooltip content={<ChartTooltipContent indicator="line" />} />
         <ChartLegend content={<ChartLegendContent />} />
         {(["l1", "l2", "weld"] as const).map((k) => (
@@ -186,7 +186,7 @@ function Bullet({ label, value, target, max = 100, unit = "%" }: { label: string
       </div>
       <span className="text-right tabular-nums">
         {value}{unit}
-        {below && <span className="ml-1.5 text-xs text-destructive">−{target - value}</span>}
+        {below && <span className="ml-1.5 text-xs text-warning">−{target - value}</span>}
       </span>
     </div>
   )
@@ -302,12 +302,12 @@ export function ChartsPage() {
               <YAxis {...axis} width={40} domain={[0, 200]} ticks={[0, 50, 100, 150, 200]} />
               <ReferenceLine y={150} stroke="var(--muted-foreground)" strokeDasharray="4 3" label={{ value: "Норма 150", position: "insideTopRight", fill: "var(--muted-foreground)", fontSize: 12 }} />
               <ChartTooltip content={<ChartTooltipContent indicator="line" />} />
-              {/* ниже нормы — красным: отрезки линии и точки часов, где норма не выполнена */}
+              {/* ниже нормы — янтарным: отрезки линии и точки часов, где норма не выполнена */}
               <Area dataKey="out" type="linear" stroke="url(#hourly-line)" strokeWidth={2} fill="var(--color-out)" fillOpacity={0.08}
                 // у площади value — пара [основание, значение], поэтому берём значение из строки данных
                 dot={(d: { cx?: number; cy?: number; payload?: { out: number }; index?: number }) =>
                   d.payload && d.payload.out < 150 && d.cx !== undefined && d.cy !== undefined ? (
-                    <circle key={d.index} cx={d.cx} cy={d.cy} r={4} fill="var(--destructive)" stroke="var(--card)" strokeWidth={2} />
+                    <circle key={d.index} cx={d.cx} cy={d.cy} r={4} fill="var(--warning)" stroke="var(--card)" strokeWidth={2} />
                   ) : (
                     <g key={d.index} />
                   )

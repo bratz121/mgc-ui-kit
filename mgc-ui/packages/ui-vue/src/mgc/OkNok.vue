@@ -24,7 +24,7 @@ const model = defineModel<"ok" | "nok" | "na" | null>({ default: null })
 
 const OPTIONS = [
   { value: "ok" as const, label: "ОК", long: "Годен", icon: CheckIcon, on: "border-success bg-success text-success-foreground" },
-  { value: "nok" as const, label: "НОК", long: "Не годен", icon: XIcon, on: "border-destructive bg-destructive text-destructive-foreground" },
+  { value: "nok" as const, label: "НОК", long: "Не годен", icon: XIcon, on: "border-warning bg-warning text-warning-foreground" },
   { value: "na" as const, label: "Н/П", long: "Не применимо", icon: MinusIcon, on: "border-foreground/40 bg-muted text-foreground" },
 ]
 const opts = computed(() => (props.allowNa ? OPTIONS : OPTIONS.slice(0, 2)))

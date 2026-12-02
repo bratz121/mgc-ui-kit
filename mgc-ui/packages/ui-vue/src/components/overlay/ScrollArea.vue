@@ -1,13 +1,12 @@
 <script setup lang="ts">
-import { ScrollAreaRoot, ScrollAreaScrollbar, ScrollAreaThumb, ScrollAreaViewport } from "reka-ui"
+import { ScrollAreaRoot, ScrollAreaViewport } from "reka-ui"
 import type { HTMLAttributes } from "vue"
 
 import { cn } from "@/lib/utils"
+import ScrollBar from "./ScrollBar.vue"
 
 /* Область прокрутки с тонкими полосами в цвет темы. horizontal — добавить горизонтальную полосу. */
 const props = defineProps<{ class?: HTMLAttributes["class"]; horizontal?: boolean }>()
-const BAR =
-  "flex touch-none p-px transition-colors select-none data-horizontal:h-2.5 data-horizontal:flex-col data-horizontal:border-t data-horizontal:border-t-transparent data-vertical:h-full data-vertical:w-2.5 data-vertical:border-l data-vertical:border-l-transparent"
 </script>
 
 <template>
@@ -18,11 +17,7 @@ const BAR =
     >
       <slot />
     </ScrollAreaViewport>
-    <ScrollAreaScrollbar data-slot="scroll-area-scrollbar" orientation="vertical" :class="BAR">
-      <ScrollAreaThumb data-slot="scroll-area-thumb" class="relative flex-1 rounded-full bg-border" />
-    </ScrollAreaScrollbar>
-    <ScrollAreaScrollbar v-if="props.horizontal" data-slot="scroll-area-scrollbar" orientation="horizontal" :class="BAR">
-      <ScrollAreaThumb data-slot="scroll-area-thumb" class="relative flex-1 rounded-full bg-border" />
-    </ScrollAreaScrollbar>
+    <ScrollBar />
+    <ScrollBar v-if="props.horizontal" orientation="horizontal" />
   </ScrollAreaRoot>
 </template>

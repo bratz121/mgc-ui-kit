@@ -3,7 +3,7 @@ import { defineComponent, inject, provide, ref, watchEffect, type InjectionKey, 
 import type { PlatformModuleKey } from "./modules"
 
 /*
- * Активный модуль = акцент интерфейса. Ставит data-module на <html>, поэтому
+ * Активный модуль = акцент логотипа и маркера модуля. Ставит data-module на <html>, поэтому
  * акцент получают и порталы (меню, диалоги, выезжающие панели).
  * В продукте модуль фиксирован (каждое приложение знает, кто оно): <ModuleProvider module="maintenance">.
  * Цвета акцентов — в @mgc/ui (modules.css внутри theme.css / tokens.css), здесь их нет.

@@ -10,6 +10,7 @@ import { SIDEBAR_KEY } from "./context"
  * Корень каркаса: состояние меню, Ctrl+B, подсказки.
  * MGC: постоянное меню — только с 1024px; уже — выезжающая панель.
  * MGC: ширина меню платформы — 22.5rem (360px), как в SideBar.vue.
+ * MGC: рельс 5rem — плитка и подпись модуля под ней (на сенсорных экранах подсказок нет).
  */
 const props = withDefaults(defineProps<{ defaultOpen?: boolean; width?: string; class?: HTMLAttributes["class"] }>(), {
   defaultOpen: true,
@@ -47,8 +48,8 @@ provide(SIDEBAR_KEY, { state, open, setOpen, openMobile, setOpenMobile, isMobile
   <TooltipProvider :delay-duration="300">
     <div
       data-slot="sidebar-wrapper"
-      :style="{ '--sidebar-width': props.width, '--sidebar-width-icon': '3rem' }"
-      :class="cn('group/sidebar-wrapper flex min-h-svh w-full', props.class)"
+      :style="{ '--sidebar-width': props.width, '--sidebar-width-icon': '5rem' }"
+      :class="cn('group/sidebar-wrapper flex min-h-svh w-full has-data-[variant=inset]:bg-sidebar', props.class)"
     >
       <slot />
     </div>

@@ -12,49 +12,55 @@ import {
 import {
   FlexRender,
   getCoreRowModel,
+  getFacetedMinMaxValues,
   getFacetedRowModel,
   getFacetedUniqueValues,
   getFilteredRowModel,
   getPaginationRowModel,
   getSortedRowModel,
   useVueTable,
+  type Column,
   type ColumnDef,
   type ColumnFiltersState,
-  type Row,
   type RowSelectionState,
   type SortingState,
   type Updater,
   type VisibilityState,
 } from "@tanstack/vue-table"
-import { computed, ref, type Ref } from "vue"
+import { computed, nextTick, onBeforeUnmount, onMounted, onUpdated, provide, ref, shallowRef, toRef, type Ref } from "vue"
 
 import Badge from "@/components/badge/Badge.vue"
 import Button from "@/components/button/Button.vue"
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/display"
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuGroup,
-  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/dropdown-menu"
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/form"
 import { Separator, Skeleton } from "@/components/misc"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/popover"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/table"
 import { cn } from "@/lib/utils"
 import type { Density, FacetFilter } from "./columns"
+import DataTableCard from "./DataTableCard.vue"
+import FilterOptions from "./FilterOptions.vue"
+import { describeFilter, facetFn, FILTER_FNS, TODAY_KEY } from "./filters"
 
 /*
- * DataTable — таблица данных кита MGC (TanStack Table v8), Vue-версия.
+ * DataTable — таблица данных кита MGC (TanStack Table v8), как в React-ките.
  * Спецификация: docs/03-components.md → DataTable, docs/09-vue.md.
  *
- * Широкий контейнер — таблица; узкий (< 576px, container query) — карточки.
+ * Без горизонтальной прокрутки: колонки не помещаются — таблица скрывает второстепенные (meta.priority).
+ * Карточки — только когда не помещаются даже обязательные колонки или контейнер уже 520px.
  * Слоты: #toolbar-actions (кнопки справа в тулбаре), #bulk-actions="{ rows, clear }" (действия над выбранными).
- * MGC (Vue): фильтр по значениям — меню с флажками и счётчиками (в React — поповер с поиском, Command).
  */
 const props = withDefaults(
   defineProps<{
@@ -67,11 +73,17 @@ const props = withDefaults(
     pageSizeOptions?: number[]
     initialPageSize?: number
     initialDensity?: Density
-    /** Высота области прокрутки — включает закреплённую шапку. */
+    /** Закреплённая шапка: прилипает к верху страницы. Число — отступ сверху в px (высота шапки приложения, обычно 64). */
+    stickyHeader?: boolean | number
+    /** Своя область прокрутки фиксированной высоты — только для панелей и экранов без прокрутки страницы. */
     maxHeight?: string
+    /** Название таблицы для скринридера (caption). */
+    caption?: string
+    /** «Сегодня» для периодов в фильтрах по дате (по умолчанию — текущая дата). */
+    today?: Date
     emptyTitle?: string
     emptyDescription?: string
-    /** Клик по строке (обработчик @row-click объявлен пропсом, чтобы показывать курсор-указатель). */
+    /** Клик по строке (@row-click). Объявлен пропсом: строка становится доступной с клавиатуры, курсор — указатель. */
     onRowClick?: (row: TData) => void
     class?: string
   }>(),
@@ -81,18 +93,22 @@ const props = withDefaults(
     facets: () => [],
     pageSizeOptions: () => [10, 20, 50, 100],
     initialPageSize: 10,
-    initialDensity: "default",
+    initialDensity: "comfortable",
+    stickyHeader: false,
     maxHeight: undefined,
+    caption: undefined,
+    today: undefined,
     emptyTitle: "Ничего не найдено",
     emptyDescription: "Измените условия поиска или сбросьте фильтры.",
     onRowClick: undefined,
     class: undefined,
   }
 )
-defineSlots<{
+const slots = defineSlots<{
   "toolbar-actions"?: () => unknown
   "bulk-actions"?: (p: { rows: TData[]; clear: () => void }) => unknown
 }>()
+provide(TODAY_KEY, toRef(props, "today"))
 
 const sorting = ref<SortingState>([])
 const columnFilters = ref<ColumnFiltersState>([])
@@ -105,12 +121,33 @@ function set<T>(target: Ref<T>) {
   return (u: Updater<T>) => (target.value = typeof u === "function" ? (u as (old: T) => T)(target.value) : u)
 }
 
-const facetFilterFn = (row: Row<TData>, id: string, value: string[]) => value.includes(String(row.getValue(id)))
+/* ── Подгонка под ширину: автоскрытие колонок по приоритету, карточки — последний шаг ── */
+
+/** Ниже этой ширины — всегда карточки. */
+const CARDS_BELOW = 520
+const PRIORITY_OF = { xl: 3, lg: 2, md: 1 } as const
+const box = ref<HTMLDivElement>()
+// стек скрытых колонок: ширина, которой не хватило, — вернуть колонку, когда контейнер станет шире
+const fit = shallowRef<{ hidden: { id: string; need: number }[]; cards: number | null }>({ hidden: [], cards: null })
+const pinned = new Set<string>()
+const autoHidden = computed(() => fit.value.hidden.map((h) => h.id))
+const cardsMode = computed(() => fit.value.cards !== null)
+const visibility = computed<VisibilityState>(() =>
+  // в карточках автоскрытые колонки снова видны — в карточке им места хватает
+  cardsMode.value ? columnVisibility.value : { ...columnVisibility.value, ...Object.fromEntries(autoHidden.value.map((id) => [id, false])) }
+)
+const priorityOf = (c: Column<TData, unknown>) => {
+  const meta = c.columnDef.meta
+  return meta?.priority ?? (meta?.hideBelow ? PRIORITY_OF[meta.hideBelow] : 0)
+}
+
 const facetIds = computed(() => new Set(props.facets.map((f) => f.columnId)))
 const cols = computed(() =>
   props.columns.map((c) => {
+    const kind = c.meta?.filter
+    if (kind) return { ...c, filterFn: FILTER_FNS[kind] as never }
     const id = c.id ?? ("accessorKey" in c ? String(c.accessorKey) : undefined)
-    return id && facetIds.value.has(id) ? { ...c, filterFn: facetFilterFn as never } : c
+    return id && facetIds.value.has(id) ? { ...c, filterFn: facetFn as never } : c
   })
 )
 
@@ -130,7 +167,7 @@ const table = useVueTable({
       return columnFilters.value
     },
     get columnVisibility() {
-      return columnVisibility.value
+      return visibility.value
     },
     get rowSelection() {
       return rowSelection.value
@@ -153,16 +190,74 @@ const table = useVueTable({
   getPaginationRowModel: getPaginationRowModel(),
   getFacetedRowModel: getFacetedRowModel(),
   getFacetedUniqueValues: getFacetedUniqueValues(),
+  getFacetedMinMaxValues: getFacetedMinMaxValues(),
 })
+
+/** Таблица шире контейнера → скрыть следующую колонку или перейти к карточкам. Сходится за N шагов (N — число колонок). */
+function checkFit() {
+  const el = box.value
+  if (!el || cardsMode.value || props.loading || el.clientWidth === 0) return
+  const width = el.clientWidth
+  if (width < CARDS_BELOW) {
+    fit.value = { ...fit.value, cards: CARDS_BELOW }
+    return
+  }
+  const tableEl = el.querySelector("table")
+  if (!tableEl || tableEl.scrollWidth <= width + 1) return
+  const candidate = table
+    .getAllLeafColumns()
+    .filter((c) => c.getIsVisible() && !pinned.has(c.id) && priorityOf(c) > 0)
+    .sort((a, b) => priorityOf(b) - priorityOf(a))[0]
+  fit.value = candidate
+    ? { ...fit.value, hidden: [...fit.value.hidden, { id: candidate.id, need: tableEl.scrollWidth }] }
+    : { ...fit.value, cards: tableEl.scrollWidth }
+}
+
+let ro: ResizeObserver | undefined
+onMounted(() => {
+  checkFit()
+  // Контейнер стал шире → вернуть карточки в таблицу, затем скрытые колонки (в обратном порядке)
+  ro = new ResizeObserver(() => {
+    const width = box.value?.clientWidth ?? 0
+    const f = fit.value
+    if (f.cards !== null) {
+      if (width >= f.cards) fit.value = { ...f, cards: null }
+    } else {
+      const last = f.hidden[f.hidden.length - 1]
+      if (last && width >= last.need) fit.value = { ...f, hidden: f.hidden.slice(0, -1) }
+    }
+    void nextTick(checkFit)
+  })
+  ro.observe(box.value!)
+})
+onUpdated(checkFit)
+onBeforeUnmount(() => ro?.disconnect())
+
+/** Пользователь включил колонку в «Вид» — больше не скрываем её автоматически. */
+function showColumn(id: string, show: boolean) {
+  if (show) pinned.add(id)
+  else pinned.delete(id)
+  fit.value = { ...fit.value, hidden: fit.value.hidden.filter((h) => h.id !== id) }
+  table.getColumn(id)?.toggleVisibility(show)
+}
+
+/* ── Данные для шаблона ── */
 
 const filtered = computed(() => columnFilters.value.length > 0 || globalFilter.value !== "")
 const selected = computed(() => {
-  void rowSelection.value
+  void [rowSelection.value, props.data]
   return table.getSelectedRowModel().rows.map((r) => r.original)
 })
 const rows = computed(() => {
-  void [sorting.value, columnFilters.value, globalFilter.value, rowSelection.value, props.data]
-  return table.getRowModel().rows
+  void [sorting.value, columnFilters.value, globalFilter.value, rowSelection.value, props.data, cols.value]
+  return table.getRowModel().rows.slice()
+})
+const visibleColumns = computed(() => {
+  void [visibility.value, cols.value]
+  return table
+    .getVisibleLeafColumns()
+    .map((c) => c.id)
+    .join()
 })
 const clearSelection = () => table.resetRowSelection()
 const reset = () => {
@@ -170,23 +265,32 @@ const reset = () => {
   globalFilter.value = ""
 }
 
-/* Фильтры по значениям */
-function facetSelected(f: FacetFilter) {
-  return new Set((table.getColumn(f.columnId)?.getFilterValue() as string[] | undefined) ?? [])
-}
-function toggleFacet(f: FacetFilter, value: string, on: boolean) {
-  const next = facetSelected(f)
-  if (on) next.add(value)
-  else next.delete(value)
-  table.getColumn(f.columnId)?.setFilterValue(next.size ? Array.from(next) : undefined)
-}
-function facetCount(f: FacetFilter, value: string) {
-  return table.getColumn(f.columnId)?.getFacetedUniqueValues().get(value) ?? 0
-}
+/** Фильтры тулбара: только те, чья колонка есть в таблице. */
+const toolbarFacets = computed(() => {
+  void cols.value
+  return props.facets.flatMap((facet) => {
+    const column = table.getAllLeafColumns().find((c) => c.id === facet.columnId)
+    if (!column) return []
+    const value = (columnFilters.value.find((f) => f.id === facet.columnId)?.value as string[] | undefined) ?? []
+    return [{ ...facet, column: column as unknown as Column<never, unknown>, selected: facet.options.filter((o) => value.includes(o.value)) }]
+  })
+})
 
-/* Пагинация */
+/** Плашки включённых фильтров: «Статус: Остановка ✕». */
+const chips = computed(() =>
+  columnFilters.value.map((f) => {
+    const meta = table.getAllLeafColumns().find((c) => c.id === f.id)?.columnDef.meta
+    const facet = props.facets.find((x) => x.columnId === f.id)
+    return {
+      id: f.id,
+      label: meta?.label ?? facet?.title ?? f.id,
+      text: describeFilter(meta?.filter ?? (facet ? "select" : undefined), f.value, meta?.filterOptions ?? facet?.options, meta?.unit),
+    }
+  })
+)
+
 const pageInfo = computed(() => {
-  void [rows.value]
+  void rows.value
   const { pageIndex, pageSize } = table.getState().pagination
   const total = table.getFilteredRowModel().rows.length
   return {
@@ -199,86 +303,57 @@ const pageInfo = computed(() => {
   }
 })
 
-const HIDE_BELOW = { md: "@max-3xl/dt:hidden", lg: "@max-4xl/dt:hidden", xl: "@max-5xl/dt:hidden" } as const
-const hideClass = (meta?: { hideBelow?: "md" | "lg" | "xl" }) => (meta?.hideBelow ? HIDE_BELOW[meta.hideBelow] : undefined)
+const stickyTop = computed(() => (props.maxHeight ? "0px" : props.stickyHeader === true ? "0px" : props.stickyHeader ? `${props.stickyHeader}px` : undefined))
 
-/* Карточка строки для узкого контейнера */
-function cardParts(row: Row<TData>) {
-  const all = row.getVisibleCells()
-  const cells = all.filter((c) => c.column.columnDef.meta?.mobile !== "hidden")
-  const by = (role: string) => cells.find((c) => c.column.columnDef.meta?.mobile === role)
-  return {
-    title: by("title"),
-    subtitle: by("subtitle"),
-    badge: by("badge"),
-    rest: cells.filter((c) => c.column.id !== "actions" && !["title", "subtitle", "badge"].includes(c.column.columnDef.meta?.mobile ?? "")),
-    select: all.find((c) => c.column.id === "select"),
-    actions: all.find((c) => c.column.id === "actions"),
-  }
+function ariaSort(column: Column<TData, unknown>) {
+  if (!column.getCanSort()) return undefined
+  const s = column.getIsSorted()
+  return s === "asc" ? "ascending" : s === "desc" ? "descending" : "none"
+}
+
+/** Enter / пробел на строке открывают запись — но не когда фокус на чекбоксе или кнопке внутри. */
+function openOnKey(e: KeyboardEvent, row: TData) {
+  if (!props.onRowClick || e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return
+  e.preventDefault()
+  props.onRowClick(row)
 }
 </script>
 
 <template>
-  <div :class="cn('@container/dt overflow-hidden rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10', props.class)">
+  <!-- overflow-clip, а не hidden: не создаёт область прокрутки, и закреплённая шапка прилипает к странице -->
+  <div
+    ref="box"
+    data-slot="data-table"
+    :class="cn('@container/dt overflow-clip rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10', props.class)"
+  >
     <!-- Тулбар -->
     <div class="flex flex-wrap items-center gap-2 border-b p-3">
-      <div
-        data-slot="input-group"
-        class="relative flex h-8 w-full min-w-0 items-center rounded-lg border border-input shadow-2xs transition-colors has-[input:focus-visible]:border-ring has-[input:focus-visible]:ring-3 has-[input:focus-visible]:ring-ring/50 @2xl/dt:w-72 dark:bg-input/30"
-      >
-        <SearchIcon class="pointer-events-none ml-2.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <input
-          v-model="globalFilter"
-          type="search"
-          :placeholder="props.searchPlaceholder"
-          :aria-label="props.searchPlaceholder"
-          class="h-full min-w-0 flex-1 bg-transparent px-2 text-base outline-none placeholder:text-muted-foreground md:text-sm [&::-webkit-search-cancel-button]:hidden"
-        />
-        <Button v-if="globalFilter" variant="ghost" size="icon-xs" class="mr-1" @click="globalFilter = ''">
-          <XIcon />
-          <span class="sr-only">Очистить поиск</span>
-        </Button>
-      </div>
+      <InputGroup class="w-full @2xl/dt:w-72">
+        <InputGroupAddon><SearchIcon /></InputGroupAddon>
+        <InputGroupInput v-model="globalFilter" :placeholder="props.searchPlaceholder" :aria-label="props.searchPlaceholder" />
+        <InputGroupAddon v-if="globalFilter" align="inline-end">
+          <InputGroupButton size="icon-xs" @click="globalFilter = ''"><XIcon /><span class="sr-only">Очистить поиск</span></InputGroupButton>
+        </InputGroupAddon>
+      </InputGroup>
 
-      <DropdownMenu v-for="f in props.facets" :key="f.columnId">
-        <DropdownMenuTrigger as-child>
+      <Popover v-for="f in toolbarFacets" :key="f.columnId">
+        <PopoverTrigger as-child>
           <Button variant="outline" class="border-dashed">
             <PlusCircleIcon data-icon="inline-start" />
             {{ f.title }}
-            <template v-if="facetSelected(f).size > 0">
+            <template v-if="f.selected.length > 0">
               <Separator orientation="vertical" class="mx-0.5 h-4 self-center!" />
-              <Badge v-if="facetSelected(f).size > 2" variant="secondary">{{ facetSelected(f).size }} выбрано</Badge>
-              <template v-else>
-                <Badge v-for="o in f.options.filter((o) => facetSelected(f).has(o.value))" :key="o.value" variant="secondary">{{ o.label }}</Badge>
-              </template>
+              <Badge v-if="f.selected.length > 2" variant="secondary">{{ f.selected.length }} выбрано</Badge>
+              <template v-else><Badge v-for="o in f.selected" :key="o.value" variant="secondary">{{ o.label }}</Badge></template>
             </template>
           </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent class="w-60">
-          <DropdownMenuGroup>
-            <DropdownMenuLabel>{{ f.title }}</DropdownMenuLabel>
-            <DropdownMenuCheckboxItem
-              v-for="o in f.options"
-              :key="o.value"
-              :model-value="facetSelected(f).has(o.value)"
-              @update:model-value="(v: boolean) => toggleFacet(f, o.value, v)"
-              @select="(e: Event) => e.preventDefault()"
-            >
-              <span class="flex-1">{{ o.label }}</span>
-              <span class="font-mono text-xs text-muted-foreground tabular-nums">{{ facetCount(f, o.value) }}</span>
-            </DropdownMenuCheckboxItem>
-          </DropdownMenuGroup>
-          <template v-if="facetSelected(f).size > 0">
-            <DropdownMenuSeparator />
-            <DropdownMenuItem class="justify-center" @select="table.getColumn(f.columnId)?.setFilterValue(undefined)">Сбросить фильтр</DropdownMenuItem>
-          </template>
-        </DropdownMenuContent>
-      </DropdownMenu>
+        </PopoverTrigger>
+        <PopoverContent class="w-60 p-0" align="start" :aria-label="`Фильтр: ${f.title}`">
+          <FilterOptions :column="f.column" :title="f.title" :options="f.options" search :placeholder="f.title" reset />
+        </PopoverContent>
+      </Popover>
 
-      <Button v-if="filtered" variant="ghost" @click="reset">
-        Сбросить
-        <XIcon data-icon="inline-end" />
-      </Button>
+      <Button v-if="filtered" variant="ghost" @click="reset">Сбросить<XIcon data-icon="inline-end" /></Button>
 
       <div class="ml-auto flex items-center gap-2">
         <DropdownMenu>
@@ -286,19 +361,23 @@ function cardParts(row: Row<TData>) {
             <Button variant="outline">
               <Settings2Icon data-icon="inline-start" />
               <span class="max-sm:sr-only">Вид</span>
+              <Badge v-if="autoHidden.length > 0 && !cardsMode" variant="secondary" class="tabular-nums"
+                >+{{ autoHidden.length }}<span class="sr-only"> — скрыто колонок</span></Badge
+              >
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" class="w-56">
             <DropdownMenuGroup>
               <DropdownMenuLabel>Колонки</DropdownMenuLabel>
               <DropdownMenuCheckboxItem
-                v-for="c in table.getAllColumns().filter((c) => c.getCanHide())"
+                v-for="c in table.getAllLeafColumns().filter((c) => c.getCanHide())"
                 :key="c.id"
-                :model-value="c.getIsVisible()"
-                @update:model-value="(v: boolean) => c.toggleVisibility(v)"
+                :model-value="visibility[c.id] !== false"
+                @update:model-value="(v: boolean) => showColumn(c.id, v)"
                 @select="(e: Event) => e.preventDefault()"
               >
-                {{ c.columnDef.meta?.label ?? c.id }}
+                <span class="flex-1">{{ c.columnDef.meta?.label ?? c.id }}</span>
+                <span v-if="!cardsMode && autoHidden.includes(c.id)" class="text-xs text-muted-foreground">не помещается</span>
               </DropdownMenuCheckboxItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
@@ -316,46 +395,85 @@ function cardParts(row: Row<TData>) {
       </div>
     </div>
 
+    <!-- Включённые фильтры -->
+    <div v-if="chips.length" class="flex flex-wrap items-center gap-1.5 border-b px-3 py-2" role="group" aria-label="Включённые фильтры">
+      <span v-for="chip in chips" :key="chip.id" class="inline-flex h-7 items-center gap-1 rounded-md bg-selected pr-0.5 pl-2.5 text-[13px]">
+        <span class="text-muted-foreground">{{ chip.label }}:</span>
+        <span class="max-w-64 truncate font-medium">{{ chip.text }}</span>
+        <button
+          type="button"
+          :aria-label="`Убрать фильтр «${chip.label}»`"
+          class="inline-flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-background/70 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+          @click="table.getColumn(chip.id)?.setFilterValue(undefined)"
+        >
+          <XIcon class="size-3.5" />
+        </button>
+      </span>
+      <Button variant="ghost" size="sm" @click="table.resetColumnFilters()">Сбросить все</Button>
+    </div>
+
     <!-- Панель массовых действий -->
-    <div v-if="$slots['bulk-actions'] && selected.length > 0" class="flex flex-wrap items-center gap-2 border-b bg-module-soft px-4 py-2 animate-in fade-in duration-150">
+    <div
+      v-if="slots['bulk-actions'] && selected.length > 0"
+      class="flex animate-in flex-wrap items-center gap-2 border-b bg-selected px-4 py-2 duration-150 fade-in"
+    >
       <span class="text-sm font-medium tabular-nums">Выбрано: {{ selected.length }}</span>
       <div class="flex flex-wrap items-center gap-2"><slot name="bulk-actions" :rows="selected" :clear="clearSelection" /></div>
       <Button variant="ghost" size="sm" class="ml-auto" @click="clearSelection">Снять выделение</Button>
     </div>
 
-    <!-- Таблица — широкий контейнер -->
-    <div :class="cn('@max-xl/dt:hidden', props.maxHeight && 'overflow-auto overscroll-contain')" :style="props.maxHeight ? { maxHeight: props.maxHeight } : undefined">
-      <Table :data-density="density" :container-class="props.maxHeight ? 'overflow-visible' : undefined">
-        <TableHeader :class="cn(props.maxHeight && 'sticky top-0 z-[1] [&_th]:bg-muted')">
+    <!-- Таблица — пока колонки помещаются -->
+    <div
+      v-if="!cardsMode"
+      :class="cn(props.maxHeight && 'overflow-auto')"
+      :style="props.maxHeight ? { maxHeight: props.maxHeight } : undefined"
+      :tabindex="props.maxHeight ? 0 : undefined"
+      :role="props.maxHeight ? 'region' : undefined"
+      :aria-label="props.maxHeight ? (props.caption ?? 'Таблица с прокруткой') : undefined"
+    >
+      <Table :data-density="density" :container-class="cn('overflow-x-clip', props.maxHeight && 'overflow-visible')">
+        <caption v-if="props.caption" class="sr-only">{{ props.caption }}</caption>
+        <TableHeader
+          :class="cn(stickyTop !== undefined && 'sticky z-[2] [&_th]:bg-muted [&_th]:shadow-[inset_0_-1px_0_var(--border)]')"
+          :style="stickyTop !== undefined ? { top: stickyTop } : undefined"
+        >
           <TableRow v-for="hg in table.getHeaderGroups()" :key="hg.id" class="hover:bg-transparent">
             <TableHead
-              v-for="h in hg.headers"
-              :key="h.id"
-              :aria-sort="h.column.getIsSorted() === 'asc' ? 'ascending' : h.column.getIsSorted() === 'desc' ? 'descending' : undefined"
-              :class="cn(h.column.columnDef.meta?.align === 'right' && 'text-right', hideClass(h.column.columnDef.meta))"
+              v-for="head in hg.headers"
+              :key="head.id"
+              :aria-sort="ariaSort(head.column)"
+              :class="cn(head.column.columnDef.meta?.align === 'right' && 'text-right', head.column.columnDef.meta?.grow && 'w-full min-w-44')"
             >
-              <FlexRender v-if="!h.isPlaceholder" :render="h.column.columnDef.header" :props="h.getContext()" />
+              <FlexRender v-if="!head.isPlaceholder" :render="head.column.columnDef.header" :props="head.getContext()" />
             </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           <template v-if="props.loading">
-            <TableRow v-for="i in 6" :key="i" class="hover:bg-transparent">
-              <TableCell v-for="j in table.getVisibleLeafColumns().length" :key="j"><Skeleton class="h-4 w-full max-w-32" /></TableCell>
+            <TableRow v-for="i in 6" :key="`s${i}`" class="hover:bg-transparent">
+              <TableCell v-for="id in visibleColumns.split(',')" :key="id"><Skeleton class="h-4 w-full max-w-32" /></TableCell>
             </TableRow>
           </template>
           <template v-else>
+            <!-- строка открывается и с клавиатуры: Tab до строки, Enter или пробел -->
             <TableRow
               v-for="row in rows"
               :key="row.id"
               :data-state="row.getIsSelected() ? 'selected' : undefined"
-              :class="cn(props.onRowClick && 'cursor-pointer')"
+              :tabindex="props.onRowClick ? 0 : undefined"
+              :class="
+                cn(props.onRowClick && 'cursor-pointer outline-none focus-visible:bg-muted/60 focus-visible:shadow-[inset_3px_0_0_var(--ring)]')
+              "
               @click="props.onRowClick?.(row.original)"
+              @keydown="(e: KeyboardEvent) => openOnKey(e, row.original)"
             >
+              <!-- grow: колонка занимает остаток и сжимается, текст обрезается внутри -->
               <TableCell
                 v-for="cell in row.getVisibleCells()"
                 :key="cell.id"
-                :class="cn(cell.column.columnDef.meta?.align === 'right' && 'text-right tabular-nums', hideClass(cell.column.columnDef.meta))"
+                :class="
+                  cn(cell.column.columnDef.meta?.align === 'right' && 'text-right tabular-nums', cell.column.columnDef.meta?.grow && 'w-full max-w-0')
+                "
               >
                 <FlexRender :render="cell.column.columnDef.cell" :props="cell.getContext()" />
               </TableCell>
@@ -365,58 +483,43 @@ function cardParts(row: Row<TData>) {
       </Table>
     </div>
 
-    <!-- Карточки — узкий контейнер -->
-    <div class="@xl/dt:hidden">
+    <!-- Карточки — когда не помещаются даже обязательные колонки -->
+    <div v-else-if="props.loading || rows.length > 0" role="list" :aria-label="props.caption">
       <template v-if="props.loading">
-        <div v-for="i in 4" :key="i" class="flex flex-col gap-2 border-b px-4 py-4">
+        <div v-for="i in 4" :key="`s${i}`" role="listitem" class="flex flex-col gap-2 border-b px-4 py-4">
           <Skeleton class="h-3 w-24" />
           <Skeleton class="h-4 w-48" />
           <Skeleton class="h-3 w-32" />
         </div>
       </template>
       <template v-else>
-        <div
+        <DataTableCard
           v-for="row in rows"
           :key="row.id"
-          :data-state="row.getIsSelected() ? 'selected' : undefined"
-          :class="cn('flex flex-col gap-3 border-b px-4 py-3.5 last:border-b-0 data-[state=selected]:bg-module-soft', props.onRowClick && 'cursor-pointer active:bg-muted/60')"
-          @click="props.onRowClick?.(row.original)"
-        >
-          <template v-for="p in [cardParts(row)]" :key="row.id">
-            <div class="flex items-start gap-3">
-              <div v-if="p.select" class="pt-0.5"><FlexRender :render="p.select.column.columnDef.cell" :props="p.select.getContext()" /></div>
-              <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                <div v-if="p.subtitle" class="text-xs text-muted-foreground"><FlexRender :render="p.subtitle.column.columnDef.cell" :props="p.subtitle.getContext()" /></div>
-                <div v-if="p.title" class="font-medium"><FlexRender :render="p.title.column.columnDef.cell" :props="p.title.getContext()" /></div>
-              </div>
-              <div class="flex shrink-0 items-center gap-1">
-                <FlexRender v-if="p.badge" :render="p.badge.column.columnDef.cell" :props="p.badge.getContext()" />
-                <div v-if="p.actions" class="-my-1 -mr-2"><FlexRender :render="p.actions.column.columnDef.cell" :props="p.actions.getContext()" /></div>
-              </div>
-            </div>
-            <dl v-if="p.rest.length > 0" class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-              <div v-for="c in p.rest" :key="c.id" class="flex min-w-0 flex-col">
-                <dt class="text-xs text-muted-foreground">{{ c.column.columnDef.meta?.label ?? c.column.id }}</dt>
-                <dd class="truncate"><FlexRender :render="c.column.columnDef.cell" :props="c.getContext()" /></dd>
-              </div>
-            </dl>
-          </template>
-        </div>
+          :row="row"
+          :selected="row.getIsSelected()"
+          :clickable="!!props.onRowClick"
+          :columns-key="visibleColumns"
+          @open="props.onRowClick?.(row.original)"
+        />
       </template>
     </div>
 
     <!-- Пусто -->
-    <div v-if="!props.loading && rows.length === 0" data-slot="empty" class="flex flex-col items-center justify-center gap-4 px-6 py-12 text-center">
-      <div class="flex size-10 items-center justify-center rounded-lg bg-muted text-foreground [&_svg]:size-5"><SearchIcon aria-hidden="true" /></div>
-      <div class="flex max-w-sm flex-col items-center gap-1">
-        <div class="text-base font-medium">{{ props.emptyTitle }}</div>
-        <p class="text-sm text-muted-foreground">{{ props.emptyDescription }}</p>
-      </div>
-      <Button v-if="filtered" variant="outline" @click="reset">Сбросить фильтры</Button>
-    </div>
+    <Empty v-if="!props.loading && rows.length === 0" class="border-0 py-12">
+      <EmptyHeader>
+        <EmptyMedia variant="icon"><SearchIcon /></EmptyMedia>
+        <EmptyTitle>{{ props.emptyTitle }}</EmptyTitle>
+        <EmptyDescription>{{ props.emptyDescription }}</EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent v-if="filtered"><Button variant="outline" @click="reset">Сбросить фильтры</Button></EmptyContent>
+    </Empty>
 
-    <!-- Пагинация -->
-    <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t px-4 py-3 text-sm">
+    <!-- Пагинация: у пустой таблицы листать нечего -->
+    <div
+      v-if="props.loading || pageInfo.total > 0"
+      class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t px-4 py-3 text-sm"
+    >
       <span class="text-muted-foreground tabular-nums">{{ pageInfo.from }}–{{ pageInfo.to }} из {{ pageInfo.total.toLocaleString("ru-RU") }}</span>
       <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
         <div class="flex items-center gap-2">
@@ -441,7 +544,13 @@ function cardParts(row: Row<TData>) {
           <Button variant="outline" size="icon-sm" :disabled="!table.getCanNextPage()" @click="table.nextPage()">
             <ChevronRightIcon /><span class="sr-only">Следующая страница</span>
           </Button>
-          <Button variant="outline" size="icon-sm" class="max-sm:hidden" :disabled="!table.getCanNextPage()" @click="table.setPageIndex(pageInfo.pages - 1)">
+          <Button
+            variant="outline"
+            size="icon-sm"
+            class="max-sm:hidden"
+            :disabled="!table.getCanNextPage()"
+            @click="table.setPageIndex(pageInfo.pages - 1)"
+          >
             <ChevronsRightIcon /><span class="sr-only">Последняя страница</span>
           </Button>
         </div>

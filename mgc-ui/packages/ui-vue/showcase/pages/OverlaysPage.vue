@@ -4,7 +4,8 @@ import { ref } from "vue"
 
 import {
   AlertDialog,
-  AlertDialogButton,
+  AlertDialogAction,
+  AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,
@@ -108,8 +109,8 @@ const toggle = (v: string) => (selected.value = selected.value.includes(v) ? sel
             <AlertDialogDescription>Партия и 42 связанные записи будут удалены. Действие нельзя отменить.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogButton cancel>Отмена</AlertDialogButton>
-            <AlertDialogButton variant="destructive" @click="toast.error('Партия удалена')">Удалить</AlertDialogButton>
+            <AlertDialogCancel>Отмена</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" @click="toast.error('Партия удалена')">Удалить</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

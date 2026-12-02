@@ -1,5 +1,7 @@
 import {
   AlertDialogDescription as RekaAlertDialogDescription,
+  AlertDialogOverlay as RekaAlertDialogOverlay,
+  AlertDialogPortal as RekaAlertDialogPortal,
   AlertDialogRoot,
   AlertDialogTitle as RekaAlertDialogTitle,
   AlertDialogTrigger as RekaAlertDialogTrigger,
@@ -15,14 +17,23 @@ import {
 import { slotComponent } from "@/lib/simple"
 
 export { default as AlertDialogContent } from "./AlertDialogContent.vue"
-export { default as AlertDialogButton } from "./AlertDialogButton.vue"
+export { default as AlertDialogAction } from "./AlertDialogAction.vue"
+export { default as AlertDialogCancel } from "./AlertDialogCancel.vue"
 export { default as SheetContent } from "./SheetContent.vue"
 export { default as HoverCardContent } from "./HoverCardContent.vue"
 export { default as ScrollArea } from "./ScrollArea.vue"
+export { default as ScrollBar } from "./ScrollBar.vue"
 
 /* ── AlertDialog — классы как в React-ките (ui/alert-dialog.tsx) ── */
 export const AlertDialog = AlertDialogRoot
 export const AlertDialogTrigger = RekaAlertDialogTrigger
+export const AlertDialogPortal = RekaAlertDialogPortal
+export const AlertDialogOverlay = slotComponent(
+  "AlertDialogOverlay",
+  RekaAlertDialogOverlay,
+  "alert-dialog-overlay",
+  "fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0"
+)
 export const AlertDialogHeader = slotComponent(
   "AlertDialogHeader",
   "div",

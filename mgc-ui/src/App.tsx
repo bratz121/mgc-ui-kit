@@ -27,6 +27,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { ModuleSwitcher } from "@/components/platform/cross-nav"
 import { useModule } from "@/components/platform/module-context"
 import type { ShowcasePage } from "@/showcase/registry"
+import { componentPageIds, KIT_SECTIONS, sectionCounts } from "@/showcase/kit-components"
+import { WhatsNew } from "@/showcase/whats-new"
+import { FrameworkSwitch, hasVueExamples, ReactOnlyNotice, useFramework, VueExamplesPage } from "@/showcase/framework"
 import { PlatformSidebar } from "@/components/platform/platform-sidebar"
 
 /* Страницы витрины грузятся по запросу: каждая — отдельный файл, основной бандл не тянет все сразу. */
@@ -48,7 +51,7 @@ const DialogsPage = lazyPage(() => import("@/showcase/pages/dialogs"), "DialogsP
 const DropdownsPage = lazyPage(() => import("@/showcase/pages/dropdowns"), "DropdownsPage")
 const ColorsPage = lazyPage(() => import("@/showcase/pages/foundations"), "ColorsPage")
 const LogoPage = lazyPage(() => import("@/showcase/pages/foundations"), "LogoPage")
-const OverviewPage = lazyPage(() => import("@/showcase/pages/foundations"), "OverviewPage")
+const HomePage = lazyPage(() => import("@/showcase/pages/home"), "HomePage")
 const TypographyPage = lazyPage(() => import("@/showcase/pages/foundations"), "TypographyPage")
 const IconsPage = lazyPage(() => import("@/showcase/pages/icons"), "IconsPage")
 const InstallPage = lazyPage(() => import("@/showcase/pages/install"), "InstallPage")
@@ -60,11 +63,24 @@ const TablesPage = lazyPage(() => import("@/showcase/pages/tables"), "TablesPage
 const LayoutsPage = lazyPage(() => import("@/showcase/pages/layouts"), "LayoutsPage")
 const DashboardTemplate = lazyPage(() => import("@/showcase/pages/templates"), "DashboardTemplate")
 const RegistryTemplate = lazyPage(() => import("@/showcase/pages/templates"), "RegistryTemplate")
+const TimelinesPage = lazyPage(() => import("@/showcase/pages/timelines"), "TimelinesPage")
 const WidgetsPage = lazyPage(() => import("@/showcase/pages/widgets"), "WidgetsPage")
+const SelectionWorkflowPage = lazyPage(() => import("@/showcase/pages/workflows"), "SelectionWorkflowPage")
+const RecordsWorkflowPage = lazyPage(() => import("@/showcase/pages/workflows"), "RecordsWorkflowPage")
+const InterfaceLabPage = lazyPage(() => import("@/showcase/pages/interface-lab"), "InterfaceLabPage")
+const ComponentCatalogPage = lazyPage(() => import("@/showcase/pages/catalog"), "ComponentCatalogPage")
+const InspectionBenchPage = lazyPage(() => import("@/showcase/pages/inspection-bench"), "InspectionBenchPage")
+const FormStudioPage = lazyPage(() => import("@/showcase/pages/form-studio"), "FormStudioPage")
+const DispatchDeskPage = lazyPage(() => import("@/showcase/pages/dispatch-desk"), "DispatchDeskPage")
+const LoginPage = lazyPage(() => import("@/showcase/pages/login"), "LoginPage")
+const LoaderPage = lazyPage(() => import("@/showcase/pages/loader"), "LoaderPage")
+const StatesPage = lazyPage(() => import("@/showcase/pages/states"), "StatesPage")
+const StatisticsBenchPage = lazyPage(() => import("@/showcase/pages/statistics-bench"), "StatisticsBenchPage")
 
 const PAGES: ShowcasePage[] = [
-  { id: "overview", title: "Обзор", summary: "Что внутри кита и как им пользоваться", render: (go) => <OverviewPage go={go} pages={PAGES} /> },
+  { id: "overview", title: "Обзор", summary: "Что внутри кита и как им пользоваться", render: (go) => <HomePage go={go} pages={PAGES} /> },
   { id: "install", title: "Установка", summary: "Откуда скачать кит и как подключить в React, Next.js, Vue, Vuetify, Figma", keywords: ["npm", "пакет", "@mgc/ui", "скачать", "подключить", "установить", "vuetify", "tailwind", "figma", "gitea"], render: () => <InstallPage /> },
+  { id: "component-catalog", title: "Каталог компонентов", summary: "Все публичные экспорты, поиск, фильтры и готовые импорты", keywords: ["каталог", "компоненты", "экспорты", "комплектация", "inventory"], render: () => <ComponentCatalogPage pages={PAGES} /> },
 
   { id: "colors", title: "Цвета", group: "Основы", summary: "Палитра брендбука, семантические токены, статусы, графики", keywords: ["токены", "palette", "oklch", "тёмная тема"], render: () => <ColorsPage /> },
   { id: "typography", title: "Типографика", group: "Основы", summary: "IBM Plex Sans и Mono, шкала, цифры", keywords: ["шрифт", "font", "plex"], render: () => <TypographyPage /> },
@@ -74,19 +90,23 @@ const PAGES: ShowcasePage[] = [
 
   { id: "buttons", title: "Кнопки", group: "Компоненты", summary: "Форматы, составные, поведение, кнопки в формах", keywords: ["Button", "кнопка", "AsyncButton", "HoldButton", "split", "Toggle", "удержание"], render: () => <ButtonsPage /> },
   { id: "forms", title: "Формы и поля", group: "Компоненты", summary: "Field, Input, InputGroup, Textarea, ошибки", keywords: ["Field", "Input", "InputGroup", "Textarea", "валидация"], render: () => <FormsPage /> },
-  { id: "inputs", title: "Специальный ввод", group: "Компоненты", summary: "Теги, даты, периоды, степпер, слайдер, PIN, файлы", keywords: ["TagInput", "DatePicker", "DateRangePicker", "Calendar", "календарь", "Slider", "InputOTP", "ButtonGroup", "теги", "дата"], render: () => <InputsPage /> },
+  { id: "inputs", title: "Специальный ввод", group: "Компоненты", summary: "Числа, время, файлы, теги, даты, периоды, слайдер, PIN", keywords: ["NumberInput", "TimeInput", "FileUpload", "число", "время", "файл", "загрузка", "TagInput", "DatePicker", "DateRangePicker", "Calendar", "календарь", "Slider", "InputOTP", "ButtonGroup", "теги", "дата"], render: () => <InputsPage /> },
   { id: "selection", title: "Выбор, под кат, OK/NOK", group: "Компоненты", summary: "Чекбоксы, радио, переключатели, «показать ещё», контроль ОК/НОК", keywords: ["Checkbox", "RadioGroup", "Switch", "ToggleGroup", "OkNok", "ОК", "НОК", "под кат", "ShowMoreList", "ExpandableText", "чек-лист", "контроль качества"], render: () => <ControlsPage /> },
   { id: "dropdowns", title: "Выпадающие списки", group: "Компоненты", summary: "Select, Combobox, NativeSelect, меню, палитра команд", keywords: ["Select", "Combobox", "NativeSelect", "DropdownMenu", "ContextMenu", "Command", "мультивыбор"], render: () => <DropdownsPage /> },
   { id: "statuses", title: "Статусы и бейджи", group: "Компоненты", summary: "StatusBadge, Badge, Alert", keywords: ["StatusBadge", "Badge", "Alert"], render: () => <StatusesPage /> },
   { id: "tables", title: "Таблицы", group: "Компоненты", summary: "DataTable: фильтры, сортировка, массовые действия, карточки на телефоне", keywords: ["DataTable", "Table", "TanStack", "пагинация", "сортировка"], render: () => <TablesPage /> },
-  { id: "cards", title: "Карточки и KPI", group: "Компоненты", summary: "Card, StatCard", keywords: ["Card", "StatCard", "KPI"], render: () => <CardsPage /> },
+  { id: "cards", title: "Карточки и KPI", group: "Компоненты", summary: "Card, StatCard, MeterGroup", keywords: ["MeterGroup", "доли", "потери", "Card", "StatCard", "KPI"], render: () => <CardsPage /> },
   { id: "charts", title: "Диаграммы", group: "Компоненты", summary: "10 видов графиков, палитра проверена на дальтонизм", keywords: ["Chart", "ChartCard", "график", "bullet", "heatmap", "тепловая карта", "Recharts"], render: () => <ChartsPage /> },
   { id: "overlays", title: "Модальные окна", group: "Компоненты", summary: "Dialog, AlertDialog, Sheet, Drawer, Popover, HoverCard, Tooltip", keywords: ["Dialog", "AlertDialog", "Sheet", "Drawer", "Popover", "HoverCard", "Tooltip", "модалка", "диалог"], render: () => <DialogsPage /> },
   { id: "navigation", title: "Навигация", group: "Компоненты", summary: "Боковое меню, путь внутри приложения, переходы в смежные модули", keywords: ["Breadcrumb", "Pagination", "NavigationMenu", "Menubar", "ModuleSwitcher", "ModuleLink", "RelatedRecords", "RecordPager", "BackLink", "лаунчер", "смежные"], render: () => <NavigationPage /> },
-  { id: "layout", title: "Раскладка и списки", group: "Компоненты", summary: "Accordion, Collapsible, Item, Resizable, Carousel", keywords: ["Accordion", "Collapsible", "Item", "Resizable", "Carousel", "AspectRatio", "Avatar", "Kbd"], render: () => <LayoutPage /> },
+  { id: "layout", title: "Раскладка и списки", group: "Компоненты", summary: "Заголовки, поля записи, правка на месте, дерево, фото, Accordion, Item", keywords: ["DescriptionList", "EditInPlace", "CopyButton", "TreeView", "ImageGallery", "ImageViewer", "дерево", "фото", "копировать", "правка", "PageTitle", "SectionTitle", "заголовок", "Accordion", "Collapsible", "Item", "Resizable", "Carousel", "AspectRatio", "Avatar", "Kbd"], render: () => <LayoutPage /> },
   { id: "analytics", title: "Аналитика", group: "Компоненты", summary: "Проваливание, масштаб, легенды, масштабируемость графиков", keywords: ["drill-down", "проваливание", "zoom", "масштаб", "Brush", "легенда", "InteractiveLegend", "круговая"], render: () => <AnalyticsPage /> },
+  { id: "timelines", title: "Таймлайны", group: "Компоненты", summary: "История событий, этапы, лента состояний линии, график работ", keywords: ["Timeline", "Stepper", "StateTimeline", "Gantt", "таймлайн", "история", "этапы", "смена", "простой", "Гант", "план"], render: () => <TimelinesPage /> },
   { id: "widgets", title: "Виджеты и перетаскивание", group: "Компоненты", summary: "Конструктор дашборда, канбан, сортируемый список", keywords: ["WidgetBoard", "KanbanBoard", "SortableList", "drag", "dnd", "перетаскивание", "канбан"], render: () => <WidgetsPage /> },
   { id: "feedback", title: "Обратная связь", group: "Компоненты", summary: "Toast, Progress, Skeleton, Spinner, Empty", keywords: ["toast", "sonner", "Progress", "Skeleton", "Spinner", "Empty", "уведомление"], render: () => <FeedbackPage /> },
+  { id: "workflow-selection", title: "Отбор и массовые действия", group: "Компоненты", summary: "Поиск и фильтры, перенос между списками, массовые действия, чек-лист", keywords: ["SearchField", "FilterBar", "TransferList", "BulkActionBar", "Checklist", "transfer", "batch", "чек-лист"], reactPreview: true, render: () => <SelectionWorkflowPage /> },
+  { id: "workflow-records", title: "Формы и карточки записи", group: "Компоненты", summary: "Пароль, лимит текста, оценка, выбор карточкой, изменения, уведомления и вложения", keywords: ["PasswordInput", "CharacterCountField", "Rating", "ChoiceCardGroup", "ChangeList", "NotificationInbox", "AttachmentList", "аудит", "входящие"], reactPreview: true, render: () => <RecordsWorkflowPage /> },
+  { id: "states", title: "Состояния и подтверждения", group: "Компоненты", summary: "Экраны результата и ошибок, круговой прогресс, QR-код, подтверждение у кнопки, блокировка блока", keywords: ["ResultState", "RingProgress", "QrCode", "ConfirmPopover", "LoadingOverlay", "404", "ошибка", "QR", "подтверждение", "Popconfirm"], reactPreview: true, render: () => <StatesPage /> },
 
   { id: "mobile-components", title: "Компоненты", group: "Мобильная версия", summary: "Шапка, нижнее меню, панель действий, FAB, клавиатура терминала", keywords: ["MobileHeader", "BottomNav", "ActionBar", "Fab", "Numpad", "мобильный", "телефон", "терминал"], render: () => <MobileComponentsPage /> },
   { id: "mobile-screens", title: "Экраны", group: "Мобильная версия", summary: "Заявки, сводка смены, простой, PIN, события", keywords: ["мобильный", "телефон", "экран"], render: () => <MobileScreensPage /> },
@@ -94,6 +114,13 @@ const PAGES: ShowcasePage[] = [
   { id: "layouts", title: "Макеты и расположение", group: "Шаблоны", summary: "Где что стоит на экране: меню, пользователь и роль, выход, шапка, кнопки, телефон и терминал", keywords: ["макет", "layout", "расположение", "шапка", "header", "пользователь", "роль", "выход", "logout", "каркас", "кнопки", "где"], render: () => <LayoutsPage /> },
   { id: "tpl-dashboard", title: "Дашборд", group: "Шаблоны", summary: "Сводка по заводу", keywords: ["шаблон", "dashboard"], render: () => <DashboardTemplate /> },
   { id: "tpl-registry", title: "Реестр заявок", group: "Шаблоны", summary: "Список с фильтрами и массовыми действиями", keywords: ["шаблон", "реестр"], render: () => <RegistryTemplate /> },
+  { id: "interface-lab", title: "Лаборатория интерфейсов", group: "Шаблоны", summary: "Интерактивные реестр, планирование смены, специальные поля, сравнение и журнал", keywords: ["SavedViews", "ColumnChooser", "SortBuilder", "QueryBuilder", "EditableGrid", "CompareRecords", "AvailabilityGrid", "AgendaList", "ReviewQueue", "DataQualityPanel", "LoadMoreList", "ViewModeSwitcher", "DurationInput", "RangeFields", "KeyValueEditor", "FormErrorSummary", "KeyboardShortcutInput", "MentionInput", "showcase"], reactPreview: true, render: () => <InterfaceLabPage /> },
+  { id: "inspection-bench", title: "Стенд диагностики", group: "Шаблоны", summary: "CSV, diff и JSON, диагностика, виртуальный архив, передача смены", keywords: ["CsvImportPreview", "FieldMapping", "CsvExportPanel", "TextDiff", "JsonInspector", "TreeGrid", "VirtualResults", "ComparisonSlider", "MeasurementGauge", "SlaTimer", "DependencyBoard", "ShiftHandoff", "импорт", "виртуализация", "диагностика"], reactPreview: true, render: () => <InspectionBenchPage /> },
+  { id: "form-studio", title: "Студия рабочих форм", group: "Шаблоны", summary: "Приёмка оборудования, подпись, планирование, документы и разметка схемы", keywords: ["MaskedInput", "BarcodeInput", "SignaturePad", "ColorPicker", "ImageAnnotations", "FileTransferQueue", "DocumentPager", "RepeatableFieldGroup", "WizardShell", "OccurrencePicker", "TimeBandEditor", "UndoToolbar", "сканер", "подпись", "палитра", "повторение"], reactPreview: true, render: () => <FormStudioPage /> },
+  { id: "module-login", title: "Окно входа", group: "Шаблоны", summary: "Одно окно авторизации для всех модулей, цвет — из акцента модуля", keywords: ["ModuleLogin", "логин", "вход", "авторизация", "пароль"], reactPreview: true, render: () => <LoginPage /> },
+  { id: "module-loader", title: "Лоадер", group: "Шаблоны", summary: "Фирменный лоадер: логотип модуля раздвигается вместе с загрузкой", keywords: ["ModuleLoader", "лоадер", "загрузка", "прогресс", "прелоадер"], reactPreview: true, render: () => <LoaderPage /> },
+  { id: "dispatch-desk", title: "Пульт диспетчера", group: "Шаблоны", summary: "Очередь тревог, топология, доступность и диагностический журнал", keywords: ["AlarmQueue", "AlertRuleEditor", "HealthOverview", "LiveEventFeed", "LogViewer", "MonitorTimeRange", "ResourceTopology", "UptimeHistory", "мониторинг", "телеметрия"], reactPreview: true, render: () => <DispatchDeskPage /> },
+  { id: "statistics-bench", title: "Стенд статистики", group: "Шаблоны", summary: "Распределения, контрольные карты, динамика выпуска и календарная тепловая карта", keywords: ["BoxPlot", "CalendarHeatmap", "ControlChart", "HistogramChart", "ParetoChart", "WaterfallChart", "парето", "выбросы", "качество"], reactPreview: true, render: () => <StatisticsBenchPage /> },
 ]
 
 function PageLoading() {
@@ -106,8 +133,27 @@ function PageLoading() {
   )
 }
 
+/* Группа меню «Все компоненты»: разделы по задаче (как у Ant Design) со счётчиками — объём кита виден сразу,
+   а сумма в заголовке группы — общее число компонентов. Раздел открывает каталог с фильтром (#catalog:inputs). */
+const COMPONENT_PREFIX = "component:"
+const SECTION_PREFIX = "catalog:"
+const COMPONENT_TARGET = componentPageIds(PAGES)
+const MENU_PAGES: ShowcasePage[] = (() => {
+  const counts = sectionCounts()
+  const links = KIT_SECTIONS.map((section) => ({
+    id: SECTION_PREFIX + section.id, title: section.title, group: "Все компоненты", badge: counts.get(section.id) ?? 0, summary: "", render: () => null,
+  }))
+  const at = PAGES.findIndex((p) => p.id === "component-catalog") + 1
+  return [...PAGES.slice(0, at), ...links, ...PAGES.slice(at)]
+})()
+
+const readRawHash = () => decodeURIComponent(window.location.hash.slice(1))
+
 function readHash() {
-  const id = window.location.hash.slice(1)
+  let id = readRawHash()
+  // #component:StatCard — страница, где компонент показан; #catalog:inputs — каталог с фильтром по разделу
+  if (id.startsWith(COMPONENT_PREFIX)) id = COMPONENT_TARGET.get(id.slice(COMPONENT_PREFIX.length)) ?? "component-catalog"
+  if (id.startsWith(SECTION_PREFIX)) id = "component-catalog"
   return PAGES.some((p) => p.id === id) ? id : "overview"
 }
 
@@ -127,6 +173,9 @@ function ThemeToggle({ className }: { className?: string }) {
     </Tooltip>
   )
 }
+
+/** Экраны-композиции: собраны из компонентов на React, отдельных версий на Vue у них нет. */
+const REACT_ONLY = new Set(["mobile-screens", "tpl-dashboard", "tpl-registry"])
 
 function AppLauncher() {
   const { module, setModule } = useModule()
@@ -169,13 +218,16 @@ function SearchDialog({ open, onOpenChange, go }: { open: boolean; onOpenChange:
 
 export function App() {
   const [pageId, setPageId] = React.useState(readHash)
+  // сырой адрес — чтобы в меню подсвечивался выбранный раздел «Все компоненты»
+  const [rawHash, setRawHash] = React.useState(readRawHash)
+  const { framework } = useFramework()
   const { theme, setTheme } = useTheme()
   // На ноутбуке (до 1280px) меню стартует рельсом из плиток — таблицам и графикам нужна ширина
   const [menuDefaultOpen] = React.useState(() => window.innerWidth >= 1280)
   const [searchOpen, setSearchOpen] = React.useState(false)
 
   React.useEffect(() => {
-    const onHash = () => setPageId(readHash())
+    const onHash = () => { setPageId(readHash()); setRawHash(readRawHash()) }
     const onKey = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey)) {
         e.preventDefault()
@@ -191,6 +243,7 @@ export function App() {
   }, [])
 
   const go = React.useCallback((id: string) => {
+    if (id.startsWith(COMPONENT_PREFIX)) id = COMPONENT_TARGET.get(id.slice(COMPONENT_PREFIX.length)) ?? "component-catalog"
     window.location.hash = id
     window.scrollTo({ top: 0 })
   }, [])
@@ -235,7 +288,7 @@ export function App() {
         locationName="Площадка Липецк"
         currentModule="uiKit"
         modules={[
-          { key: "andon", url: "#", badge: 3 },
+          { key: "andon", url: "#", badge: 3, badgeTone: "overdue" },
           { key: "maintenance", url: "#", badge: 12 },
           { key: "plantReport", url: "#" },
           { key: "qrci", url: "#" },
@@ -243,8 +296,8 @@ export function App() {
           { key: "audits", url: "#" },
           { key: "uiKit" },
         ]}
-        pages={PAGES}
-        activePageId={page.id}
+        pages={MENU_PAGES}
+        activePageId={rawHash.startsWith(SECTION_PREFIX) ? rawHash : page.id}
         onNavigate={go}
         onHome={() => go("overview")}
         user={{ login: "p.zheludkov", name: "Желудков П. А.", role: "Мастер участка", sessionRemaining: "07:42:15" }}
@@ -262,7 +315,8 @@ export function App() {
           title={crumbs}
           actions={
             <>
-
+              <FrameworkSwitch />
+              <WhatsNew onOpenComponent={(name) => go(COMPONENT_PREFIX + name)} />
               <Button variant="outline" className="w-56 justify-between text-muted-foreground max-lg:hidden" onClick={() => setSearchOpen(true)}>
                 <span className="flex items-center gap-2"><SearchIcon />Поиск по киту</span>
                 <KbdGroup><Kbd>Ctrl</Kbd><Kbd>K</Kbd></KbdGroup>
@@ -276,7 +330,14 @@ export function App() {
           }
         />
         <main key={page.id} className="flex flex-1 flex-col animate-in duration-200 fade-in">
-          <React.Suspense fallback={<PageLoading />}>{page.render(go)}</React.Suspense>
+          {framework !== "react" && hasVueExamples(page.id) ? (
+            <VueExamplesPage pageId={page.id} title={page.title} lead={page.summary} framework={framework} />
+          ) : (
+            <>
+              {framework !== "react" && (page.reactPreview || REACT_ONLY.has(page.id)) && <ReactOnlyNotice framework={framework} preview={page.reactPreview} />}
+              <React.Suspense fallback={<PageLoading />}>{page.render(go)}</React.Suspense>
+            </>
+          )}
           {(prev || next) && (
             <nav aria-label="Соседние страницы" className="mx-auto mt-auto grid w-full max-w-7xl grid-cols-2 gap-3 px-4 pb-10 md:px-8">
               {prev ? (

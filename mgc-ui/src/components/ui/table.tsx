@@ -78,8 +78,8 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
     <tr
       data-slot="table-row"
       className={cn(
-        // MGC: выбранная строка — подложка акцента модуля, ховер — подложка
-        "border-b transition-colors hover:bg-muted/60 has-aria-expanded:bg-muted/60 data-[state=selected]:bg-module-soft data-[state=selected]:hover:bg-module-soft",
+        // MGC: выбранная строка — нейтральная подложка --selected, темнее ховера
+        "border-b transition-colors hover:bg-muted/60 has-aria-expanded:bg-muted/60 data-[state=selected]:bg-selected data-[state=selected]:hover:bg-selected",
         className
       )}
       {...props}

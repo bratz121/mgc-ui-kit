@@ -20,7 +20,8 @@ import { Button, DataTable, PlatformSidebar } from "@mgc/ui"
 ```
 
 Vue/Vuetify, Tailwind v3/v4, Figma и установка из Gitea — [docs/08-package.md](docs/08-package.md).
-Компоненты и каркас для Vue 3 — пакет `@mgc/ui-vue`, [docs/09-vue.md](docs/09-vue.md).
+Те же компоненты для Vue 3 — `@mgc/ui-vue` ([docs/09-vue.md](docs/09-vue.md)), для Vue 2.7 — `@mgc/ui-vue2` ([docs/10-vue2.md](docs/10-vue2.md)).
+Примеры переключаются в шапке витрины: React / Vue 3 / Vue 2. Для Vue сначала выполните `npm run build:vue-examples`.
 
 ## Запуск витрины
 
@@ -48,7 +49,8 @@ npm run build:lib  # пакет @mgc/ui → packages/ui
 | [docs/06-contributing.md](docs/06-contributing.md) | Как добавлять компоненты и менять токены |
 | [docs/07-testing.md](docs/07-testing.md) | Автотесты Playwright + axe: что проверяют и как запускать |
 | [docs/08-package.md](docs/08-package.md) | Пакет `@mgc/ui`: установка, Vue/Vuetify, Tailwind, Figma, публикация в Gitea |
-| [docs/09-vue.md](docs/09-vue.md) | Пакет `@mgc/ui-vue`: каркас платформы и компоненты для Vue 3 (shadcn-vue, Reka UI) |
+| [docs/09-vue.md](docs/09-vue.md) | Пакет `@mgc/ui-vue`: компоненты для Vue 3, изолированная сборка рядом с Vuetify |
+| [docs/10-vue2.md](docs/10-vue2.md) | Пакет `@mgc/ui-vue2`: те же компоненты для Vue 2.7 |
 | [CHANGELOG.md](CHANGELOG.md) | История изменений |
 
 ## Структура

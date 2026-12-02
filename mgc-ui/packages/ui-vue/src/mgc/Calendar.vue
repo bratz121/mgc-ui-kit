@@ -3,8 +3,9 @@ import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "@lucide/vue"
 import { computed, nextTick, ref, watch } from "vue"
 
 import Button from "@/components/button/Button.vue"
-import { cn } from "@/lib/utils"
+import CalendarDayButton from "./CalendarDayButton.vue"
 import { addDays, sameDay, startOfDay, startOfWeek, type DateRange } from "./date"
+import MonthYearCalendar from "./MonthYearCalendar.vue"
 
 /*
  * Календарь кита: неделя с понедельника, русские названия, выбор месяца и года сеткой по клику на заголовок
@@ -27,15 +28,9 @@ const single = defineModel<Date | undefined>("date")
 const range = defineModel<DateRange | undefined>("range")
 const month = defineModel<Date>("month", { default: () => startOfDay(new Date()) })
 
-const today = startOfDay(new Date())
 const MONTH_NAMES = Array.from({ length: 12 }, (_, i) => new Intl.DateTimeFormat("ru-RU", { month: "long" }).format(new Date(2026, i, 1)))
-const MONTH_SHORT = Array.from({ length: 12 }, (_, i) => new Intl.DateTimeFormat("ru-RU", { month: "short" }).format(new Date(2026, i, 1)).replace(".", ""))
 const WEEKDAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
-const longDate = (d: Date) => new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", year: "numeric", weekday: "long" }).format(d)
 
-const view = ref<"days" | "months" | "years">("days")
-const year = ref(month.value.getFullYear())
-const pageStart = ref(year.value - 4)
 const focused = ref<Date>(single.value ?? range.value?.from ?? startOfDay(month.value))
 const grid = ref<HTMLElement>()
 
@@ -97,62 +92,12 @@ watch(month, (m) => {
   if (focused.value < m || focused.value > last) focused.value = m
 })
 
-const clampPage = (p: number) => Math.min(Math.max(p, props.startYear), Math.max(props.startYear, props.endYear - 11))
-function openMonths() {
-  year.value = month.value.getFullYear()
-  view.value = "months"
-}
 </script>
 
 <template>
   <div data-slot="calendar" class="p-3 select-none">
-    <!-- Выбор месяца -->
-    <div v-if="view === 'months'" class="flex w-[17rem] flex-col gap-2">
-      <div class="flex items-center justify-between gap-1">
-        <Button variant="ghost" size="icon-sm" :disabled="year <= props.startYear" @click="year--"><ChevronLeftIcon /><span class="sr-only">Назад</span></Button>
-        <Button variant="ghost" size="sm" class="tabular-nums" @click="(pageStart = clampPage(year - 4)), (view = 'years')">
-          {{ year }}<ChevronDownIcon data-icon="inline-end" />
-        </Button>
-        <Button variant="ghost" size="icon-sm" :disabled="year >= props.endYear" @click="year++"><ChevronRightIcon /><span class="sr-only">Вперёд</span></Button>
-      </div>
-      <div class="grid grid-cols-3 gap-1">
-        <Button
-          v-for="(m, i) in MONTH_SHORT"
-          :key="m"
-          :variant="month.getFullYear() === year && month.getMonth() === i ? 'default' : 'ghost'"
-          :aria-pressed="month.getFullYear() === year && month.getMonth() === i"
-          :class="cn('h-10 capitalize', today.getFullYear() === year && today.getMonth() === i && !(month.getFullYear() === year && month.getMonth() === i) && 'ring-1 ring-border')"
-          @click="(month = new Date(year, i, 1)), (view = 'days')"
-        >
-          {{ m }}
-        </Button>
-      </div>
-    </div>
-
-    <!-- Выбор года -->
-    <div v-else-if="view === 'years'" class="flex w-[17rem] flex-col gap-2">
-      <div class="flex items-center justify-between gap-1">
-        <Button variant="ghost" size="icon-sm" :disabled="pageStart <= props.startYear" @click="pageStart = clampPage(pageStart - 12)"><ChevronLeftIcon /><span class="sr-only">Назад</span></Button>
-        <span class="text-sm font-medium tabular-nums">{{ pageStart }} — {{ pageStart + 11 }}</span>
-        <Button variant="ghost" size="icon-sm" :disabled="pageStart + 11 >= props.endYear" @click="pageStart = clampPage(pageStart + 12)"><ChevronRightIcon /><span class="sr-only">Вперёд</span></Button>
-      </div>
-      <div class="grid grid-cols-3 gap-1">
-        <Button
-          v-for="y in Array.from({ length: 12 }, (_, i) => pageStart + i)"
-          :key="y"
-          :variant="y === year ? 'default' : 'ghost'"
-          :aria-pressed="y === year"
-          :disabled="y < props.startYear || y > props.endYear"
-          :class="cn('h-10 tabular-nums', y === today.getFullYear() && y !== year && 'ring-1 ring-border')"
-          @click="(year = y), (view = 'months')"
-        >
-          {{ y }}
-        </Button>
-      </div>
-    </div>
-
-    <!-- Дни -->
-    <div v-else ref="grid" class="relative flex flex-col gap-4 sm:flex-row">
+    <MonthYearCalendar v-slot="{ open }" v-model:month="month" :start-year="props.startYear" :end-year="props.endYear">
+    <div ref="grid" class="relative flex flex-col gap-4 sm:flex-row">
       <div class="absolute inset-x-0 top-0 flex items-center justify-between">
         <Button variant="ghost" size="icon-sm" :disabled="!canPrev" @click="shift(-1)"><ChevronLeftIcon /><span class="sr-only">Предыдущий месяц</span></Button>
         <Button variant="ghost" size="icon-sm" :disabled="!canNext" @click="shift(1)"><ChevronRightIcon /><span class="sr-only">Следующий месяц</span></Button>
@@ -162,7 +107,7 @@ function openMonths() {
           <button
             type="button"
             class="relative z-10 inline-flex items-center gap-1 rounded-md px-2 py-1 text-sm font-medium capitalize outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
-            @click="openMonths"
+            @click="open"
           >
             {{ MONTH_NAMES[m.getMonth()] }} {{ m.getFullYear() }}
             <ChevronDownIcon class="size-3.5 text-muted-foreground" />
@@ -178,27 +123,21 @@ function openMonths() {
           <tbody>
             <tr v-for="(week, wi) in weeks(m)" :key="wi">
               <td v-for="d in week" :key="d.getTime()" class="p-0 text-center" :aria-selected="d.getMonth() === m.getMonth() && isSelected(d) ? 'true' : undefined">
-                <button
+                <CalendarDayButton
                   v-if="d.getMonth() === m.getMonth()"
-                  type="button"
-                  :tabindex="sameDay(d, focused) ? 0 : -1"
-                  :data-focused="sameDay(d, focused)"
-                  :data-selected="isSelected(d) || undefined"
-                  :data-range-middle="inRange(d) || undefined"
-                  :data-today="sameDay(d, today) || undefined"
-                  :aria-label="longDate(d)"
-                  :aria-current="sameDay(d, today) ? 'date' : undefined"
+                  :date="d"
+                  :focused="sameDay(d, focused)"
+                  :selected="isSelected(d)"
+                  :range-middle="inRange(d)"
                   :disabled="isDisabled(d)"
-                  class="inline-flex size-8 items-center justify-center rounded-md text-sm tabular-nums outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40 data-today:font-semibold [&[data-today]:not([data-selected])]:text-module-strong data-range-middle:rounded-none data-range-middle:bg-muted data-selected:bg-primary data-selected:text-primary-foreground data-selected:hover:bg-primary/90"
                   @click="select(d)"
-                >
-                  {{ d.getDate() }}
-                </button>
+                />
               </td>
             </tr>
           </tbody>
         </table>
       </div>
     </div>
+    </MonthYearCalendar>
   </div>
 </template>

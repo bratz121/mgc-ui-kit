@@ -31,11 +31,15 @@ lines = [
     'import "./styles.css"',
     "",
 ]
+# Данные без React: их читают и React-, и Vue-пакет. Наружу их отдаёт компонент (logo.tsx, chart-kit.tsx).
+SHARED = {"brand/logo-data.ts", "mgc/nice-ticks.ts", "mgc/time-scale.ts", "mgc/logic.ts"}
 owners = collections.defaultdict(set)
 for title, folder in GROUPS:
     lines.append(f"// {title}")
     for f in sorted(os.listdir(os.path.join(ROOT, "src", folder))):
         if not f.endswith((".ts", ".tsx")):
+            continue
+        if f"{folder.split('/')[-1]}/{f}" in SHARED:
             continue
         mod = f.rsplit(".", 1)[0]
         src = open(os.path.join(ROOT, "src", folder, f), encoding="utf-8").read()

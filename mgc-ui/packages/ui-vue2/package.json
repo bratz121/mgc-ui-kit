@@ -1,0 +1,60 @@
+{
+  "name": "@mgc/ui-vue2",
+  "version": "0.6.0",
+  "description": "UI-кит MGC GROUP для Vue 2.7: те же компоненты, что в @mgc/ui-vue. Работает рядом с Vuetify",
+  "type": "module",
+  "license": "UNLICENSED",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./charts": {
+      "types": "./dist/charts.d.ts",
+      "import": "./dist/charts.js"
+    },
+    "./icons": {
+      "types": "./dist/icons.d.ts",
+      "import": "./dist/icons.js"
+    },
+    "./styles.css": "./dist/styles.css",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "entry": "node scripts/build-entry.mjs",
+    "typecheck": "npm run entry && tsc -p tsconfig.json",
+    "build": "npm run typecheck && vite build -c vite.lib.config.ts && node scripts/postbuild.mjs",
+    "pack": "npm run build && npm pack --pack-destination ../../dist-pack",
+    "test:e2e": "playwright test",
+    "test:consumer": "npm run build && node scripts/check-consumer.mjs"
+  },
+  "peerDependencies": {
+    "@mgc/ui": ">=0.11.0",
+    "vue": "^2.7.14"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@mgc/ui": "file:../ui",
+    "@playwright/test": "^1.65.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^24",
+    "@vitejs/plugin-vue": "^6.0.11",
+    "@vitejs/plugin-vue2": "^2.3.4",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~6.0.2",
+    "vite": "^8.4.0",
+    "vue": "^3.5.46",
+    "vue2": "npm:vue@^2.7.16",
+    "vuetify2": "npm:vuetify@^2.7.2"
+  }
+}

@@ -143,7 +143,7 @@ export function AppShell(props: AppShellProps) {
 ```
 
 - `modules` содержит модули площадки из конфигурации проекта (`{ key, url }`). Модуль без `url` скрыт, кроме текущего.
-- `pages` содержит разделы текущего модуля: `{ id, title, group?, badge? }`. Раздел, закрытый правами, в список не включай.
+- `pages` содержит разделы текущего модуля: `{ id, title, group?, badge?, badgeTone? }`. Раздел, закрытый правами, в список не включай.
 - `user` принимает `{ login, name?, role?, sessionRemaining? }`.
 - Экраны входа и терминала без меню оборачивай в `ThemeProvider` и `ModuleProvider`, а внизу по центру ставь
   `<VersionBadge {...APP_VERSION} />`.

@@ -1,13 +1,18 @@
+import { readdirSync } from "node:fs"
+import { join } from "node:path"
+
 import AxeBuilder from "@axe-core/playwright"
 import type { Page } from "@playwright/test"
 
 export type Theme = "light" | "dark"
 export const THEMES: Theme[] = ["light", "dark"]
 /** Страницы витрины (showcase/Demo.vue → PAGES). */
-export const PAGES = ["buttons", "forms", "overlays", "display", "table", "navigation"] as const
+export const PAGES = ["buttons", "forms", "overlays", "display", "table", "navigation"]
+/** Примеры (examples/<папка>/<имя>.vue) — по странице на папку. */
+export const EXAMPLE_PAGES = readdirSync(join(import.meta.dirname, "../../examples")).filter((d) => !d.includes(".")).map((d) => `examples/${d}`)
 
 /** Открыть страницу витрины в теме; вернуть список ошибок консоли. */
-export async function open(page: Page, theme: Theme, id: (typeof PAGES)[number] = "buttons") {
+export async function open(page: Page, theme: Theme, id = "buttons") {
   const errors: string[] = []
   page.on("console", (m) => {
     if (m.type() === "error") errors.push(m.text())

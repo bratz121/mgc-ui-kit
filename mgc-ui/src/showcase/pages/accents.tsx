@@ -29,7 +29,7 @@ function AccentPreview({ moduleKey }: { moduleKey: string }) {
         <span className="px-2 pb-1 text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase">Разделы</span>
         {["Заявки", "План ТО", "Оборудование"].map((t, i) => (
           <span key={t} className={cn("relative py-2 pl-6 text-sm text-muted-foreground", i === 0 && "text-foreground")}>
-            {i === 0 && <span className="absolute inset-y-1.5 left-0.5 w-[5px] -skew-x-[14deg] bg-sidebar-primary" />}
+            {i === 0 && <span className="absolute inset-y-1.5 left-0.5 w-[5px] -skew-x-[14deg] bg-module-accent" />}
             {t}
           </span>
         ))}
@@ -47,8 +47,8 @@ function AccentPreview({ moduleKey }: { moduleKey: string }) {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="module">{PLATFORM_MODULES[moduleKey as keyof typeof PLATFORM_MODULES].name}</Badge>
-          <Avatar className="size-8"><AvatarFallback className="bg-module-soft text-xs font-semibold text-module-strong">ИА</AvatarFallback></Avatar>
-          <a href="#" onClick={(e) => e.preventDefault()} className="text-sm font-medium text-module-strong underline underline-offset-4">Ссылка в модуле</a>
+          <Avatar className="size-8"><AvatarFallback className="text-xs font-semibold">ИА</AvatarFallback></Avatar>
+          <a href="#" onClick={(e) => e.preventDefault()} className="text-sm font-medium underline underline-offset-4">Ссылка в модуле</a>
         </div>
       </div>
       <div className="overflow-hidden rounded-lg border md:col-span-2">
@@ -65,7 +65,7 @@ function AccentPreview({ moduleKey }: { moduleKey: string }) {
           const Icon = I as typeof HouseIcon
           return (
             <span key={l as string} className={cn("relative flex flex-col items-center gap-0.5 py-2 text-[11px] text-muted-foreground", i === 1 && "font-medium text-foreground")}>
-              {i === 1 && <span className="absolute inset-x-6 top-0 h-0.5 rounded-b-full bg-module-strong" />}
+              {i === 1 && <span className="absolute inset-x-6 top-0 h-0.5 rounded-b-full bg-module-accent" />}
               <Icon className="size-5" />{l as string}
             </span>
           )
@@ -81,9 +81,9 @@ export function AccentsPage() {
   return (
     <DocPage
       title="Акценты модулей"
-      lead="У каждого модуля платформы — свой цвет: «слеш» в его логотипе. Этот цвет — акцент интерфейса модуля: пользователь по нему понимает, где находится. Основа (кнопки, статусы, графики) остаётся общей — так модули узнаваемы, но работают одинаково."
+      lead="У каждого модуля платформы — свой цвет: «слеш» в его логотипе. Он показывает, где вы: логотип и маркер модуля, «слеш» активного раздела в меню, активная вкладка, прогресс и нижнее меню. Кнопки, выделение строк, чекбоксы, статусы и графики в модулях одинаковые, графитовые."
     >
-      <DocSection title="Модули и их цвета" description="Нажмите на модуль — акцент применится ко всей витрине: полоса активного пункта меню, вкладки, прогресс, выбранные строки, аватар. Логотипы белые — показываем их на тёмном фоне.">
+      <DocSection title="Модули и их цвета" description="Нажмите на модуль — в примере ниже сменятся маркер, «слеш» раздела, вкладка, прогресс и нижнее меню; выделение строк и чекбоксы останутся графитовыми. Логотипы белые — показываем их на тёмном фоне.">
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {MODULES_WITH_ACCENT.map((k) => {
             const m = PLATFORM_MODULES[k]
@@ -98,7 +98,7 @@ export function AccentsPage() {
                 onClick={() => setModule(k)}
                 className={cn(
                   "flex flex-col overflow-hidden rounded-xl border bg-card text-left outline-none transition-shadow focus-visible:ring-3 focus-visible:ring-ring/50",
-                  on ? "ring-2 ring-module-strong" : "hover:border-foreground/30"
+                  on ? "ring-2 ring-primary" : "hover:border-foreground/30"
                 )}
               >
                 <div className="flex h-20 items-center bg-[oklch(0.2_0_0)] px-4">
@@ -138,8 +138,8 @@ export function AccentsPage() {
         <PropsTable
           rows={[
             { name: "--module-mark", values: "цвет логотипа", note: "Только декоративные метки (слеш, точка) и тёмные поверхности. На светлом фоне часто < 3:1 — не для текста" },
-            { name: "--module-strong", values: "≥ 4.5:1", note: "Текст, иконки, ссылки модуля, полоса активного пункта, линия вкладки, прогресс" },
-            { name: "--module-soft", values: "подложка", note: "Выбранная строка, панель выделения, аватар, бейдж модуля" },
+            { name: "--module-strong", values: "≥ 4.5:1", note: "Текст и значок маркера модуля (Badge module)" },
+            { name: "--module-soft", values: "подложка", note: "Подложка маркера модуля" },
             { name: "--module-solid / -foreground", values: "≥ 4.5:1", note: "Заливка с текстом поверх (редко: чип модуля на тёмном фоне)" },
             { name: "data-module", values: "andon | maintenance | …", note: "На <html> (ModuleProvider) или на любом контейнере — для превью чужого модуля" },
           ]}
@@ -152,9 +152,7 @@ export function AccentsPage() {
 // Vue / обычный HTML — достаточно атрибута
 <html data-module="maintenance">
 
-// Классы Tailwind
-<span className="text-module-strong" />
-<tr className="bg-module-soft" />
+// Маркер модуля
 <Badge variant="module">Техобслуживание</Badge>`}>
           <span className="text-sm text-muted-foreground">Подключение — по кнопке «Код».</span>
         </Example>
@@ -162,7 +160,7 @@ export function AccentsPage() {
 
       <Rules
         do={[
-          "Акцент модуля = «где я»: активный пункт меню, вкладка, выбранное, прогресс, ссылки модуля.",
+          "Акцент модуля = «где я»: «слеш» активного раздела, активная вкладка, прогресс, нижнее меню — через --module-accent.",
           "В навигации между модулями показывайте плитку и цвет целевого модуля.",
           "Цвет логотипа (--module-mark) — только для меток и на тёмном фоне.",
           "Проверяйте новые модули: strong ≥ 4.5:1 на фоне и на soft в обеих темах.",

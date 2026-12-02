@@ -1,7 +1,7 @@
 {
   "name": "mgc-ui",
   "private": true,
-  "version": "0.9.0",
+  "version": "0.13.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,11 +10,13 @@
     "format": "prettier --write \"**/*.{ts,tsx}\"",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
+    "test:parity": "node scripts/check-parity.mjs",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:report": "playwright show-report",
     "build:lib": "python scripts/build-assets.py && python scripts/build-lib-entry.py && vite build -c vite.lib.config.ts && node scripts/build-package.mjs",
-    "pack:lib": "npm run build:lib && node scripts/publish-downloads.mjs",
+    "pack:lib": "npm run build:vue-examples && node scripts/publish-downloads.mjs",
+    "build:vue-examples": "npm run build:lib && npm run build --prefix packages/ui-vue && npm run build --prefix packages/ui-vue2 && node scripts/build-vue-examples.mjs",
     "build:pages": "npm run pack:lib && tsc -b && vite build --base=/mgc-ui-kit/"
   },
   "dependencies": {

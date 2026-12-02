@@ -34,3 +34,9 @@ dist-pack
 public/download/
 showcase-dist
 .tmp-css-*
+fixture-dist
+# @mgc/ui-vue2: обёртки и типы собирает scripts/build-entry.mjs
+packages/ui-vue2/src/generated/
+packages/ui-vue2/types/
+# Примеры Vue для витрины — npm run build:vue-examples
+public/vue-examples/

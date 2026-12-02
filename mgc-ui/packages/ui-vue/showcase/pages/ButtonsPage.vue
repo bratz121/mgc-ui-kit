@@ -85,7 +85,6 @@ const save = () => new Promise((r) => setTimeout(r, 900))
       <Badge variant="warning">Внимание</Badge>
       <Badge variant="info">Инфо</Badge>
       <Badge variant="destructive">Авария</Badge>
-      <Badge variant="brand">MGC</Badge>
       <Badge variant="module">Модуль</Badge>
     </div>
     <div class="flex flex-wrap items-center gap-2">

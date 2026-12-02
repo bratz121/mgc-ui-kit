@@ -55,7 +55,7 @@ export function MobileHeader({
 
 /* ── Нижняя навигация ── */
 
-export type BottomNavItem = { id: string; label: string; icon: LucideIcon; badge?: number }
+export type BottomNavItem = { id: string; label: string; icon: LucideIcon; badge?: number; badgeTone?: "default" | "overdue" }
 
 export function BottomNav({
   items,
@@ -78,7 +78,7 @@ export function BottomNav({
       )}
       style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
     >
-      {items.map(({ id, label, icon: Icon, badge }) => {
+      {items.map(({ id, label, icon: Icon, badge, badgeTone }) => {
         const active = id === value
         return (
           <button
@@ -91,12 +91,13 @@ export function BottomNav({
               active && "font-medium text-foreground"
             )}
           >
-            {active && <span aria-hidden className="absolute inset-x-5 top-0 h-0.5 rounded-b-full bg-module-strong" />}
+            {active && <span aria-hidden className="absolute inset-x-5 top-0 h-0.5 rounded-b-full bg-module-accent" />}
             <span className="relative">
               <Icon className="size-[22px]" strokeWidth={active ? 2.2 : 1.8} />
               {badge ? (
-                <span className="absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-semibold text-brand-foreground tabular-nums">
+                <span className={cn("absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold tabular-nums", badgeTone === "overdue" ? "bg-destructive text-destructive-foreground" : "bg-primary text-primary-foreground")}>
                   {badge > 99 ? "99+" : badge}
+                  {badgeTone === "overdue" && <span className="sr-only"> просрочено</span>}
                 </span>
               ) : null}
             </span>
