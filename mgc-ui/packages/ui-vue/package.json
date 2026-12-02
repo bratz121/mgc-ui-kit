@@ -1,6 +1,6 @@
 {
   "name": "@mgc/ui-vue",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "UI-кит MGC GROUP для Vue 3: каркас платформы (боковое меню, шапка, переключатель модулей) и базовые компоненты на shadcn-vue (Reka UI)",
   "type": "module",
   "license": "UNLICENSED",

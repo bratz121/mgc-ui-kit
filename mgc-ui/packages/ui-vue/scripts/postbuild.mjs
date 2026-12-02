@@ -50,6 +50,8 @@ execFileSync(
     join(KIT, "src/components/mgc/nice-ticks.ts"),
     join(KIT, "src/components/mgc/time-scale.ts"),
     join(KIT, "src/components/mgc/logic.ts"),
+    join(KIT, "src/components/mgc/qr-encode.ts"),
+    join(KIT, "src/components/mgc/data-text.ts"),
     "--ignoreConfig",
     "--declaration",
     "--emitDeclarationOnly",

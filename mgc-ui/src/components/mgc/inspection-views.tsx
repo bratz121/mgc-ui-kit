@@ -6,42 +6,9 @@ import { CopyButton } from "@/components/mgc/copy-button"
 import { SearchField } from "@/components/mgc/workflow-controls"
 import { Button } from "@/components/ui/button"
 
-type DiffLine = { kind: "same" | "removed" | "added"; text: string; old?: number; next?: number }
+import { diffLines, jsonRows, jsonSummary, type JsonValue } from "./data-text"
 
-function diffLines(before: string, after: string): { rows: DiffLine[]; limited: boolean } {
-  const lines = (text: string) => text === "" ? [] : text.replaceAll("\r\n", "\n").split("\n")
-  const left = lines(before)
-  const right = lines(after)
-  const limited = (left.length + 1) * (right.length + 1) > 200_000
-  if (limited) {
-    const rows: DiffLine[] = []
-    for (let index = 0; index < Math.max(left.length, right.length); index++) {
-      if (index < left.length && left[index] === right[index]) rows.push({ kind: "same", text: left[index], old: index + 1, next: index + 1 })
-      else {
-        if (index < left.length) rows.push({ kind: "removed", text: left[index], old: index + 1 })
-        if (index < right.length) rows.push({ kind: "added", text: right[index], next: index + 1 })
-      }
-    }
-    return { rows, limited }
-  }
-  const width = right.length + 1
-  const matrix = new Uint32Array((left.length + 1) * width)
-  for (let i = left.length - 1; i >= 0; i--) {
-    for (let j = right.length - 1; j >= 0; j--) {
-      matrix[i * width + j] = left[i] === right[j]
-        ? matrix[(i + 1) * width + j + 1] + 1 : Math.max(matrix[(i + 1) * width + j], matrix[i * width + j + 1])
-    }
-  }
-  let i = 0
-  let j = 0
-  const rows: DiffLine[] = []
-  while (i < left.length || j < right.length) {
-    if (i < left.length && j < right.length && left[i] === right[j]) rows.push({ kind: "same", text: left[i], old: ++i, next: ++j })
-    else if (i < left.length && (j === right.length || matrix[(i + 1) * width + j] >= matrix[i * width + j + 1])) rows.push({ kind: "removed", text: left[i], old: ++i })
-    else rows.push({ kind: "added", text: right[j], next: ++j })
-  }
-  return { rows, limited }
-}
+export type { JsonValue } from "./data-text"
 
 export function TextDiff({ before, after, changesOnly = false, label = "Сравнение текста" }: { before: string; after: string; changesOnly?: boolean; label?: string }) {
   const { rows, limited } = useMemo(() => diffLines(before, after), [before, after])
@@ -65,34 +32,18 @@ export function TextDiff({ before, after, changesOnly = false, label = "Срав
   )
 }
 
-export type JsonValue = null | boolean | number | string | readonly JsonValue[] | { readonly [prop: string]: JsonValue }
-
-function jsonChildren(value: JsonValue, path: string) {
-  if (Array.isArray(value)) return value.map((child: JsonValue, index: number) => ({ label: String(index), value: child, path: `${path}[${index}]` }))
-  if (!value || typeof value !== "object") return []
-  return Object.entries(value).map(([key, child]) => ({ label: key, value: child, path: /^[a-z_$][a-z\d_$]*$/i.test(key) ? `${path}.${key}` : `${path}[${JSON.stringify(key)}]` }))
-}
-
 export function JsonInspector({ value, label = "Структура JSON" }: { value: JsonValue; label?: string }) {
   const [query, setQuery] = useState("")
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(["$"]))
-  const needle = query.trim().toLocaleLowerCase("ru-RU")
-  const rows: { label: string; value: JsonValue; path: string; depth: number; count: number }[] = []
-  const stack = [{ label: "Корень", value, path: "$", depth: 0 }]
-  let parsed = 0
-  while (stack.length && rows.length < 150 && parsed++ < 10_000) {
-    const node = stack.pop()!
-    const children = jsonChildren(node.value, node.path)
-    if (!needle || node.path.toLocaleLowerCase("ru-RU").includes(needle)) rows.push({ ...node, count: children.length })
-    if (needle || expanded.has(node.path)) for (let cursor = children.length - 1; cursor >= 0; cursor--) stack.push({ ...children[cursor], depth: node.depth + 1 })
-  }
+  const needle = query.trim()
+  const { rows, more } = jsonRows(value, expanded, query)
   return (
     <section aria-label={label} className="grid min-w-0 gap-2">
       <SearchField label="Поиск по пути JSON" value={query} onValueChange={setQuery} placeholder="Например: equipment" />
       <ul className="divide-y divide-border rounded-xl border bg-card" aria-label="Узлы JSON">
         {rows.map((row) => {
           const open = expanded.has(row.path)
-          const summary = row.value && typeof row.value === "object" ? `${Array.isArray(row.value) ? "Массив" : "Объект"} · ${row.count}` : JSON.stringify(row.value)
+          const summary = jsonSummary(row)
           return (
             <li key={row.path} className="flex min-w-0 flex-wrap items-center gap-1 p-1.5" style={{ paddingInlineStart: 6 + Math.min(row.depth, 6) * 14 }}>
               {row.count > 0 && !needle && <Button variant="ghost" size="icon-xs" aria-label={`${open ? "Свернуть" : "Развернуть"} ${row.path}`} aria-expanded={open} onClick={() => setExpanded((old) => {
@@ -109,7 +60,7 @@ export function JsonInspector({ value, label = "Структура JSON" }: { va
         })}
       </ul>
       {!rows.length && <p className="text-sm text-muted-foreground">Меток с таким путём нет.</p>}
-      {stack.length > 0 && <p className="text-sm text-muted-foreground">Сузьте запрос, чтобы показать остальные узлы.</p>}
+      {more && <p className="text-sm text-muted-foreground">Сузьте запрос, чтобы показать остальные узлы.</p>}
     </section>
   )
 }

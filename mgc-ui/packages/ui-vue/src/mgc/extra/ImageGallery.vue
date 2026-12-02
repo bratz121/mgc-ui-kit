@@ -27,7 +27,7 @@ function show(i: number) {
       <li v-for="(image, i) in props.images" :key="`${image.src}/${i}`">
         <button
           type="button"
-          :aria-label="`Открыть фото ${i + 1}: ${image.alt}`"
+          :aria-label="`${failed[image.thumb ?? image.src] ? 'Не загрузилось. ' : ''}Открыть фото ${i + 1}: ${image.alt}`"
           class="flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg border bg-muted outline-none hover:border-foreground/40 focus-visible:ring-3 focus-visible:ring-ring/50"
           @click="show(i)"
         >

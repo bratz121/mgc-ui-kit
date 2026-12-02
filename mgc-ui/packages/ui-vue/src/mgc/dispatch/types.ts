@@ -1,0 +1,9 @@
+export type DispatchPriority = "critical" | "warning" | "info"
+export type DispatchAlarm = { id: string; title: string; source: string; at: number; priority: DispatchPriority; state: "new" | "acknowledged" | "resolved" }
+export type DispatchEvent = { id: string; source: string; at: number; message: string; priority: DispatchPriority }
+export type DispatchLog = DispatchEvent & { detail?: string }
+export type DispatchResource = { id: string; name: string; health: "healthy" | "degraded" | "down" | "unknown"; latencyMs?: number }
+export type DispatchLink = { from: string; to: string }
+export type UptimeBucket = { id: string; label: string; ok: number; total: number }
+export type DispatchRule = { operator: "gt" | "gte" | "lt" | "lte"; threshold: number | null }
+export type MonitorRange = { minutes: number; frozenAt: number | null }

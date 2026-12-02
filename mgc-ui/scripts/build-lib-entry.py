@@ -32,7 +32,7 @@ lines = [
     "",
 ]
 # Данные без React: их читают и React-, и Vue-пакет. Наружу их отдаёт компонент (logo.tsx, chart-kit.tsx).
-SHARED = {"brand/logo-data.ts", "mgc/nice-ticks.ts", "mgc/time-scale.ts", "mgc/logic.ts"}
+SHARED = {"brand/logo-data.ts", "mgc/nice-ticks.ts", "mgc/time-scale.ts", "mgc/logic.ts", "mgc/qr-encode.ts", "mgc/data-text.ts"}
 owners = collections.defaultdict(set)
 for title, folder in GROUPS:
     lines.append(f"// {title}")

@@ -1,6 +1,6 @@
 {
   "name": "@mgc/ui-vue2",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "UI-кит MGC GROUP для Vue 2.7: те же компоненты, что в @mgc/ui-vue. Работает рядом с Vuetify",
   "type": "module",
   "license": "UNLICENSED",

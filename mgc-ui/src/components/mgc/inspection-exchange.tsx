@@ -6,47 +6,9 @@ import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea"
 
-export type DelimitedSeparator = ";" | "," | "\t"
-export type DelimitedTable = { headers: string[]; rows: string[][]; error?: string }
+import { downloadCsv, parseDelimitedText, type DelimitedSeparator, type DelimitedTable } from "./data-text"
 
-export function parseDelimitedText(text: string, separator: DelimitedSeparator): DelimitedTable {
-  const empty = { headers: [], rows: [] }
-  if (!text.trim()) return empty
-  if (text.length > 250_000) return { ...empty, error: "Используйте файл до 250 тысяч символов." }
-  const rows: string[][] = []
-  let row: string[] = []
-  let field = ""
-  let quoted = false
-  let closed = false
-  const add = () => { row.push(field); field = ""; closed = false }
-  const end = () => { add(); rows.push(row); row = [] }
-  for (let index = 0; index < text.length; index++) {
-    const char = text[index]
-    if (quoted) {
-      if (char !== '"') field += char
-      else if (text[index + 1] === '"') { field += '"'; index++ }
-      else { quoted = false; closed = true }
-    } else if (char === separator) add()
-    else if (char === "\r" || char === "\n") {
-      end()
-      if (char === "\r" && text[index + 1] === "\n") index++
-    } else if (char === '"' && !field && !closed) quoted = true
-    else if (char === '"' || closed) return { ...empty, error: `Проверьте кавычки в записи ${rows.length + 1}.` }
-    else field += char
-    if (rows.length > 1_000 || row.length >= 80) return { ...empty, error: "Для предпросмотра допускается до 999 записей и 80 колонок." }
-  }
-  if (quoted) return { ...empty, error: "Закройте кавычки в последней записи." }
-  if (row.length || field || closed) end()
-  if (rows.length > 1_000) return { ...empty, error: "Слишком много записей; предел — 999." }
-  const [first = [], ...rest] = rows
-  const header = first.map((name, index) => (index === 0 ? name.replace(/^\uFEFF/, "") : name).trim())
-  if (header.some((name) => !name) || new Set(header).size !== header.length)
-    return { ...empty, error: "Заголовки колонок должны быть непустыми и уникальными." }
-  const nonempty = rest.filter((record) => record.length > 1 || record[0] !== "")
-  const mismatch = nonempty.findIndex((record) => record.length !== header.length)
-  if (mismatch !== -1) return { ...empty, error: `У записи ${mismatch + 1} число полей не совпадает с заголовком.` }
-  return { headers: header, rows: nonempty }
-}
+export { parseDelimitedText, type DelimitedSeparator, type DelimitedTable } from "./data-text"
 
 function PreviewTable({ headers, rows, label }: { headers: readonly string[]; rows: readonly (readonly string[])[]; label: string }) {
   return (
@@ -128,19 +90,7 @@ export function FieldMapping({ targets, columns, value, onValueChange }: {
 }
 
 export function CsvExportPanel({ headers, rows, fileName = "выгрузка.csv" }: { headers: readonly string[]; rows: readonly (readonly string[])[]; fileName?: string }) {
-  function download() {
-    const cell = (value: string) => {
-      const protectedValue = /^[\t\r\n ]*[=+@-]/.test(value) && !/^-?\d+(?:[.,]\d+)?$/.test(value) ? "'" + value : value
-      return '"' + protectedValue.replaceAll('"', '""') + '"'
-    }
-    const text = [headers, ...rows].map((row) => headers.map((_, index) => cell(row[index] ?? "")).join(";")).join("\r\n")
-    const url = URL.createObjectURL(new Blob(["\uFEFF", text], { type: "text/csv;charset=utf-8" }))
-    const link = document.createElement("a")
-    link.href = url
-    link.download = fileName
-    link.click()
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-  }
+  const download = () => downloadCsv(headers, rows, fileName)
   return (
     <section aria-label="Экспорт CSV" className="grid min-w-0 gap-2">
       {headers.length > 0 && <PreviewTable headers={headers} rows={rows.slice(0, 6)} label="Предпросмотр экспорта" />}

@@ -88,3 +88,14 @@ export * from "./mgc/extra"
 /* Утилиты */
 export { cn } from "./lib/utils"
 export { useIsMobile } from "./lib/use-mobile"
+
+// Состояния и подтверждения, окно входа и лоадер модуля (перенос с React, 0.14)
+export * from "./mgc/states"
+export * from "./mgc/workflow"
+export { default as ModuleLogin, type ModuleLoginValues } from "./platform/ModuleLogin.vue"
+export { default as ModuleLoader } from "./platform/ModuleLoader.vue"
+export * from "./mgc/lab"
+export * from "./mgc/inspection"
+export * from "./mgc/studio"
+export * from "./mgc/dispatch"
+export * from "./mgc/statistics"
