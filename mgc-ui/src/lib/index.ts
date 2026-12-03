@@ -1,7 +1,7 @@
 /*
  * @mgc/ui — UI-кит MGC GROUP. Точка входа библиотеки.
  * Стили: import "@mgc/ui/styles.css" (или "@mgc/ui/theme.css" для проектов с Tailwind v4).
- * Сгенерировано scripts/build-lib-entry.py — не править руками.
+ * Сгенерировано scripts/build-lib-entry.mjs — не править руками.
  */
 
 // CSS не попадает в JS: Vite выносит его в dist/styles.css, потребитель подключает явно.
