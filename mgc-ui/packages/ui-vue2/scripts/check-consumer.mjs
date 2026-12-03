@@ -23,7 +23,7 @@ let server
 let browser
 try {
   console.log("1. Архивы")
-  for (const pkg of [ROOT, resolve(ROOT, "../ui")]) run(`npm pack --silent --pack-destination "${dir}"`, pkg)
+  for (const pkg of [ROOT, resolve(ROOT, "../tokens")]) run(`npm pack --silent --pack-destination "${dir}"`, pkg)
   console.log("2. Чистый проект: Vue 2.7, Vuetify 2, Vue CLI 5")
   cpSync(join(ROOT, "tests/consumer"), dir, { recursive: true })
   const archives = readdirSync(dir).filter((f) => f.endsWith(".tgz"))

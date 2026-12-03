@@ -32,6 +32,6 @@ import { Button, ModuleProvider, PlatformSidebar, SidebarInset, SidebarProvider 
 </script>
 ```
 
-Токены, шрифты и акценты модулей берутся из `@mgc/ui`; своих значений цветов в пакете нет.
+Токены, шрифты и акценты модулей берутся из `@mgc/tokens` (peer-зависимость); своих значений цветов в пакете нет.
 
 Документация: `mgc-ui/docs/09-vue.md` в репозитории кита.

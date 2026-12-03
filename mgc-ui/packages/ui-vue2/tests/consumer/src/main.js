@@ -1,5 +1,5 @@
 import Vue from "vue"
-import "@mgc/ui/tokens.css"
+import "@mgc/tokens/tokens.css"
 import "@mgc/ui-vue2/styles.css"
 
 async function start() {

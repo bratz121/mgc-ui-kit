@@ -10,8 +10,8 @@
     "AGENTS.md",
     "README.md"
   ],
-  "main": "./dist/index.js",
-  "module": "./dist/index.js",
+  "main": "./dist/lib/index.js",
+  "module": "./dist/lib/index.js",
   "types": "./dist/lib/index.d.ts",
   "sideEffects": [
     "*.css"
@@ -19,7 +19,7 @@
   "exports": {
     ".": {
       "types": "./dist/lib/index.d.ts",
-      "import": "./dist/index.js"
+      "import": "./dist/lib/index.js"
     },
     "./styles.css": "./dist/styles.css",
     "./theme.css": "./dist/theme.css",

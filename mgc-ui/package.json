@@ -17,7 +17,8 @@
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:report": "playwright show-report",
-    "build:lib": "node scripts/build-assets.mjs && node scripts/build-lib-entry.mjs && vite build -c vite.lib.config.ts && node scripts/build-package.mjs",
+    "build:tokens": "node scripts/build-tokens.mjs",
+    "build:lib": "node scripts/build-assets.mjs && node scripts/build-lib-entry.mjs && npm run build:tokens && vite build -c vite.lib.config.ts && node scripts/build-package.mjs",
     "pack:lib": "npm run build:vue-examples && node scripts/publish-downloads.mjs",
     "build:vue-examples": "npm run build:lib && npm run build --prefix packages/ui-vue && npm run build --prefix packages/ui-vue2 && node scripts/build-vue-examples.mjs",
     "build:pages": "npm run pack:lib && tsc -b && vite build --base=/mgc-ui-kit/"

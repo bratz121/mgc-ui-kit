@@ -43,7 +43,7 @@ const tmp = mkdtempSync(join(VUE3, ".tmp-css-"))
 let names
 try {
   const unix = (p) => p.replaceAll("\\", "/")
-  const theme = readFileSync(join(VUE3, "node_modules/@mgc/ui/dist/theme.css"), "utf-8")
+  const theme = readFileSync(join(VUE3, "node_modules/@mgc/tokens/dist/theme.css"), "utf-8")
     .replace(/^@import "\.\/fonts\.css";\s*$/m, "")
     .replace(/^@source "\.\/index\.js";\s*$/m, "")
   writeFileSync(join(tmp, "theme.css"), theme)

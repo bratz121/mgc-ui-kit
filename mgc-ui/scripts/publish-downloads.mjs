@@ -1,5 +1,5 @@
 /*
- * Кладёт пакеты @mgc/ui, @mgc/ui-vue, @mgc/ui-vue2 и отдельные файлы в public/download — их раздаёт витрина
+ * Кладёт пакеты @mgc/ui, @mgc/tokens, @mgc/ui-vue, @mgc/ui-vue2 и отдельные файлы в public/download — их раздаёт витрина
  * (страница «Установка»), и пакет можно поставить по ссылке: npm i https://<сайт>/download/mgc-ui-<версия>.tgz
  * Архив также остаётся в dist-pack/. Запуск: npm run pack:lib (после сборки пакетов).
  */
@@ -22,7 +22,7 @@ function pack(dir) {
   copyFileSync(join(PACK, file), join(OUT, file))
   return { ...JSON.parse(readFileSync(join(dir, "package.json"), "utf-8")), file }
 }
-const packages = [PKG, join(ROOT, "packages/ui-vue"), join(ROOT, "packages/ui-vue2")].map(pack)
+const packages = [PKG, join(ROOT, "packages/tokens"), join(ROOT, "packages/ui-vue"), join(ROOT, "packages/ui-vue2")].map(pack)
 for (const f of ["tokens.css", "vuetify.js", "tailwind-preset.cjs", "figma-tokens.json"]) copyFileSync(join(PKG, "dist", f), join(OUT, f))
 copyFileSync(join(ROOT, "public/r/mgc.json"), join(OUT, "mgc.json"))
 

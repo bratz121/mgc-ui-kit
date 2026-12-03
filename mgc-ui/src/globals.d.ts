@@ -1,7 +1,9 @@
-/** Версия кита из package.json — подставляется Vite (vite.config.ts → define). */
+/** Версия @mgc/ui из packages/ui/package.json — подставляется Vite (vite.config.ts → define). */
 declare const __KIT_VERSION__: string
 /** Дата сборки витрины (ISO) — подставляется Vite. */
 declare const __BUILD_DATE__: string
+/** Версия пакета @mgc/tokens (vite.config.ts). */
+declare const __TOKENS_VERSION__: string
 /** Версии пакетов @mgc/ui-vue и @mgc/ui-vue2 (vite.config.ts). */
 declare const __VUE_VERSIONS__: { vue3: string; vue2: string }
 /** Коммит, от которого собрана витрина (vite.config.ts); dirty — есть несохранённые правки. */

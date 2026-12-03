@@ -4,7 +4,7 @@
 Для Vue 2 из этого пакета автоматически собирается `@mgc/ui-vue2`: [10-vue2.md](10-vue2.md). Стек: [shadcn-vue](https://www.shadcn-vue.com) на **Reka UI** + Tailwind v4 + `@lucide/vue`
 + `@tanstack/vue-table`. Исходники: `packages/ui-vue/`.
 
-> Своих токенов в пакете нет. Цвета, радиус, тени, шрифты и акценты модулей берутся из `@mgc/ui`
+> Своих токенов в пакете нет. Цвета, радиус, тени, шрифты и акценты модулей берутся из `@mgc/tokens`
 > (`theme.css` / `tokens.css` / `fonts.css`). Названия модулей, цвета логотипов и картинки меню (data-URI)
 > при сборке подключаются из `src/components/platform/modules.ts` и `assets.ts`. Копий в пакете нет.
 
@@ -23,10 +23,11 @@
 ## Установка
 
 ```bash
-npm i @mgc/ui @mgc/ui-vue
+npm i @mgc/tokens @mgc/ui-vue
 ```
 
-`@mgc/ui` — peer-зависимость: из неё берутся токены и шрифты. React ставить не нужно.
+`@mgc/tokens` — peer-зависимость: из неё берутся токены и шрифты. Своих зависимостей у неё нет, React не нужен.
+До 0.8.0 вместо неё ставился `@mgc/ui` — его можно удалить из Vue-проекта.
 
 ### Проект на Tailwind v4 (рекомендуется)
 
@@ -36,8 +37,7 @@ npm i @mgc/ui @mgc/ui-vue
 @import "@mgc/ui-vue/theme.css";
 ```
 
-`theme.css` подключает тему `@mgc/ui` и указывает Tailwind собрать классы Vue-компонентов (`@source`).
-Классы React-компонентов `@mgc/ui` в сборку не попадают. Ваши шаблоны получают те же утилиты:
+`theme.css` подключает тему `@mgc/tokens` и указывает Tailwind собрать классы Vue-компонентов (`@source`). Ваши шаблоны получают те же утилиты:
 `bg-module-soft`, `text-success`, `shadow-lg`.
 
 ### Проект без Tailwind (Vue 3 + Vuetify и т. п.)
@@ -207,11 +207,11 @@ npm run test:e2e         # Playwright + axe по витрине: desktop и mobi
 npm run test:consumer    # npm pack → установка в чистое Vue 3 + Vite приложение → те же тесты
 ```
 
-`test:consumer` собирает архивы `@mgc/ui` и `@mgc/ui-vue` в `dist-pack/` и ставит их в два чистых приложения Vue 3 + Vite.
+`test:consumer` собирает архивы `@mgc/tokens` и `@mgc/ui-vue` в `dist-pack/` и ставит их в два чистых приложения Vue 3 + Vite.
 В первом кит подключён через `theme.css` (Tailwind v4). Во втором — готовым `styles.css`: Tailwind приложения собирает только
 разметку самой витрины (код пакета не сканируется), а классы компонентов берутся из `styles.css`. В оба копируется
-`showcase/` (Demo.vue и страницы), и на них запускаются те же тесты. Перед запуском соберите `@mgc/ui`:
-`npm run build:lib` в корне кита.
+`showcase/` (Demo.vue и страницы), и на них запускаются те же тесты. Перед запуском соберите `@mgc/tokens`:
+`npm run build:tokens` в корне кита.
 
 Витрина разбита на страницы, как в React-ките: «Кнопки и бейджи», «Формы», «Окна и меню», «Карточки и статусы»,
 «Таблица данных», «Навигация» (адрес — `#forms` и т. п.), поиск по витрине — Ctrl+K.

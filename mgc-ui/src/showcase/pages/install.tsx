@@ -38,10 +38,11 @@ const VERSION = __KIT_VERSION__
 /** Файлы для скачивания лежат на этом же сайте: public/download (собирает npm run pack:lib). */
 const DOWNLOAD = `${import.meta.env.BASE_URL}download/`
 const TARBALL = `mgc-ui-${VERSION}.tgz`
+const TOKENS_TARBALL = `mgc-tokens-${__TOKENS_VERSION__}.tgz`
 const VUE_TARBALL = { vue3: `mgc-ui-vue-${__VUE_VERSIONS__.vue3}.tgz`, vue2: `mgc-ui-vue2-${__VUE_VERSIONS__.vue2}.tgz` }
 const fileUrl = (file: string) => new URL(DOWNLOAD + file, window.location.href).href
-/** Адреса архивов для фреймворка: Vue-пакетам нужен ещё и @mgc/ui — токены, шрифты, темы. */
-const packageUrls = (framework: Framework) => [fileUrl(TARBALL), ...(framework === "react" ? [] : [fileUrl(VUE_TARBALL[framework])])]
+/** Адреса архивов для фреймворка: Vue-пакетам нужен ещё и @mgc/tokens — токены, шрифты, темы (без React). */
+const packageUrls = (framework: Framework) => (framework === "react" ? [fileUrl(TARBALL)] : [fileUrl(TOKENS_TARBALL), fileUrl(VUE_TARBALL[framework])])
 /** Инструкция для ИИ-агента: исходник — packages/ui/AGENTS.md и packages/ui/ai/. */
 const agentsUrl = () => new URL(`${DOWNLOAD}AGENTS.md`, window.location.href).href
 
@@ -99,7 +100,7 @@ function aiPrompt(framework: Framework, module: PlatformModuleKey | null, instal
     `Переведи весь интерфейс этого проекта на UI-кит MGC GROUP (${frameworkOf(framework).pkg}).`,
     "",
     installed
-      ? `Инструкция: node_modules/@mgc/ui/AGENTS.md (${framework === "react" ? "пакет уже установлен" : "пакеты уже установлены"}).`
+      ? `Инструкция: node_modules/@mgc/${framework === "react" ? "ui" : "tokens"}/AGENTS.md (${framework === "react" ? "пакет уже установлен" : "пакеты уже установлены"}).`
       : `Инструкция: ${agentsUrl()}\nФайлы ai/… из неё лежат на сайте в той же папке.`,
     "Прочитай инструкцию целиком и выполни все шаги по порядку, от описи до отчёта. Следующий шаг начинай, когда выполнено условие «Готово» текущего.",
     "",
@@ -204,8 +205,9 @@ function Step({ title, children }: { title: React.ReactNode; children?: React.Re
 
 const FILES: { file: string; title: string; description: string; icon: React.ReactNode }[] = [
   { file: TARBALL, title: "Пакет @mgc/ui", description: "Всё сразу: компоненты, стили, токены, темы. Ставится через npm i", icon: <BoxIcon /> },
-  { file: VUE_TARBALL.vue3, title: "Пакет @mgc/ui-vue", description: "Компоненты для Vue 3. Ставится вместе с @mgc/ui", icon: <BoxIcon /> },
-  { file: VUE_TARBALL.vue2, title: "Пакет @mgc/ui-vue2", description: "Те же компоненты для Vue 2.7. Ставится вместе с @mgc/ui", icon: <BoxIcon /> },
+  { file: TOKENS_TARBALL, title: "Пакет @mgc/tokens", description: "Токены, шрифты, темы Tailwind и Vuetify — без зависимостей. Нужен Vue-проектам", icon: <BoxIcon /> },
+  { file: VUE_TARBALL.vue3, title: "Пакет @mgc/ui-vue", description: "Компоненты для Vue 3. Ставится вместе с @mgc/tokens", icon: <BoxIcon /> },
+  { file: VUE_TARBALL.vue2, title: "Пакет @mgc/ui-vue2", description: "Те же компоненты для Vue 2.7. Ставится вместе с @mgc/tokens", icon: <BoxIcon /> },
   { file: "AGENTS.md", title: "Инструкция для ИИ", description: "По ней ИИ-агент сам настраивает кит в проекте. Есть и внутри пакета", icon: <SparklesIcon /> },
   { file: "tokens.css", title: "Токены CSS", description: "Только переменные: цвета, радиус, тени, акценты модулей. Для Vue и любого HTML", icon: <PaletteIcon /> },
   { file: "vuetify.js", title: "Темы Vuetify 2/3", description: "Светлая и тёмная тема, цвета модулей", icon: <FileCodeIcon /> },
@@ -227,7 +229,7 @@ export function InstallPage() {
       lead={
         <>
           Кит есть для React, Vue 3 и Vue 2. Сейчас показана установка для {label}: пакет <Mono>{pkg}</Mono>
-          {framework === "react" ? "" : " и @mgc/ui, из которого берутся токены, шрифты и темы"}. Другую версию выберите в шапке.
+          {framework === "react" ? "" : " и @mgc/tokens, из которого берутся токены, шрифты и темы"}. Другую версию выберите в шапке.
         </>
       }
     >
@@ -248,7 +250,7 @@ export function InstallPage() {
             <span className="text-sm text-muted-foreground">текущая версия · что изменилось — в CHANGELOG.md репозитория</span>
           </div>
           <Code label="С сайта кита">{install}</Code>
-          <Code label="Из npm-реестра Gitea — после публикации">{framework === "react" ? "npm i @mgc/ui" : `npm i @mgc/ui ${pkg}`}</Code>
+          <Code label="Из npm-реестра Gitea — после публикации">{framework === "react" ? "npm i @mgc/ui" : `npm i @mgc/tokens ${pkg}`}</Code>
           <Alert>
             <AlertTitle>Зависимости ставятся сами</AlertTitle>
             <AlertDescription>
@@ -462,7 +464,7 @@ export default {
               {framework === "vue3" ? (
                 <Step title="Тема Vuetify 3">
                   <Code label="src/plugins/vuetify.js">{`import { createVuetify } from "vuetify"
-import { mgcVuetifyThemes } from "@mgc/ui/vuetify"
+import { mgcVuetifyThemes } from "@mgc/tokens/vuetify"
 
 export default createVuetify({
   theme: { defaultTheme: "mgcLight", themes: mgcVuetifyThemes },
@@ -471,14 +473,14 @@ export default createVuetify({
               ) : (
                 <Step title="Тема Vuetify 2">
                   <Code label="src/plugins/vuetify.js">{`import Vuetify from "vuetify/lib"
-import { mgcVuetify2Themes } from "@mgc/ui/vuetify"
+import { mgcVuetify2Themes } from "@mgc/tokens/vuetify"
 
 export default new Vuetify({ theme: { themes: mgcVuetify2Themes } })`}</Code>
                 </Step>
               )}
               <Step title="Пресет Tailwind 3">
                 <Code label="tailwind.config.js">{`module.exports = {
-  presets: [require("@mgc/ui/tailwind-preset")],
+  presets: [require("@mgc/tokens/tailwind-preset")],
   content: ["./src/**/*.{vue,js,ts}"],
 }`}</Code>
               </Step>
@@ -544,7 +546,7 @@ export default new Vuetify({ theme: { themes: mgcVuetify2Themes } })`}</Code>
             <ItemMedia variant="icon"><TypeIcon /></ItemMedia>
             <ItemContent>
               <ItemTitle>Шрифты IBM Plex Sans и Mono</ItemTitle>
-              <ItemDescription>Внутри пакета (@mgc/ui/fonts.css), отдельно не нужны. Лицензия OFL 1.1</ItemDescription>
+              <ItemDescription>Внутри пакетов (@mgc/ui/fonts.css, @mgc/tokens/fonts.css), отдельно не нужны. Лицензия OFL 1.1</ItemDescription>
             </ItemContent>
           </Item>
         </ItemGroup>
@@ -561,9 +563,10 @@ export default new Vuetify({ theme: { themes: mgcVuetify2Themes } })`}</Code>
             ["@mgc/ui/vuetify", "Темы Vuetify 2/3 и цвета модулей"],
             ["@mgc/ui/tailwind-preset", "Пресет Tailwind v3"],
             ["@mgc/ui/figma-tokens.json", "Токены Tokens Studio"],
+            ["@mgc/tokens", "Только токены, шрифты и темы (те же tokens.css, theme.css, vuetify, tailwind-preset, figma-tokens.json) — без компонентов и зависимостей"],
             ["@mgc/ui-vue", "Компоненты Vue 3: theme.css для Tailwind 4, styles.css без Tailwind, isolated и isolated.css рядом с Vuetify"],
             ["@mgc/ui-vue2", "Компоненты Vue 2.7: styles.css, charts и icons"],
-            ["AGENTS.md и ai/", "Инструкция для ИИ: шаги, стеки, замена компонентов, места элементов (в node_modules/@mgc/ui)"],
+            ["AGENTS.md и ai/", "Инструкция для ИИ: шаги, стеки, замена компонентов, места элементов (в node_modules/@mgc/ui или node_modules/@mgc/tokens)"],
           ].map(([path, what]) => (
             <div key={path} className="grid gap-1 border-b pb-2 sm:grid-cols-[16rem_1fr] sm:gap-4">
               <Mono>{path}</Mono>
@@ -578,7 +581,7 @@ export default new Vuetify({ theme: { themes: mgcVuetify2Themes } })`}</Code>
           {[
             ["Компоненты без стилей", "Не подключён styles.css (или theme.css в проектах на Tailwind 4)."],
             ["Стили применились дважды, отступы «поехали»", "Подключены и styles.css, и theme.css — оставьте один."],
-            ["Шрифт системный, не Plex", "Не подключены стили кита. Если нужны только токены — подключите @mgc/ui/fonts.css."],
+            ["Шрифт системный, не Plex", "Не подключены стили кита. Если нужны только токены — подключите @mgc/tokens/fonts.css."],
             ["Рядом с Vuetify «поехали» отступы", "Во Vue 3 компоненты импортируются из @mgc/ui-vue, а нужны из @mgc/ui-vue/isolated вместе с isolated.css."],
             ["Тёмные компоненты на светлой странице", "Переключилась только тема кита. Переключайте вместе с ней тему Vuetify."],
             ["Vue 2: Switch или Line не появляется", "В шаблоне нужны имена MgcSwitch и MgcLine."],

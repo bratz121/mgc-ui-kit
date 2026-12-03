@@ -1,12 +1,12 @@
 /*
- * Проверка установки: архивы @mgc/ui и @mgc/ui-vue (npm pack) ставятся в чистое приложение Vue 3 + Vite,
+ * Проверка установки: архивы @mgc/tokens и @mgc/ui-vue (npm pack) ставятся в чистое приложение Vue 3 + Vite,
  * оно собирается, и на нём проходят те же автотесты (tests/e2e) — все страницы витрины, светлая и тёмная темы, axe.
  *
  *   npm run test:consumer                 — оба варианта CSS
  *   node scripts/check-consumer.mjs tailwind   — только проект на Tailwind v4 (@mgc/ui-vue/theme.css)
  *   node scripts/check-consumer.mjs styles     — только без Tailwind (@mgc/ui-vue/styles.css)
  *
- * Перед запуском: npm run build:lib в mgc-ui/ (dist @mgc/ui) и npm run build здесь.
+ * Перед запуском: npm run build:tokens в mgc-ui/ (dist @mgc/tokens) и npm run build здесь.
  * Приложение создаётся во временной папке и удаляется после проверки.
  */
 import { execSync, spawn } from "node:child_process"
@@ -24,11 +24,11 @@ const ver = (name) => JSON.parse(readFileSync(join(ROOT, "node_modules", ...name
 
 /* ── Архивы ─────────────────────────────────────────────────────────────── */
 mkdirSync(PACKS, { recursive: true })
-for (const f of readdirSync(PACKS)) if (/^mgc-ui(-vue)?-.*\.tgz$/.test(f)) rmSync(join(PACKS, f))
-run(`npm pack --pack-destination "${PACKS}"`, join(KIT, "packages/ui"))
+for (const f of readdirSync(PACKS)) if (/^mgc-(tokens|ui-vue)-.*\.tgz$/.test(f)) rmSync(join(PACKS, f))
+run(`npm pack --pack-destination "${PACKS}"`, join(KIT, "packages/tokens"))
 run(`npm pack --pack-destination "${PACKS}"`, ROOT)
 const tgz = readdirSync(PACKS)
-const uiTgz = join(PACKS, tgz.find((f) => /^mgc-ui-\d/.test(f)))
+const tokensTgz = join(PACKS, tgz.find((f) => /^mgc-tokens-\d/.test(f)))
 const vueTgz = join(PACKS, tgz.find((f) => /^mgc-ui-vue-\d/.test(f)))
 
 for (const mode of modes) {
@@ -45,7 +45,7 @@ for (const mode of modes) {
           scripts: { build: "vite build", preview: `vite preview --port ${PORT} --strictPort` },
           dependencies: {
             vue: `^${ver("vue")}`,
-            "@mgc/ui": `file:${uiTgz.replaceAll("\\", "/")}`,
+            "@mgc/tokens": `file:${tokensTgz.replaceAll("\\", "/")}`,
             "@mgc/ui-vue": `file:${vueTgz.replaceAll("\\", "/")}`,
             "@lucide/vue": `^${ver("@lucide/vue")}`,
             "@tanstack/vue-table": `^${ver("@tanstack/vue-table")}`,

@@ -7,7 +7,15 @@ npm i @mgc/ui
 ```
 
 Зависимости кита (Base UI, Recharts, TanStack Table, dnd-kit, lucide и др.) ставятся вместе с пакетом.
-React 19 нужен только React-проектам: Vue-проектам пакет отдаёт CSS и темы без React.
+Пакет для React-проектов. Vue-проектам он не нужен: токены, шрифты и темы — в `@mgc/tokens` (без зависимостей),
+компоненты — в `@mgc/ui-vue` / `@mgc/ui-vue2`.
+
+| Пакет | Кому | Зависимости |
+|---|---|---|
+| `@mgc/tokens` | Всем: CSS-переменные, шрифты, тема Tailwind v4, пресет Tailwind v3, Vuetify, Figma | нет |
+| `@mgc/ui` | React: компоненты + те же файлы токенов | Base UI, Recharts, TanStack Table, dnd-kit… |
+| `@mgc/ui-vue` | Vue 3 ([09-vue.md](09-vue.md)) | peer: `@mgc/tokens`, `vue` |
+| `@mgc/ui-vue2` | Vue 2.7 ([10-vue2.md](10-vue2.md)) | peer: `@mgc/tokens`, `vue` |
 
 ## Настройка с помощью ИИ
 
@@ -38,8 +46,11 @@ React 19 нужен только React-проектам: Vue-проектам п
 | `@mgc/ui/tailwind-preset` | Пресет для проектов на Tailwind v3 |
 | `@mgc/ui/figma-tokens.json` | Токены для плагина Tokens Studio в Figma |
 
-Все цвета в `vuetify`, `tailwind-preset` и `figma-tokens.json` генерируются из `tokens.css` при сборке —
-вручную их не правят.
+`tokens.css`, `fonts.css`, `vuetify`, `tailwind-preset` и `figma-tokens.json` — копии файлов `@mgc/tokens`: прежние импорты
+из `@mgc/ui` работают. Все цвета генерируются из `src/styles/tokens.css` при сборке — вручную их не правят.
+
+JS разложен по модулям (`dist/components/…`), картинки платформы — отдельные файлы (`dist/assets/platform`),
+в коде — `new URL(…, import.meta.url)`. Vite, webpack 5 и Next.js берут в сборку проекта только то, что импортировано.
 
 ## React без Tailwind (Vite, Next.js)
 
@@ -84,19 +95,23 @@ export function App() {
 ## Vue 2/3 + Vuetify
 
 > Компоненты для Vue — в отдельных пакетах: Vue 3 — [09-vue.md](09-vue.md), Vue 2.7 — [10-vue2.md](10-vue2.md).
-> Ниже описаны токены и темы, чтобы экраны на Vuetify были в цветах кита.
+> Ниже описаны токены и темы, чтобы экраны на Vuetify были в цветах кита. Для них нужен только `@mgc/tokens`:
+
+```bash
+npm i @mgc/tokens
+```
 
 ```js
 // main.js
-import "@mgc/ui/tokens.css"
-import "@mgc/ui/fonts.css"
-import { mgcVuetifyThemes } from "@mgc/ui/vuetify"
+import "@mgc/tokens/tokens.css"
+import "@mgc/tokens/fonts.css"
+import { mgcVuetifyThemes } from "@mgc/tokens/vuetify"
 
 // Vuetify 3
 createVuetify({ theme: { defaultTheme: "mgcLight", themes: mgcVuetifyThemes } })
 
 // Vuetify 2
-import { mgcVuetify2Themes } from "@mgc/ui/vuetify"
+import { mgcVuetify2Themes } from "@mgc/tokens/vuetify"
 new Vuetify({ theme: { themes: mgcVuetify2Themes } })
 ```
 
@@ -108,22 +123,23 @@ new Vuetify({ theme: { themes: mgcVuetify2Themes } })
 ```js
 // tailwind.config.js
 module.exports = {
-  presets: [require("@mgc/ui/tailwind-preset")],
+  presets: [require("@mgc/tokens/tailwind-preset")],
   content: ["./src/**/*.{vue,js,ts}"],
 }
 ```
 
 ```js
 // main.js
-import "@mgc/ui/tokens.css"
-import "@mgc/ui/fonts.css"
+import "@mgc/tokens/tokens.css"
+import "@mgc/tokens/fonts.css"
 ```
 
 Цвета идут через CSS-переменные, поэтому `bg-primary/50` в v3 не сработает — берите `*-soft` токены.
 
 ## Figma
 
-Плагин **Tokens Studio** → Load from file → `node_modules/@mgc/ui/dist/figma-tokens.json`
+Плагин **Tokens Studio** → Load from file → `node_modules/@mgc/tokens/dist/figma-tokens.json`
+(тот же файл есть в `@mgc/ui/dist`)
 (или файл из витрины). Наборы: `brand`, `core`, `light`, `dark`, `modules`; темы «MGC · светлая» и «MGC · тёмная».
 
 ## Установка с сайта витрины (до публикации в Gitea)
@@ -150,15 +166,17 @@ npm i https://bratz121.github.io/mgc-ui-kit/download/mgc-ui-<версия>.tgz
 ## Сборка и публикация (для мейнтейнеров кита)
 
 ```bash
-npm run build:lib     # packages/ui/dist: JS + типы, styles/theme/tokens/fonts.css, vuetify, preset, figma
+npm run build:tokens  # packages/tokens/dist: tokens/theme/fonts.css, vuetify, preset, figma
+npm run build:lib     # то же + packages/ui/dist: JS по модулям + типы, styles.css, theme.css, копии файлов токенов
 npm run pack:lib      # все три пакета и примеры Vue; архивы — в dist-pack и public/download
 npm run build:pages   # витрина для GitHub Pages (base /mgc-ui-kit/) вместе с файлами для скачивания
-cd packages/ui && npm publish   # нужен .npmrc с токеном write:package
+npm run release       # Changesets: публикует пакеты с новыми версиями, порядок — tokens → ui → ui-vue → ui-vue2
 ```
 
-Опубликованную версию не меняйте: любая правка пакета — новый номер. У `@mgc/ui-vue` и `@mgc/ui-vue2` свои номера. Старые архивы всех пакетов (`download/mgc-ui*.tgz`) на сайте
+Опубликованную версию не меняйте: любая правка пакета — новый номер. У каждого пакета свой номер; номера ставит Changesets
+([06-contributing.md](06-contributing.md#версии-и-выпуск)). Старые архивы всех пакетов (`download/mgc-ui*.tgz`) на сайте
 сохраняйте: на них ссылаются lock-файлы проектов, и без архива `npm ci` упадёт.
 
-Версия пакета берётся из `package.json` кита. Что изменилось — `CHANGELOG.md`.
-Перед публикацией: `npm run build:vue-examples && npm run test:parity && npm run build && npm run lint && npm run test:e2e`,
+Версия пакета — в его `package.json` (`packages/*/package.json`), её поднимает `npx changeset version`. Что изменилось — `CHANGELOG.md`.
+Перед публикацией: `npm run build:vue-examples && npm run test:parity && npm run build && npm run lint && npm test && npm run test:e2e`,
 тесты в `packages/ui-vue` и `packages/ui-vue2`, в обоих — ещё и `npm run test:consumer`.

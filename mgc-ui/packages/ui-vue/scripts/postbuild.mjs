@@ -3,15 +3,15 @@
  *
  *   dist/index.d.ts  точка входа типов; типы данных модулей (modules.ts, assets.ts из src/ кита)
  *                    генерируются tsc рядом, в dist/types/src/components/platform.
- *   dist/theme.css   для проектов на Tailwind v4: подключает @mgc/ui/theme.css (токены, тема) и
+ *   dist/theme.css   для проектов на Tailwind v4: подключает @mgc/tokens/theme.css (токены, тема) и
  *                    говорит Tailwind собрать классы Vue-компонентов (@source "./index.js").
  *   dist/styles.css  готовые стили для проектов без Tailwind (Vuetify и т. п.).
  *
  *   dist/isolated.js, dist/isolated.css  то же, но классы с приставкой mgc: — для проектов с Vuetify
  *                    и другими стилями (scripts/isolate.mjs).
  *
- * Значения токенов здесь не задаются: styles.css собирается из @mgc/ui/theme.css установленной версии.
- * Шрифты не копируются — styles.css подключает @mgc/ui/fonts.css.
+ * Значения токенов здесь не задаются: styles.css собирается из @mgc/tokens/theme.css установленной версии.
+ * Шрифты не копируются — styles.css подключает @mgc/tokens/fonts.css.
  *
  *   node scripts/postbuild.mjs
  */
@@ -32,9 +32,9 @@ if (!existsSync(join(DIST, "index.js"))) {
   process.exit(1)
 }
 
-const mgcTheme = join(ROOT, "node_modules/@mgc/ui/dist/theme.css")
+const mgcTheme = join(ROOT, "node_modules/@mgc/tokens/dist/theme.css")
 if (!existsSync(mgcTheme)) {
-  console.error("Нет @mgc/ui/dist/theme.css — соберите @mgc/ui: npm run build:lib в mgc-ui/")
+  console.error("Нет @mgc/tokens/dist/theme.css — соберите токены: npm run build:tokens в mgc-ui/")
   process.exit(1)
 }
 const header = (what) => `/* @mgc/ui-vue ${pkg.version} — ${what}. Сгенерировано scripts/postbuild.mjs. */\n`
@@ -90,22 +90,19 @@ writeFileSync(
  * Подключение (после tailwindcss):
  *   @import "tailwindcss";
  *   @import "@mgc/ui-vue/theme.css";
- * Токены, акценты модулей и шрифты — из @mgc/ui (peer-зависимость).
+ * Токены, акценты модулей и шрифты — из @mgc/tokens (peer-зависимость).
  */
-@import "@mgc/ui/theme.css";
-/* React-компоненты @mgc/ui во Vue не нужны — их классы не собираем (node_modules/@mgc/ui/dist/index.js) */
-@source not "../../ui/dist/index.js";
+@import "@mgc/tokens/theme.css";
 @source "./index.js";
 `
 )
 console.log("  dist/theme.css")
 
 /* ── styles.css: готовые стили ──────────────────────────────────────────── */
-// Берём тему @mgc/ui без шрифтов и без @source на React-компоненты, классы ищем только в нашем бандле.
+// Берём тему @mgc/tokens без шрифтов, классы ищем только в нашем бандле.
 const theme = readFileSync(mgcTheme, "utf-8")
   .replace(/^@import "\.\/fonts\.css";\s*$/m, "")
-  .replace(/^@source "\.\/index\.js";\s*$/m, "")
-const tmp = mkdtempSync(join(ROOT, ".tmp-css-")) // внутри пакета — чтобы нашлись tailwindcss и @mgc/ui
+const tmp = mkdtempSync(join(ROOT, ".tmp-css-")) // внутри пакета — чтобы нашлись tailwindcss и @mgc/tokens
 const source = `@source "${join(DIST, "index.js").replaceAll("\\", "/")}";`
 function tailwind(name, input, ...flags) {
   writeFileSync(join(tmp, `${name}.css`), input)
@@ -117,7 +114,7 @@ const size = (text) => `${(Buffer.byteLength(text) / 1024).toFixed(1)} КБ`
 try {
   writeFileSync(join(tmp, "mgc-theme.css"), theme)
   const out = tailwind("styles", `@import "tailwindcss" source(none);\n${source}\n@import "./mgc-theme.css";\n`, "--minify")
-  writeFileSync(join(DIST, "styles.css"), header("готовые стили (Tailwind не нужен)") + `@import "@mgc/ui/fonts.css";\n` + out)
+  writeFileSync(join(DIST, "styles.css"), header("готовые стили (Tailwind не нужен)") + `@import "@mgc/tokens/fonts.css";\n` + out)
   console.log(`  dist/styles.css  ${size(out)}`)
 
   /* ── isolated.js + isolated.css: рядом с Vuetify и другими стилями ─────── */
@@ -127,7 +124,7 @@ try {
     `@import "tailwindcss/theme.css";\n@import "./mgc-theme.css";\n${source}\n:root {\n  @tailwind utilities source(none);\n}\n`
   )
   const isolated = isolate(DIST, raw)
-  writeFileSync(join(DIST, "isolated.css"), header("стили изолированной сборки (рядом с Vuetify)") + `@import "@mgc/ui/fonts.css";\n` + isolated.css)
+  writeFileSync(join(DIST, "isolated.css"), header("стили изолированной сборки (рядом с Vuetify)") + `@import "@mgc/tokens/fonts.css";\n` + isolated.css)
   writeFileSync(join(DIST, "isolated.d.ts"), `export * from "./index"\n`)
   console.log(`  dist/isolated.js + isolated.css  ${size(isolated.css)}, классов: ${isolated.names.size}, строк с классами: ${isolated.renamed}`)
   if (process.argv.includes("--verbose")) console.log("  не тронуты (слова вне class/cn/cva):", isolated.skipped.join(" | "), "\n  одиночные, переименованы:", isolated.loose.join(" | "))

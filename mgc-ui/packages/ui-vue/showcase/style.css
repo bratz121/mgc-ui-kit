@@ -3,9 +3,7 @@
  * только @source смотрит на src/, а не на dist/index.js.
  */
 @import "tailwindcss";
-@import "@mgc/ui/theme.css";
-/* React-компоненты @mgc/ui во Vue не нужны — их классы не собираем */
-@source not "../../ui/dist/index.js";
+@import "@mgc/tokens/theme.css";
 @source "../src";
 @source "./";
 @source "../examples";
