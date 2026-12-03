@@ -1,9 +1,14 @@
 # 07. Автотесты
 
+Юнит-тесты (Vitest, `tests/unit`) проверяют общую логику без браузера: числа и время в полях, файлы, дерево,
+таймлайны и Gantt, CSV, diff, JSON, QR-код, RRULE и окна работ. Это код из `src/components/mgc/*.ts`,
+который используют и React, и Vue, — поэтому ошибка в нём ломает сразу три пакета. Прогон — пара секунд.
+
 Playwright прогоняет витрину в настоящем браузере: каждую страницу, обе темы, десктоп и телефон.
 Список страниц тесты берут из `src/App.tsx`, так что новая страница проверяется автоматически.
 
 ```bash
+npm test                          # юнит-тесты логики (Vitest, ~2 с)
 npx playwright install chromium   # один раз
 npm run test:e2e                  # собирает витрину и гоняет все тесты (~3 мин)
 npm run test:parity               # состав React = Vue 3 = Vue 2
@@ -12,7 +17,18 @@ npm run test:e2e:ui               # интерактивный режим
 npm run test:e2e:report           # отчёт со скриншотами упавших тестов
 ```
 
-## Что проверяется
+## Юнит-тесты
+
+| Файл | Что проверяет |
+|---|---|
+| `tests/unit/logic.test.ts` | `logic.ts`: ввод чисел и времени, шаги и пределы, accept/размер/дубли файлов, дерево и клавиши WAI-ARIA, доли |
+| `tests/unit/time-scale.test.ts` | `nice-ticks.ts`, `time-scale.ts`: деления осей, отрезки StateTimeline, подписи часов, этапы Stepper, Gantt |
+| `tests/unit/data.test.ts` | `data-text.ts`, `qr-encode.ts`, `studio-flow.tsx`: CSV туда и обратно, diff, JSON, структура QR, RRULE, пересечения окон |
+
+Новая функция без React/Vue в `src/components/mgc/*.ts` → тест в `tests/unit`. Тесты не кладите в `src/components`:
+`build-lib-entry.mjs` выставит их в пакет.
+
+## Что проверяется в браузере
 
 | Файл | Проверка | Где |
 |---|---|---|
