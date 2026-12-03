@@ -221,10 +221,11 @@ export function isolateJs(code, names, { helper = true, loose: guess = true } = 
 
   // cn() должна понимать приставку: иначе class="…" проекта не заменит классы кита
   const before = out
-  out = out.replace(/\btwMerge\(\s*clsx\(/, "mergeIsolated(clsx(").replace(/import \{ ([^}]*\b)?twMerge\b([^}]*)\} from "tailwind-merge";?/, (m) =>
+  // Все вхождения, а не первое: первым может оказаться комментарий к cn() (было — сборка без twMerge)
+  out = out.replace(/\btwMerge\(\s*clsx\(/g, "mergeIsolated(clsx(").replace(/import \{ ([^}]*\b)?twMerge\b([^}]*)\} from "tailwind-merge";?/, (m) =>
     `${m.replace("twMerge", "extendTailwindMerge")}\nconst mergeIsolated = /* @__PURE__ */ extendTailwindMerge({ prefix: "${PREFIX}" });`
   )
-  if (out === before || !out.includes("mergeIsolated(clsx(") || !out.includes("const mergeIsolated")) {
+  if (out === before || !out.includes("const mergeIsolated") || /\btwMerge\(/.test(out)) {
     throw new Error("isolate.mjs: не нашёл twMerge(clsx(…)) в сборке — проверьте src/lib/utils.ts")
   }
   // части кита создаются вызовами функций — помечаем их чистыми, чтобы сборка проекта выбросила неиспользуемые

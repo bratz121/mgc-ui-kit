@@ -120,7 +120,7 @@ export function ImageGallery({ images, emptyText = "Фото нет", label = "�
             <li key={`${image.src}/${i}`}>
               <button
                 type="button"
-                aria-label={`Открыть фото ${i + 1}: ${image.alt}`}
+                aria-label={`${failed[src] ? "Не загрузилось. " : ""}Открыть фото ${i + 1}: ${image.alt}`}
                 onClick={() => {
                   setIndex(i)
                   setOpen(true)

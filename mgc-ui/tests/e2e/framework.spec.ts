@@ -212,18 +212,18 @@ test("«Установка»: команды, запрос для ИИ и вкл
   await expect(page.getByRole("tab", { name: "Next.js" })).toBeVisible()
 
   await choose(page, "Vue 3")
-  await expect(prompt).toContainText(/mgc-ui-[\d.]+\.tgz \S+mgc-ui-vue-[\d.]+\.tgz/)
+  await expect(prompt).toContainText(/mgc-tokens-[\d.]+\.tgz \S+mgc-ui-vue-[\d.]+\.tgz/)
   await page.getByRole("tab", { name: "Vue 3 + Vuetify" }).click()
   await expect(page.getByText('import "@mgc/ui-vue/isolated.css"')).toBeVisible()
 
   await choose(page, "Vue 2")
-  await expect(prompt).toContainText(/mgc-ui-[\d.]+\.tgz \S+mgc-ui-vue2-[\d.]+\.tgz/)
+  await expect(prompt).toContainText(/mgc-tokens-[\d.]+\.tgz \S+mgc-ui-vue2-[\d.]+\.tgz/)
   await expect(page.getByRole("tab", { name: "Vue 2 + Vuetify" })).toHaveAttribute("aria-selected", "true")
   await expect(page.getByText('import "@mgc/ui-vue2/styles.css"').first()).toBeVisible()
   await expect(page.getByRole("tab", { name: "Next.js" })).toHaveCount(0)
 
   const latest = (await (await request.get("/download/latest.json")).json()) as { packages: Record<string, { file: string }> }
-  expect(Object.keys(latest.packages)).toEqual(["@mgc/ui", "@mgc/ui-vue", "@mgc/ui-vue2"])
+  expect(Object.keys(latest.packages)).toEqual(["@mgc/ui", "@mgc/tokens", "@mgc/ui-vue", "@mgc/ui-vue2"])
   for (const { file } of Object.values(latest.packages)) {
     const response = await request.get(`/download/${file}`)
     expect(response.headers()["content-type"], file).not.toContain("text/html")

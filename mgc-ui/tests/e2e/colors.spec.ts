@@ -21,9 +21,9 @@ const SOURCES = ["src/components", "packages/ui-vue/src"]
   .map((p) => ({ name: p.slice(ROOT.length).replaceAll("\\", "/"), code: readFileSync(p, "utf8") }))
 
 /** Маркер модуля и окно входа модуля — там цвет модуля и есть смысл. */
-const MARKER = /ui\/badge\.tsx$|badge\/variants\.ts$|platform\/module-login\.tsx$/
+const MARKER = /ui\/badge\.tsx$|badge\/variants\.ts$|platform\/module-login\.tsx$|platform\/ModuleLogin\.vue$/
 /** Где разрешён --module-accent: «где я» в навигации и прогрессе. */
-const WHERE_AM_I = /ui\/(tabs|progress)\.tsx$|tabs\/index\.ts$|ProgressIndicator\.vue$|mobile\/mobile\.tsx$|BottomNav\.vue$|platform-sidebar\.tsx$|PageLink\.vue$|platform\/module-(login|loader)\.tsx$|mgc\/ring-progress\.tsx$/
+const WHERE_AM_I = /ui\/(tabs|progress)\.tsx$|tabs\/index\.ts$|ProgressIndicator\.vue$|mobile\/mobile\.tsx$|BottomNav\.vue$|platform-sidebar\.tsx$|PageLink\.vue$|platform\/module-(login|loader)\.tsx$|Module(Login|Loader)\.vue$|mgc\/ring-progress\.tsx$|RingProgress\.vue$/
 /** Где красный разрешён: опасные действия, «Критично», счётчик просроченного. */
 const RED = /mgc[/]time-scale[.]ts$|ui\/(badge|button|alert|dropdown-menu|context-menu|menubar)\.tsx$|(badge|button|display)\/variants\.ts$|(context-menu|menubar)\/index\.ts$|DropdownMenuItem\.vue$|platform-sidebar\.tsx$|PlatformSidebar\.vue$|CountPill\.vue$|mobile\/mobile\.tsx$|BottomNav\.vue$/
 
