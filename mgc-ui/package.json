@@ -21,7 +21,10 @@
     "build:lib": "node scripts/build-assets.mjs && node scripts/build-lib-entry.mjs && npm run build:tokens && vite build -c vite.lib.config.ts && node scripts/build-package.mjs",
     "pack:lib": "npm run build:vue-examples && node scripts/publish-downloads.mjs",
     "build:vue-examples": "npm run build:lib && npm run build --prefix packages/ui-vue && npm run build --prefix packages/ui-vue2 && node scripts/build-vue-examples.mjs",
-    "build:pages": "npm run pack:lib && tsc -b && vite build --base=/mgc-ui-kit/"
+    "build:pages": "npm run pack:lib && tsc -b && vite build --base=/mgc-ui-kit/",
+    "changeset": "changeset",
+    "version-packages": "changeset version",
+    "release": "npm run build:vue-examples && changeset publish"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -48,6 +51,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
+    "@changesets/cli": "^3.1.0",
     "@eslint/js": "^10",
     "@playwright/test": "^1.65.1",
     "@tailwindcss/vite": "^4",
