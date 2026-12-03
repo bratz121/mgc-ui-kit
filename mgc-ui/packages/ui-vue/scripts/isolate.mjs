@@ -180,7 +180,8 @@ export function isolateJs(code, names, { helper = true, loose: guess = true } = 
         // вложенный вызов — уже не классы: cn(buttonVariants({ variant: "outline" }))
         // у частей кита остальные аргументы — имя и data-slot: «table-row» там не класс
         const rest = CLASS_ARG.has(callee) && arg.type !== "ObjectExpression" ? "never" : false
-        const own = callee === "cva" ? "cva" : CLASS_CALLS.has(callee) || CLASS_ARG.get(callee)?.includes(i) ? "class" : rest
+        // parts({ root: "…" }) — классы частей из рецептов кита (src/recipes/parts.ts): как значения cva()
+        const own = callee === "cva" || callee === "parts" ? "cva" : CLASS_CALLS.has(callee) || CLASS_ARG.get(callee)?.includes(i) ? "class" : rest
         walk(arg, own)
       })
       return
@@ -230,7 +231,7 @@ export function isolateJs(code, names, { helper = true, loose: guess = true } = 
   }
   // части кита создаются вызовами функций — помечаем их чистыми, чтобы сборка проекта выбросила неиспользуемые
   out = out.replace(
-    /^((?:var|const) [\w$]+ = )(?=(?:slotComponent|variantComponent|part|menuContent|menuCheckItem|menuSubTrigger|scrollButton|defineComponent|cva)\()/gm,
+    /^((?:var|const) [\w$]+ = )(?=(?:slotComponent|variantComponent|part|menuContent|menuCheckItem|menuSubTrigger|scrollButton|defineComponent|cva|parts)\()/gm,
     "$1/* @__PURE__ */ "
   )
   return { code: out, renamed: edits.length, skipped: [...skipped].sort(), loose: [...loose].sort() }

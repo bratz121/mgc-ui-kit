@@ -52,6 +52,8 @@ execFileSync(
     join(KIT, "src/components/mgc/logic.ts"),
     join(KIT, "src/components/mgc/qr-encode.ts"),
     join(KIT, "src/components/mgc/data-text.ts"),
+    // общие рецепты классов (src/recipes): Vue берёт их через @kit
+    ...readdirSync(join(KIT, "src/recipes")).filter((f) => f.endsWith(".ts")).map((f) => join(KIT, "src/recipes", f)),
     "--ignoreConfig",
     "--declaration",
     "--emitDeclarationOnly",

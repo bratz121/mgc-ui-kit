@@ -67,8 +67,6 @@ test.describe("скриншоты", () => {
             animations: "disabled",
             caret: "hide",
             maxDiffPixelRatio: 0.001,
-            // липкая шапка при съёмке длинной страницы наползает на содержимое
-            style: "[role=banner] { visibility: hidden !important }",
             timeout: 20_000,
           })
         })

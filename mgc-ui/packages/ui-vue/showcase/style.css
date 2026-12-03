@@ -5,5 +5,7 @@
 @import "tailwindcss";
 @import "@mgc/tokens/theme.css";
 @source "../src";
+/* общие рецепты классов кита (src/recipes) — Vue берёт их через @kit */
+@source "../../../src/recipes";
 @source "./";
 @source "../examples";

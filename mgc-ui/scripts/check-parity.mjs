@@ -9,8 +9,12 @@
  * Допустимые отличия — только в ALLOWED и только с причиной. Лишняя запись в ALLOWED — тоже ошибка:
  * иначе список исключений со временем начнёт скрывать настоящие расхождения.
  * Проверяется состав, а не поведение: поведение проверяют автотесты витрины.
+ *
+ * Вторая проверка — копии классов: одна и та же строка классов (от 4 слов) в src/components и в packages/ui-vue/src.
+ * Общие классы живут в рецептах src/recipes (docs/03-components.md) — и React, и Vue берут их оттуда.
+ * Пока компоненты переводятся на рецепты, известные копии считаются: их число (COPIES_LIMIT) может только уменьшаться.
  */
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 
 import ts from "typescript"
@@ -22,6 +26,14 @@ const ALLOWED = {
   react: {},
   vue: {},
 }
+
+/**
+ * Сколько копий классов React ↔ Vue ещё осталось (перевод на рецепты идёт по одному компоненту).
+ * Копий больше — ошибка: вынесите классы в src/recipes. Меньше — тоже ошибка: опустите число, чтобы копии не вернулись.
+ */
+const COPIES_LIMIT = 271
+/** Строки классов, которые совпадают намеренно. Ключ — строка классов, значение — причина. */
+const ALLOWED_COPIES = {}
 
 /** Значения (не типы), которые экспортирует модуль, с учётом export * и переименований. */
 export function exportsOf(file, seen = new Set()) {
@@ -76,9 +88,56 @@ export function parity() {
   return { react: react.size, vue: vue.size, vue2: vue2 ? [...vue2].filter((n) => vue.has(n)).length : null, shared: [...react].filter((n) => vue.has(n)).length, missingInVue, missingInReact, missingInVue2, stale }
 }
 
+const sourceFiles = (dir) =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? sourceFiles(join(dir, e.name)) : /\.(tsx?|vue)$/.test(e.name) ? [join(dir, e.name)] : []))
+
+/** Строки в коде: литералы TypeScript; во .vue — ещё class="…" и выражения :prop="…" шаблона. */
+function literals(file) {
+  const scan = (code, jsx) => {
+    const out = []
+    const s = ts.createScanner(ts.ScriptTarget.Latest, true, jsx ? ts.LanguageVariant.JSX : ts.LanguageVariant.Standard, code)
+    for (let k = s.scan(); k !== ts.SyntaxKind.EndOfFileToken; k = s.scan()) {
+      if (k === ts.SyntaxKind.StringLiteral || k === ts.SyntaxKind.NoSubstitutionTemplateLiteral) out.push(s.getTokenValue())
+    }
+    return out
+  }
+  const code = readFileSync(file, "utf-8")
+  if (!file.endsWith(".vue")) return scan(code, file.endsWith("x"))
+  const out = []
+  for (const m of code.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)) out.push(...scan(m[1], false))
+  const template = code.match(/<template>([\s\S]*)<\/template>/)?.[1] ?? ""
+  for (const m of template.matchAll(/\sclass="([^"]+)"/g)) out.push(m[1])
+  for (const m of template.matchAll(/\s:[\w-]+="([^"]+)"/g)) out.push(...scan(m[1], false))
+  return out
+}
+
+/** Строка классов: от 4 слов, без кириллицы, хотя бы два слова с «-» или «:» (не обычная фраза). */
+function classStrings(dir) {
+  const found = new Map() // строка → файлы
+  for (const file of sourceFiles(join(ROOT, dir))) {
+    for (const text of literals(file)) {
+      const words = text.trim().split(/\s+/)
+      if (words.length < 4 || words.some((w) => /[а-яё]/i.test(w)) || words.filter((w) => /[-:]/.test(w)).length < 2) continue
+      const key = words.join(" ")
+      found.set(key, [...new Set([...(found.get(key) ?? []), file.slice(ROOT.length + 1).replaceAll("\\", "/")])])
+    }
+  }
+  return found
+}
+
+/** Копии классов React ↔ Vue 3 (без ALLOWED_COPIES) и устаревшие исключения. */
+export function copies() {
+  const react = classStrings("src/components")
+  const vue = classStrings("packages/ui-vue/src")
+  const list = [...react.keys()].filter((s) => vue.has(s) && !(s in ALLOWED_COPIES)).map((s) => ({ classes: s, react: react.get(s), vue: vue.get(s) }))
+  const stale = Object.keys(ALLOWED_COPIES).filter((s) => !(react.has(s) && vue.has(s)))
+  return { count: list.length, limit: COPIES_LIMIT, list, stale }
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
   const r = parity()
-  if (process.argv.includes("--json")) console.log(JSON.stringify(r, null, 2))
+  const c = copies()
+  if (process.argv.includes("--json")) console.log(JSON.stringify({ ...r, copies: c }, null, 2))
   else {
     console.log(`React: ${r.react} · Vue 3: ${r.vue} · Vue 2: ${r.vue2 ?? "пакет не собран"} · общих React и Vue 3: ${r.shared}`)
     const show = (title, list) => list.length && console.log(`\n${title} (${list.length}):\n  ${list.join(", ")}`)
@@ -86,6 +145,16 @@ if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
     show("Нет во Vue 2 (пересоберите: npm run build в packages/ui-vue2)", r.missingInVue2)
     show("Нет в React", r.missingInReact)
     show("Лишние исключения в ALLOWED", r.stale)
+    console.log(`\nКопии классов React ↔ Vue: ${c.count} (допустимо ${c.limit})`)
+    if (c.count > c.limit) {
+      const files = {}
+      for (const { react } of c.list) for (const f of react) files[f] = (files[f] ?? 0) + 1
+      const top = Object.entries(files).sort((a, b) => b[1] - a[1]).slice(0, 10)
+      console.log(`  Новые копии — вынесите классы в src/recipes. Больше всего в:\n${top.map(([f, n]) => `    ${f}: ${n}`).join("\n")}`)
+    }
+    if (c.count < c.limit) console.log(`  Копий стало меньше — опустите COPIES_LIMIT в scripts/check-parity.mjs до ${c.count}`)
+    show("Лишние исключения в ALLOWED_COPIES", c.stale)
   }
-  process.exit(r.missingInVue2.length || r.missingInVue.length || r.missingInReact.length || r.stale.length ? 1 : 0)
+  const copiesBad = c.count !== c.limit || c.stale.length
+  process.exit(r.missingInVue2.length || r.missingInVue.length || r.missingInReact.length || r.stale.length || copiesBad ? 1 : 0)
 }

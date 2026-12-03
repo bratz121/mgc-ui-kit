@@ -23,6 +23,11 @@ describe("isolate.mjs: cn() с приставкой mgc:", () => {
     expect(code).not.toMatch(/\btwMerge\(/)
   })
 
+  it("parts() из рецептов: значения — классы, ключи и имена частей не трогает", () => {
+    const { code } = isolateJs(bundle('const card = parts({ root: "flex px-3", flex: "flex" });'), names)
+    expect(code).toContain('card = /* @__PURE__ */ parts({ root: "mgc:flex mgc:px-3", flex: "mgc:flex" })')
+  })
+
   it("комментарий с twMerge(clsx(…)) перед cn() не мешает подмене", () => {
     const { code } = isolateJs(bundle("/** isolate.mjs ищет в сборке `twMerge(clsx(…))` */"), names)
     expect(code).toContain("return mergeIsolated(clsx(inputs))")
