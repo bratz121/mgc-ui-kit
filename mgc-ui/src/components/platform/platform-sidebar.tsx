@@ -114,7 +114,7 @@ export function ModuleTile({
       <span
         aria-hidden
         className={cn(
-          "flex size-8 shrink-0 items-center justify-center rounded-[8px] bg-[#dee2e6] dark:bg-[#495057]",
+          "flex size-8 shrink-0 items-center justify-center rounded-[8px] bg-tile-placeholder",
           className
         )}
       >

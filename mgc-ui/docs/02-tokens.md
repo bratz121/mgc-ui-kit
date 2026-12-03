@@ -48,6 +48,7 @@
 | `--secondary`, `--muted`, `--accent` | `oklch(0.949 0 0)` | `oklch(0.28 0 0)` | Подложки, ховер |
 | `--muted-foreground` | `#5B5B5B` | `oklch(0.74 0 0)` | Вторичный текст (6.8:1 на белом) |
 | `--selected` | `oklch(0.9 0 0)` | `oklch(0.34 0 0)` | Выделение: строка, включённый фильтр. Темнее ховера |
+| `--tile-placeholder` | `#dee2e6` | `#495057` | Плитка модуля без иконки (`PlatformSidebar`, `ModuleTile`). Утилита `bg-tile-placeholder` |
 | `--brand` | `#EC0000` | `#FF3B3B` | Только логотип |
 | `--brand-soft` | `oklch(0.95 0.03 25)` | `oklch(0.3 0.08 25)` | Не используется в компонентах, оставлен для совместимости |
 | `--destructive` | `#D40000` | `oklch(0.68 0.2 25)` | «Критично», опасные действия, счётчик просроченного |
@@ -188,7 +189,7 @@
 |---|---|
 | `public/r/mgc.json` | Пункт реестра shadcn (`registry:style`): `npx shadcn add https://mgc-ui.vercel.app/r/mgc.json` |
 | `public/r/mgc-tweakcn.css` | CSS для tweakcn → **Import**: крутить тему ползунками и забирать обратно через **Code** |
-| `scripts/build-theme.py` | Генерирует оба файла из `tokens.css`. Источник правды — `tokens.css`, сгенерированные файлы руками не правим |
+| `scripts/build-theme.mjs` | Генерирует оба файла из `tokens.css`. Источник правды — `tokens.css`, сгенерированные файлы руками не правим |
 
 | Ручка tweakcn | Значение | Зачем |
 |---|---|---|

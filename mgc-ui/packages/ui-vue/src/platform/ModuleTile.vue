@@ -13,7 +13,7 @@ const m = computed(() => PLATFORM_MODULES[props.moduleKey])
   <span
     v-if="!m.icon"
     aria-hidden="true"
-    :class="cn('flex size-8 shrink-0 items-center justify-center rounded-[8px] bg-[#dee2e6] dark:bg-[#495057]', props.class)"
+    :class="cn('flex size-8 shrink-0 items-center justify-center rounded-[8px] bg-tile-placeholder', props.class)"
   >
     <svg viewBox="0 0 16 16" class="size-4"><path d="M10 2h4L6 14H2z" :fill="m.accent" /></svg>
   </span>

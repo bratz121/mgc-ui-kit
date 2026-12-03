@@ -119,6 +119,9 @@
   --sidebar-accent-foreground: oklch(0.97 0 0);
   --sidebar-border: oklch(1 0 0 / 8%);
   --sidebar-ring: oklch(0.6 0 0);
+
+  /* Плитка модуля без иконки (PlatformSidebar, ModuleTile): серый квадрат под «слешем» */
+  --tile-placeholder: oklch(0.911 0.007 247.9); /* #dee2e6 */
 }
 
 /* ── Семантика: тёмная тема ──────────────────────────────────────────────── */
@@ -192,6 +195,7 @@
   --sidebar-accent-foreground: oklch(0.97 0 0);
   --sidebar-border: oklch(1 0 0 / 8%);
   --sidebar-ring: oklch(0.6 0 0);
+  --tile-placeholder: oklch(0.428 0.015 248.2); /* #495057 */
 }
 
 /* «Графит»: меню — тёмная зона (класс .dark) внутри светлой страницы.
