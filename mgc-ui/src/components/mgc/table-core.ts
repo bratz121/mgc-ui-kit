@@ -1,0 +1,177 @@
+/*
+ * Ядро DataTable без React и Vue: фильтры колонок, подписи фильтров, подгонка колонок под ширину,
+ * части карточки строки, счётчик страницы. React (data-table.tsx) и Vue (packages/ui-vue/…/data-table)
+ * только рисуют — поведение таблицы задаётся здесь и проверяется юнит-тестами (tests/unit/table-core.test.ts).
+ * Типы TanStack Table сюда не тянем: ядру хватает того, что строка отдаёт значение по id колонки.
+ */
+
+/* ── Фильтры ── */
+
+export type FilterKind = "select" | "text" | "range" | "date"
+export type FilterOptionLike = { value: string; label: string }
+export type RangeValue = [number | undefined, number | undefined]
+export type DateValue = [number, number]
+
+/** Строка таблицы, как её видит фильтр. */
+type RowLike = { getValue: (id: string) => unknown }
+
+/** Фильтр-список: значение колонки — одно из выбранных. */
+export const facetFilterFn = (row: RowLike, id: string, value: string[]) => value.includes(String(row.getValue(id)))
+
+/** filterFn по типу фильтра колонки (meta.filter). */
+export const FILTER_FNS = {
+  select: facetFilterFn,
+  text: (row: RowLike, id: string, q: string) =>
+    String(row.getValue(id) ?? "")
+      .toLowerCase()
+      .includes(q.trim().toLowerCase()),
+  range: (row: RowLike, id: string, [min, max]: RangeValue) => {
+    const v = Number(row.getValue(id))
+    return (min === undefined || v >= min) && (max === undefined || v <= max)
+  },
+  date: (row: RowLike, id: string, [from, to]: DateValue) => {
+    const v = Number(row.getValue(id))
+    return v >= from && v <= to
+  },
+}
+
+type ColumnLike = { id?: string; accessorKey?: unknown; meta?: { filter?: FilterKind } }
+
+/**
+ * Колонки с filterFn: по meta.filter, а без него — фильтр-список, если колонка есть среди фасетов тулбара.
+ * Колонка узнаётся по id, а без id — по accessorKey.
+ */
+export function withFilterFns<C extends ColumnLike>(columns: C[], facetIds: ReadonlySet<string>): C[] {
+  return columns.map((c) => {
+    const kind = c.meta?.filter
+    if (kind) return { ...c, filterFn: FILTER_FNS[kind] }
+    const id = c.id ?? (c.accessorKey === undefined ? undefined : String(c.accessorKey))
+    return id && facetIds.has(id) ? { ...c, filterFn: facetFilterFn } : c
+  })
+}
+
+export const fmtNum = (n: number) => n.toLocaleString("ru-RU")
+const fmtDay = (ms: number) => new Date(ms).toLocaleDateString("ru-RU")
+
+/** Человеческое описание значения фильтра — для плашки над таблицей: «10–20 мин», «01.12.2026 — 07.12.2026», «Пуск, Стоп и ещё 2». */
+export function describeFilter(kind: FilterKind | undefined, value: unknown, options?: FilterOptionLike[], unit?: string): string {
+  if (kind === "range") {
+    const [min, max] = value as RangeValue
+    const u = unit ? ` ${unit}` : ""
+    if (min !== undefined && max !== undefined) return `${fmtNum(min)}–${fmtNum(max)}${u}`
+    return min !== undefined ? `от ${fmtNum(min)}${u}` : `до ${fmtNum(max!)}${u}`
+  }
+  if (kind === "date") {
+    const [from, to] = value as DateValue
+    return fmtDay(from) === fmtDay(to) ? fmtDay(from) : `${fmtDay(from)} — ${fmtDay(to)}`
+  }
+  if (kind === "text") return `«${value as string}»`
+  const labels = (value as string[]).map((v) => options?.find((o) => o.value === v)?.label ?? v)
+  return labels.length > 2 ? `${labels.slice(0, 2).join(", ")} и ещё ${labels.length - 2}` : labels.join(", ")
+}
+
+type FilterMeta = { label?: string; filter?: FilterKind; filterOptions?: FilterOptionLike[]; unit?: string }
+type FacetLike = { title: string; options: FilterOptionLike[] }
+
+/** Плашка включённого фильтра: «Статус: Остановка». Без meta.filter колонка из фасетов тулбара — фильтр-список. */
+export function filterChip(filter: { id: string; value: unknown }, meta?: FilterMeta, facet?: FacetLike): { id: string; label: string; text: string } {
+  const kind = meta?.filter ?? (facet ? "select" : undefined)
+  return {
+    id: filter.id,
+    label: meta?.label ?? facet?.title ?? filter.id,
+    text: describeFilter(kind, filter.value, meta?.filterOptions ?? facet?.options, meta?.unit),
+  }
+}
+
+/** Значение фильтра «число»: пустые обе границы — фильтра нет. */
+export const rangeFilterValue = (min: number | undefined, max: number | undefined): RangeValue | undefined =>
+  min === undefined && max === undefined ? undefined : [min, max]
+
+/** Граница из поля ввода: пусто — нет границы; запятая — дробная часть. */
+export const parseBound = (text: string | number | undefined): number | undefined =>
+  text === undefined || String(text).trim() === "" ? undefined : Number(String(text).replace(",", "."))
+
+/** Быстрые пороги «больше …» — четверть, половина и три четверти размаха значений колонки. */
+export function rangeQuickValues(lo: number | undefined, hi: number | undefined): number[] {
+  if (lo === undefined || hi === undefined || !(hi > lo)) return []
+  return [0.25, 0.5, 0.75].map((k) => Math.round(lo + (hi - lo) * k))
+}
+
+/** Значение фильтра «период»: с начала первого дня до конца последнего (мс). Без конца — один день. */
+export function dayRangeValue(from: Date, to: Date = from): DateValue {
+  return [new Date(from.getFullYear(), from.getMonth(), from.getDate()).getTime(), new Date(to.getFullYear(), to.getMonth(), to.getDate(), 23, 59, 59, 999).getTime()]
+}
+
+/* ── Подгонка под ширину: автоскрытие колонок по приоритету, карточки — последний шаг ── */
+
+/** Уже этой ширины контейнера — всегда карточки. */
+export const CARDS_BELOW = 520
+
+/**
+ * Состояние подгонки. hidden — стек автоскрытых колонок и ширина таблицы, которой не хватило:
+ * контейнер стал не уже need — колонку можно вернуть. cards — ширина, с которой карточки снова станут таблицей; null — таблица.
+ */
+export type FitState = { hidden: { id: string; need: number }[]; cards: number | null }
+export const INITIAL_FIT: FitState = { hidden: [], cards: null }
+
+type PriorityMeta = { priority?: number; hideBelow?: "md" | "lg" | "xl" }
+const PRIORITY_OF = { xl: 3, lg: 2, md: 1 } as const
+
+/** Порядок автоскрытия колонки: больше — скрывается раньше; 0 — не скрывать. hideBelow — устаревшая запись того же (до 0.7). */
+export const columnPriority = (meta?: PriorityMeta) => meta?.priority ?? (meta?.hideBelow ? PRIORITY_OF[meta.hideBelow] : 0)
+
+/**
+ * Шаг сужения после отрисовки: таблица шире контейнера → скрыть следующую по приоритету колонку,
+ * а когда скрывать нечего — перейти к карточкам. Сходится за N шагов (N — число колонок).
+ * columns — видимые колонки; pinned — включённые пользователем в «Вид», их не скрываем.
+ */
+export function shrinkFit(
+  fit: FitState,
+  { width, tableWidth, columns, pinned }: { width: number; tableWidth: number | null; columns: { id: string; priority: number }[]; pinned: ReadonlySet<string> }
+): FitState {
+  if (fit.cards !== null || width === 0) return fit
+  if (width < CARDS_BELOW) return { ...fit, cards: CARDS_BELOW }
+  if (tableWidth === null || tableWidth <= width + 1) return fit
+  const candidate = columns.filter((c) => c.priority > 0 && !pinned.has(c.id) && !fit.hidden.some((h) => h.id === c.id)).sort((a, b) => b.priority - a.priority)[0]
+  return candidate ? { ...fit, hidden: [...fit.hidden, { id: candidate.id, need: tableWidth }] } : { ...fit, cards: tableWidth }
+}
+
+/** Контейнер стал шире: сначала карточки снова становятся таблицей, затем возвращаются скрытые колонки — в обратном порядке. */
+export function growFit(fit: FitState, width: number): FitState {
+  if (fit.cards !== null) return width >= fit.cards ? { ...fit, cards: null } : fit
+  const last = fit.hidden[fit.hidden.length - 1]
+  return last && width >= last.need ? { ...fit, hidden: fit.hidden.slice(0, -1) } : fit
+}
+
+/** Пользователь включил или выключил колонку в «Вид» — она выходит из автоскрытия. */
+export const releaseColumn = (fit: FitState, id: string): FitState => ({ ...fit, hidden: fit.hidden.filter((h) => h.id !== id) })
+
+/** Видимость колонок для таблицы: выбор пользователя плюс автоскрытые. В карточках автоскрытые снова видны — там им хватает места. */
+export function fitVisibility(fit: FitState, visibility: Record<string, boolean>): Record<string, boolean> {
+  return fit.cards !== null ? visibility : { ...visibility, ...Object.fromEntries(fit.hidden.map((h) => [h.id, false])) }
+}
+
+/* ── Карточка строки ── */
+
+type CellLike = { column: { id: string; columnDef: { meta?: { mobile?: "title" | "subtitle" | "badge" | "hidden" } } } }
+
+/** Части карточки по meta.mobile: заголовок, подзаголовок, бейдж, остальные поля; чекбокс и действия — отдельно. */
+export function cardParts<C extends CellLike>(cells: C[]) {
+  const shown = cells.filter((c) => c.column.columnDef.meta?.mobile !== "hidden")
+  const by = (role: "title" | "subtitle" | "badge") => shown.find((c) => c.column.columnDef.meta?.mobile === role)
+  return {
+    title: by("title"),
+    subtitle: by("subtitle"),
+    badge: by("badge"),
+    rest: shown.filter((c) => c.column.id !== "actions" && c.column.id !== "select" && !["title", "subtitle", "badge"].includes(c.column.columnDef.meta?.mobile ?? "")),
+    select: cells.find((c) => c.column.id === "select"),
+    actions: cells.find((c) => c.column.id === "actions"),
+  }
+}
+
+/* ── Страницы ── */
+
+/** «11–20 из 134»: номера первой и последней строки на странице. */
+export function pageRange(pageIndex: number, pageSize: number, total: number) {
+  return { from: total === 0 ? 0 : pageIndex * pageSize + 1, to: Math.min(total, (pageIndex + 1) * pageSize), total }
+}

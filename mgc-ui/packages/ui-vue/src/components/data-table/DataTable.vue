@@ -54,7 +54,19 @@ import { cn } from "@/lib/utils"
 import type { Density, FacetFilter } from "./columns"
 import DataTableCard from "./DataTableCard.vue"
 import FilterOptions from "./FilterOptions.vue"
-import { describeFilter, facetFn, FILTER_FNS, TODAY_KEY } from "./filters"
+import {
+  columnPriority,
+  filterChip,
+  fitVisibility,
+  growFit,
+  INITIAL_FIT,
+  pageRange,
+  releaseColumn,
+  shrinkFit,
+  withFilterFns,
+  type FitState,
+} from "@kit/components/mgc/table-core"
+import { TODAY_KEY } from "./filters"
 
 /*
  * DataTable — таблица данных кита MGC (TanStack Table v8), как в React-ките.
@@ -125,33 +137,18 @@ function set<T>(target: Ref<T>) {
 
 /* ── Подгонка под ширину: автоскрытие колонок по приоритету, карточки — последний шаг ── */
 
-/** Ниже этой ширины — всегда карточки. */
-const CARDS_BELOW = 520
-const PRIORITY_OF = { xl: 3, lg: 2, md: 1 } as const
 const box = ref<HTMLDivElement>()
 // стек скрытых колонок: ширина, которой не хватило, — вернуть колонку, когда контейнер станет шире
-const fit = shallowRef<{ hidden: { id: string; need: number }[]; cards: number | null }>({ hidden: [], cards: null })
+const fit = shallowRef<FitState>(INITIAL_FIT)
 const pinned = new Set<string>()
 const autoHidden = computed(() => fit.value.hidden.map((h) => h.id))
 const cardsMode = computed(() => fit.value.cards !== null)
 const visibility = computed<VisibilityState>(() =>
   // в карточках автоскрытые колонки снова видны — в карточке им места хватает
-  cardsMode.value ? columnVisibility.value : { ...columnVisibility.value, ...Object.fromEntries(autoHidden.value.map((id) => [id, false])) }
+  fitVisibility(fit.value, columnVisibility.value)
 )
-const priorityOf = (c: Column<TData, unknown>) => {
-  const meta = c.columnDef.meta
-  return meta?.priority ?? (meta?.hideBelow ? PRIORITY_OF[meta.hideBelow] : 0)
-}
-
 const facetIds = computed(() => new Set(props.facets.map((f) => f.columnId)))
-const cols = computed(() =>
-  props.columns.map((c) => {
-    const kind = c.meta?.filter
-    if (kind) return { ...c, filterFn: FILTER_FNS[kind] as never }
-    const id = c.id ?? ("accessorKey" in c ? String(c.accessorKey) : undefined)
-    return id && facetIds.value.has(id) ? { ...c, filterFn: facetFn as never } : c
-  })
-)
+const cols = computed(() => withFilterFns(props.columns as (ColumnDef<TData, unknown> & { accessorKey?: unknown })[], facetIds.value) as ColumnDef<TData, unknown>[])
 
 const table = useVueTable({
   get data() {
@@ -199,20 +196,13 @@ const table = useVueTable({
 function checkFit() {
   const el = box.value
   if (!el || cardsMode.value || props.loading || el.clientWidth === 0) return
-  const width = el.clientWidth
-  if (width < CARDS_BELOW) {
-    fit.value = { ...fit.value, cards: CARDS_BELOW }
-    return
-  }
   const tableEl = el.querySelector("table")
-  if (!tableEl || tableEl.scrollWidth <= width + 1) return
-  const candidate = table
+  const columns = table
     .getAllLeafColumns()
-    .filter((c) => c.getIsVisible() && !pinned.has(c.id) && priorityOf(c) > 0)
-    .sort((a, b) => priorityOf(b) - priorityOf(a))[0]
-  fit.value = candidate
-    ? { ...fit.value, hidden: [...fit.value.hidden, { id: candidate.id, need: tableEl.scrollWidth }] }
-    : { ...fit.value, cards: tableEl.scrollWidth }
+    .filter((c) => c.getIsVisible())
+    .map((c) => ({ id: c.id, priority: columnPriority(c.columnDef.meta) }))
+  const next = shrinkFit(fit.value, { width: el.clientWidth, tableWidth: tableEl ? tableEl.scrollWidth : null, columns, pinned })
+  if (next !== fit.value) fit.value = next
 }
 
 let ro: ResizeObserver | undefined
@@ -220,14 +210,8 @@ onMounted(() => {
   checkFit()
   // Контейнер стал шире → вернуть карточки в таблицу, затем скрытые колонки (в обратном порядке)
   ro = new ResizeObserver(() => {
-    const width = box.value?.clientWidth ?? 0
-    const f = fit.value
-    if (f.cards !== null) {
-      if (width >= f.cards) fit.value = { ...f, cards: null }
-    } else {
-      const last = f.hidden[f.hidden.length - 1]
-      if (last && width >= last.need) fit.value = { ...f, hidden: f.hidden.slice(0, -1) }
-    }
+    const next = growFit(fit.value, box.value?.clientWidth ?? 0)
+    if (next !== fit.value) fit.value = next
     void nextTick(checkFit)
   })
   ro.observe(box.value!)
@@ -239,7 +223,7 @@ onBeforeUnmount(() => ro?.disconnect())
 function showColumn(id: string, show: boolean) {
   if (show) pinned.add(id)
   else pinned.delete(id)
-  fit.value = { ...fit.value, hidden: fit.value.hidden.filter((h) => h.id !== id) }
+  fit.value = releaseColumn(fit.value, id)
   table.getColumn(id)?.toggleVisibility(show)
 }
 
@@ -280,29 +264,19 @@ const toolbarFacets = computed(() => {
 
 /** Плашки включённых фильтров: «Статус: Остановка ✕». */
 const chips = computed(() =>
-  columnFilters.value.map((f) => {
-    const meta = table.getAllLeafColumns().find((c) => c.id === f.id)?.columnDef.meta
-    const facet = props.facets.find((x) => x.columnId === f.id)
-    return {
-      id: f.id,
-      label: meta?.label ?? facet?.title ?? f.id,
-      text: describeFilter(meta?.filter ?? (facet ? "select" : undefined), f.value, meta?.filterOptions ?? facet?.options, meta?.unit),
-    }
-  })
+  columnFilters.value.map((f) =>
+    filterChip(
+      f,
+      table.getAllLeafColumns().find((c) => c.id === f.id)?.columnDef.meta,
+      props.facets.find((x) => x.columnId === f.id)
+    )
+  )
 )
 
 const pageInfo = computed(() => {
   void rows.value
   const { pageIndex, pageSize } = table.getState().pagination
-  const total = table.getFilteredRowModel().rows.length
-  return {
-    pageIndex,
-    pageSize,
-    total,
-    from: total === 0 ? 0 : pageIndex * pageSize + 1,
-    to: Math.min(total, (pageIndex + 1) * pageSize),
-    pages: table.getPageCount(),
-  }
+  return { pageIndex, pageSize, ...pageRange(pageIndex, pageSize, table.getFilteredRowModel().rows.length), pages: table.getPageCount() }
 })
 
 const stickyTop = computed(() => (props.maxHeight ? "0px" : props.stickyHeader === true ? "0px" : props.stickyHeader ? `${props.stickyHeader}px` : undefined))

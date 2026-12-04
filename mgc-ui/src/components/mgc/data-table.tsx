@@ -71,6 +71,24 @@ import { formatRange, rangePresets } from "@/components/mgc/date-picker"
 import { ru } from "react-day-picker/locale"
 import type { DateRange } from "react-day-picker"
 import { layout } from "@/recipes/layout"
+import {
+  cardParts,
+  columnPriority,
+  dayRangeValue,
+  filterChip,
+  fitVisibility,
+  fmtNum,
+  growFit,
+  INITIAL_FIT,
+  pageRange,
+  parseBound,
+  rangeFilterValue,
+  rangeQuickValues,
+  releaseColumn,
+  shrinkFit,
+  withFilterFns,
+  type FitState,
+} from "@/components/mgc/table-core"
 
 /*
  * DataTable — таблица данных кита MGC (TanStack Table v8).
@@ -148,52 +166,10 @@ type DataTableProps<TData> = {
   className?: string
 }
 
-/* ── Фильтр в шапке колонки ── */
-
-type FilterKind = NonNullable<NonNullable<ColumnDef<unknown, unknown>["meta"]>["filter"]>
+/* ── Фильтр в шапке колонки (функции фильтров и подписи — table-core.ts) ── */
 
 /** «Сегодня» для периодов в фильтрах по дате — задаётся у DataTable (для демо и тестов). */
 const FilterTodayContext = React.createContext<Date | undefined>(undefined)
-
-const numberRangeFn = (row: Row<unknown>, id: string, [min, max]: [number | undefined, number | undefined]) => {
-  const v = Number(row.getValue(id))
-  return (min === undefined || v >= min) && (max === undefined || v <= max)
-}
-const dateRangeFn = (row: Row<unknown>, id: string, [from, to]: [number, number]) => {
-  const v = Number(row.getValue(id))
-  return v >= from && v <= to
-}
-const textFn = (row: Row<unknown>, id: string, q: string) =>
-  String(row.getValue(id) ?? "").toLowerCase().includes(q.trim().toLowerCase())
-
-/** filterFn по типу фильтра колонки. */
-const HEADER_FILTER_FNS = { select: facetFilterFnImpl, text: textFn, range: numberRangeFn, date: dateRangeFn }
-
-function facetFilterFnImpl(row: Row<unknown>, id: string, value: string[]) {
-  return value.includes(String(row.getValue(id)))
-}
-
-const fmtNum = (n: number) => n.toLocaleString("ru-RU")
-const fmtDay = (ms: number) => new Date(ms).toLocaleDateString("ru-RU")
-
-/** Человеческое описание значения фильтра — для плашки над таблицей. */
-function describeFilter(kind: FilterKind | undefined, value: unknown, options?: { value: string; label: string }[], unit?: string) {
-  if (kind === "range") {
-    const [min, max] = value as [number | undefined, number | undefined]
-    const u = unit ? ` ${unit}` : ""
-    if (min !== undefined && max !== undefined) return `${fmtNum(min)}–${fmtNum(max)}${u}`
-    if (min !== undefined) return `от ${fmtNum(min)}${u}`
-    return `до ${fmtNum(max!)}${u}`
-  }
-  if (kind === "date") {
-    const [from, to] = value as [number, number]
-    return fmtDay(from) === fmtDay(to) ? fmtDay(from) : `${fmtDay(from)} — ${fmtDay(to)}`
-  }
-  if (kind === "text") return `«${value as string}»`
-  const values = value as string[]
-  const labels = values.map((v) => options?.find((o) => o.value === v)?.label ?? v)
-  return labels.length > 2 ? `${labels.slice(0, 2).join(", ")} и ещё ${labels.length - 2}` : labels.join(", ")
-}
 
 function HeaderFilter<TData, TValue>({ column, title }: { column: Column<TData, TValue>; title: string }) {
   const meta = column.columnDef.meta
@@ -301,16 +277,14 @@ function RangeFilter<TData, TValue>({ column }: { column: Column<TData, TValue> 
   const unit = column.columnDef.meta?.unit
   const [min, max] = (column.getFilterValue() as [number | undefined, number | undefined] | undefined) ?? [undefined, undefined]
   const [lo, hi] = column.getFacetedMinMaxValues?.() ?? [undefined, undefined]
-  const set = (a: number | undefined, b: number | undefined) => column.setFilterValue(a === undefined && b === undefined ? undefined : [a, b])
-  const parse = (s: string) => (s.trim() === "" ? undefined : Number(s.replace(",", ".")))
-  const span = lo !== undefined && hi !== undefined ? Number(hi) - Number(lo) : 0
-  const quick = span > 0 ? [0.25, 0.5, 0.75].map((k) => Math.round(Number(lo) + span * k)) : []
+  const set = (a: number | undefined, b: number | undefined) => column.setFilterValue(rangeFilterValue(a, b))
+  const quick = rangeQuickValues(lo === undefined ? undefined : Number(lo), hi === undefined ? undefined : Number(hi))
   return (
     <div className="flex flex-col gap-3 p-3">
       <div className="flex items-center gap-2">
-        <Input type="number" inputMode="decimal" aria-label={`От${unit ? `, ${unit}` : ""}`} placeholder={lo !== undefined ? `от ${fmtNum(Number(lo))}` : "от"} value={min ?? ""} onChange={(e) => set(parse(e.target.value), max)} className="w-28" />
+        <Input type="number" inputMode="decimal" aria-label={`От${unit ? `, ${unit}` : ""}`} placeholder={lo !== undefined ? `от ${fmtNum(Number(lo))}` : "от"} value={min ?? ""} onChange={(e) => set(parseBound(e.target.value), max)} className="w-28" />
         <span className="text-muted-foreground">—</span>
-        <Input type="number" inputMode="decimal" aria-label={`До${unit ? `, ${unit}` : ""}`} placeholder={hi !== undefined ? `до ${fmtNum(Number(hi))}` : "до"} value={max ?? ""} onChange={(e) => set(min, parse(e.target.value))} className="w-28" />
+        <Input type="number" inputMode="decimal" aria-label={`До${unit ? `, ${unit}` : ""}`} placeholder={hi !== undefined ? `до ${fmtNum(Number(hi))}` : "до"} value={max ?? ""} onChange={(e) => set(min, parseBound(e.target.value))} className="w-28" />
         {unit && <span className="text-sm text-muted-foreground">{unit}</span>}
       </div>
       {quick.length > 0 && (
@@ -333,11 +307,7 @@ function DateFilter<TData, TValue>({ column }: { column: Column<TData, TValue> }
   const selected: DateRange | undefined = value ? { from: new Date(value[0]), to: new Date(value[1]) } : undefined
   const apply = (r: DateRange | undefined) => {
     if (!r?.from) return column.setFilterValue(undefined)
-    const to = r.to ?? r.from
-    column.setFilterValue([
-      new Date(r.from.getFullYear(), r.from.getMonth(), r.from.getDate()).getTime(),
-      new Date(to.getFullYear(), to.getMonth(), to.getDate(), 23, 59, 59, 999).getTime(),
-    ])
+    column.setFilterValue(dayRangeValue(r.from, r.to))
   }
   return (
     <div className="flex max-sm:flex-col">
@@ -364,11 +334,7 @@ function ActiveFilters<TData>({ table, facets }: { table: TanTable<TData>; facet
     <div className="flex flex-wrap items-center gap-1.5 border-b px-3 py-2" aria-label="Включённые фильтры" role="group">
       {filters.map((f) => {
         const column = table.getColumn(f.id)
-        const meta = column?.columnDef.meta
-        const facet = facets.find((x) => x.columnId === f.id)
-        const kind: FilterKind | undefined = meta?.filter ?? (facet ? "select" : undefined)
-        const label = meta?.label ?? facet?.title ?? f.id
-        const text = describeFilter(kind, f.value, meta?.filterOptions ?? facet?.options, meta?.unit)
+        const { label, text } = filterChip(f, column?.columnDef.meta, facets.find((x) => x.columnId === f.id))
         return (
           <span key={f.id} className="inline-flex h-7 items-center gap-1 rounded-md bg-selected pr-0.5 pl-2.5 text-[13px]">
             <span className="text-muted-foreground">{label}:</span>
@@ -548,8 +514,6 @@ function FacetedFilter<TData>({ table, facet }: { table: TanTable<TData>; facet:
   )
 }
 
-const facetFilterFn = facetFilterFnImpl
-
 /* ── Настройки вида ── */
 
 function ViewOptions<TData>({
@@ -611,9 +575,7 @@ function ViewOptions<TData>({
 
 function Pager<TData>({ table, pageSizeOptions }: { table: TanTable<TData>; pageSizeOptions: number[] }) {
   const { pageIndex, pageSize } = table.getState().pagination
-  const total = table.getFilteredRowModel().rows.length
-  const from = total === 0 ? 0 : pageIndex * pageSize + 1
-  const to = Math.min(total, (pageIndex + 1) * pageSize)
+  const { from, to, total } = pageRange(pageIndex, pageSize, table.getFilteredRowModel().rows.length)
   const sizes = pageSizeOptions.map((n) => ({ label: String(n), value: n }))
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t px-4 py-3 text-sm">
@@ -663,24 +625,10 @@ function openOnKey(e: React.KeyboardEvent, open: () => void) {
   }
 }
 
-const PRIORITY_OF = { xl: 3, lg: 2, md: 1 } as const
-const priorityOf = (c: Column<unknown, unknown>) =>
-  c.columnDef.meta?.priority ?? (c.columnDef.meta?.hideBelow ? PRIORITY_OF[c.columnDef.meta.hideBelow] : 0)
-
-/** Ширина, на которой таблица стала карточками: ниже неё — всегда карточки. */
-const CARDS_BELOW = 520
-
 /* ── Карточка строки для узкого контейнера ── */
 
 function MobileCard<TData>({ row, onClick }: { row: Row<TData>; onClick?: () => void }) {
-  const cells = row.getVisibleCells().filter((c) => c.column.columnDef.meta?.mobile !== "hidden")
-  const by = (role: string) => cells.find((c) => c.column.columnDef.meta?.mobile === role)
-  const title = by("title")
-  const subtitle = by("subtitle")
-  const badge = by("badge")
-  const rest = cells.filter((c) => !["title", "subtitle", "badge"].includes(c.column.columnDef.meta?.mobile ?? ""))
-  const select = row.getVisibleCells().find((c) => c.column.id === "select")
-  const actions = row.getVisibleCells().find((c) => c.column.id === "actions")
+  const { title, subtitle, badge, rest, select, actions } = cardParts(row.getVisibleCells())
   return (
     <div
       role="listitem"
@@ -706,14 +654,12 @@ function MobileCard<TData>({ row, onClick }: { row: Row<TData>; onClick?: () => 
       </div>
       {rest.length > 0 && (
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-          {rest.map((c) =>
-            c.column.id === "actions" ? null : (
-              <div key={c.id} className="flex min-w-0 flex-col">
-                <dt className="text-xs text-muted-foreground">{c.column.columnDef.meta?.label ?? c.column.id}</dt>
-                <dd className="truncate">{flexRender(c.column.columnDef.cell, c.getContext())}</dd>
-              </div>
-            )
-          )}
+          {rest.map((c) => (
+            <div key={c.id} className="flex min-w-0 flex-col">
+              <dt className="text-xs text-muted-foreground">{c.column.columnDef.meta?.label ?? c.column.id}</dt>
+              <dd className="truncate">{flexRender(c.column.columnDef.cell, c.getContext())}</dd>
+            </div>
+          ))}
         </dl>
       )}
     </div>
@@ -753,22 +699,14 @@ export function DataTable<TData>({
   // ── Подгонка под ширину: автоскрытие колонок по приоритету, карточки — последний шаг ──
   const boxRef = React.useRef<HTMLDivElement>(null)
   // стек скрытых колонок: ширина, которой не хватило, — вернуть колонку, когда контейнер станет шире
-  const [fit, setFit] = React.useState<{ hidden: { id: string; need: number }[]; cards: number | null }>({ hidden: [], cards: null })
-  const [pinned, setPinned] = React.useState<Set<string>>(new Set())
+  const [fit, setFit] = React.useState<FitState>(INITIAL_FIT)
   const autoHidden = fit.hidden.map((h) => h.id)
+  const [pinned, setPinned] = React.useState<Set<string>>(new Set())
   // перерисовка при сужении контейнера — чтобы проверка «помещается ли» запустилась снова
   const [, recheck] = React.useReducer((x: number) => x + 1, 0)
 
   const facetIds = React.useMemo(() => new Set(facets.map((f) => f.columnId)), [facets])
-  const cols = React.useMemo(
-    () =>
-      columns.map((c) => {
-        const kind = c.meta?.filter
-        if (kind) return { ...c, filterFn: HEADER_FILTER_FNS[kind] as never }
-        return c.id && facetIds.has(c.id) ? { ...c, filterFn: facetFilterFn as never } : c
-      }),
-    [columns, facetIds]
-  )
+  const cols = React.useMemo(() => withFilterFns(columns as (ColumnDef<TData, unknown> & { accessorKey?: unknown })[], facetIds) as ColumnDef<TData, unknown>[], [columns, facetIds])
 
   // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Table намеренно возвращает изменяемый объект
   const table = useReactTable({
@@ -779,7 +717,7 @@ export function DataTable<TData>({
       sorting,
       columnFilters,
       // в карточках автоскрытые колонки снова видны — в карточке им места хватает
-      columnVisibility: fit.cards !== null ? columnVisibility : { ...columnVisibility, ...Object.fromEntries(autoHidden.map((id) => [id, false])) },
+      columnVisibility: fitVisibility(fit, columnVisibility),
       rowSelection,
       globalFilter,
     },
@@ -817,21 +755,13 @@ export function DataTable<TData>({
   React.useLayoutEffect(() => {
     const box = boxRef.current
     if (!box || cardsMode || loading) return
-    const width = box.clientWidth
-    if (width < CARDS_BELOW) {
-      setFit((f) => ({ ...f, cards: CARDS_BELOW }))
-      return
-    }
     const tableEl = box.querySelector("table")
-    if (!tableEl || tableEl.scrollWidth <= width + 1) return
-    const candidate = table
+    const columns = table
       .getAllLeafColumns()
-      .filter((c) => c.getIsVisible() && !pinned.has(c.id) && priorityOf(c as Column<unknown, unknown>) > 0)
-      .sort((a, b) => priorityOf(b as Column<unknown, unknown>) - priorityOf(a as Column<unknown, unknown>))[0]
-    // проверка на повтор: в режиме разработки React запускает эффект дважды
-    if (candidate)
-      setFit((f) => (f.hidden.some((h) => h.id === candidate.id) ? f : { ...f, hidden: [...f.hidden, { id: candidate.id, need: tableEl.scrollWidth }] }))
-    else setFit((f) => ({ ...f, cards: tableEl.scrollWidth }))
+      .filter((c) => c.getIsVisible())
+      .map((c) => ({ id: c.id, priority: columnPriority(c.columnDef.meta) }))
+    // повтор не скрывает колонку дважды: в режиме разработки React запускает эффект два раза
+    setFit((f) => shrinkFit(f, { width: box.clientWidth, tableWidth: tableEl ? tableEl.scrollWidth : null, columns, pinned }))
   })
 
   // Контейнер стал шире → вернуть карточки в таблицу, затем скрытые колонки (в обратном порядке)
@@ -841,11 +771,7 @@ export function DataTable<TData>({
     const ro = new ResizeObserver(() => {
       const width = box.clientWidth
       recheck()
-      setFit((f) => {
-        if (f.cards !== null) return width >= f.cards ? { ...f, cards: null } : f
-        const last = f.hidden[f.hidden.length - 1]
-        return last && width >= last.need ? { ...f, hidden: f.hidden.slice(0, -1) } : f
-      })
+      setFit((f) => growFit(f, width))
     })
     ro.observe(box)
     return () => ro.disconnect()
@@ -859,7 +785,7 @@ export function DataTable<TData>({
       else n.delete(id)
       return n
     })
-    setFit((f) => ({ ...f, hidden: f.hidden.filter((h) => h.id !== id) }))
+    setFit((f) => releaseColumn(f, id))
     table.getColumn(id)?.toggleVisibility(show)
   }
 

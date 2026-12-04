@@ -4,7 +4,7 @@ import { computed } from "vue"
 
 import Button from "@/components/button/Button.vue"
 import Input from "@/components/input/Input.vue"
-import { fmtNum } from "./filters"
+import { fmtNum, parseBound, rangeFilterValue, rangeQuickValues } from "@kit/components/mgc/table-core"
 
 /* Фильтр «число от–до» с быстрыми порогами. */
 const props = defineProps<{ column: Column<never, unknown> }>()
@@ -15,12 +15,8 @@ const bounds = computed(() => {
   const [lo, hi] = props.column.getFacetedMinMaxValues() ?? []
   return lo === undefined || hi === undefined ? null : { lo: Number(lo), hi: Number(hi) }
 })
-const quick = computed(() => {
-  const b = bounds.value
-  return b && b.hi > b.lo ? [0.25, 0.5, 0.75].map((k) => Math.round(b.lo + (b.hi - b.lo) * k)) : []
-})
-const set = (a: number | undefined, b: number | undefined) => props.column.setFilterValue(a === undefined && b === undefined ? undefined : [a, b])
-const parse = (s: string | number | undefined) => (s === undefined || String(s).trim() === "" ? undefined : Number(String(s).replace(",", ".")))
+const quick = computed(() => rangeQuickValues(bounds.value?.lo, bounds.value?.hi))
+const set = (a: number | undefined, b: number | undefined) => props.column.setFilterValue(rangeFilterValue(a, b))
 const suffix = computed(() => (unit.value ? `, ${unit.value}` : ""))
 </script>
 
@@ -34,7 +30,7 @@ const suffix = computed(() => (unit.value ? `, ${unit.value}` : ""))
         :aria-label="`От${suffix}`"
         :placeholder="bounds ? `от ${fmtNum(bounds.lo)}` : 'от'"
         :model-value="value[0] ?? ''"
-        @update:model-value="(v) => set(parse(v), value[1])"
+        @update:model-value="(v) => set(parseBound(v), value[1])"
       />
       <span class="text-muted-foreground">—</span>
       <Input
@@ -44,7 +40,7 @@ const suffix = computed(() => (unit.value ? `, ${unit.value}` : ""))
         :aria-label="`До${suffix}`"
         :placeholder="bounds ? `до ${fmtNum(bounds.hi)}` : 'до'"
         :model-value="value[1] ?? ''"
-        @update:model-value="(v) => set(value[0], parse(v))"
+        @update:model-value="(v) => set(value[0], parseBound(v))"
       />
       <span v-if="unit" class="text-sm text-muted-foreground">{{ unit }}</span>
     </div>

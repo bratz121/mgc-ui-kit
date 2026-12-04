@@ -34,7 +34,8 @@ declare module "@tanstack/vue-table" {
 }
 
 export type Density = "compact" | "default" | "comfortable"
-export type FilterKind = "select" | "text" | "range" | "date"
+export type { FilterKind } from "@kit/components/mgc/table-core"
+import type { FilterKind } from "@kit/components/mgc/table-core"
 export type FilterOption = { value: string; label: string; icon?: Component }
 export type FacetFilter = { columnId: string; title: string; options: FilterOption[] }
 

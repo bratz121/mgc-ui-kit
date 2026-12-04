@@ -5,6 +5,7 @@ import { computed, inject, ref } from "vue"
 import Button from "@/components/button/Button.vue"
 import Calendar from "@/mgc/Calendar.vue"
 import { formatRange, rangePresets, startOfDay, type DateRange } from "@/mgc/date"
+import { dayRangeValue } from "@kit/components/mgc/table-core"
 import { TODAY_KEY } from "./filters"
 
 /* Фильтр «период»: готовые периоды и календарь. Значение колонки — время в мс. */
@@ -23,8 +24,7 @@ const month = ref(startOfDay(range.value?.from ?? today.value ?? new Date()))
 function apply(r: DateRange | undefined) {
   picking.value = r?.from && !r.to ? r : undefined
   if (!r?.from) return props.column.setFilterValue(undefined)
-  const to = r.to ?? r.from
-  props.column.setFilterValue([startOfDay(r.from).getTime(), new Date(to.getFullYear(), to.getMonth(), to.getDate(), 23, 59, 59, 999).getTime()])
+  props.column.setFilterValue(dayRangeValue(r.from, r.to))
 }
 function applyPreset(r: DateRange) {
   apply(r)

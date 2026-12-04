@@ -2,6 +2,7 @@
 import { FlexRender, type Row } from "@tanstack/vue-table"
 import { computed } from "vue"
 
+import { cardParts } from "@kit/components/mgc/table-core"
 import { cn } from "@/lib/utils"
 
 /* Карточка строки — когда не помещаются даже обязательные колонки. */
@@ -10,17 +11,7 @@ const emit = defineEmits<{ open: [] }>()
 
 const parts = computed(() => {
   void props.columnsKey // состав видимых колонок меняется вне Vue-реактивности строки
-  const all = props.row.getVisibleCells()
-  const cells = all.filter((c) => c.column.columnDef.meta?.mobile !== "hidden")
-  const by = (role: string) => cells.find((c) => c.column.columnDef.meta?.mobile === role)
-  return {
-    title: by("title"),
-    subtitle: by("subtitle"),
-    badge: by("badge"),
-    rest: cells.filter((c) => c.column.id !== "actions" && !["title", "subtitle", "badge"].includes(c.column.columnDef.meta?.mobile ?? "")),
-    select: all.find((c) => c.column.id === "select"),
-    actions: all.find((c) => c.column.id === "actions"),
-  }
+  return cardParts(props.row.getVisibleCells())
 })
 function onKey(e: KeyboardEvent) {
   if (!props.clickable || e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return
