@@ -18,7 +18,7 @@ const GROUPS = [
   ["Бренд", "components/brand"],
 ]
 // Данные без React: их читают и React-, и Vue-пакет. Наружу их отдаёт компонент (logo.tsx, chart-kit.tsx).
-const SHARED = new Set(["brand/logo-data.ts", "mgc/nice-ticks.ts", "mgc/time-scale.ts", "mgc/logic.ts", "mgc/qr-encode.ts", "mgc/data-text.ts"])
+const SHARED = new Set(["brand/logo-data.ts", "mgc/nice-ticks.ts", "mgc/time-scale.ts", "mgc/logic.ts", "mgc/qr-encode.ts", "mgc/data-text.ts", "mgc/table-core.ts"])
 
 const lines = [
   "/*",
