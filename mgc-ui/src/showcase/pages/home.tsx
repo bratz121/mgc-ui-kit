@@ -278,11 +278,36 @@ function LiveScreen({ go, pages }: { go: (id: string) => void; pages: ShowcasePa
   )
 }
 
+/**
+ * Ролик о ките (30 с, со звуком). Запуск — по клику: до него грузится только обложка, страница не тяжелеет.
+ * Файлы — public/video: веб-версия 1080p из рендера в Motion Design/mgc-ui/out (ffmpeg, H.264 + AAC, faststart).
+ */
+function KitVideo() {
+  const src = (file: string) => `${import.meta.env.BASE_URL}video/${file}`
+  return (
+    <DocSection title="Кит за 30 секунд" description="Короткий ролик: компоненты, модули платформы и как подключить. Со звуком.">
+      <video
+        controls
+        preload="none"
+        playsInline
+        poster={src("mgc-ui-kit-poster.jpg")}
+        aria-label="Ролик о UI-ките MGC GROUP"
+        className="aspect-video w-full max-w-5xl rounded-xl border bg-black"
+      >
+        <source src={src("mgc-ui-kit.mp4")} type="video/mp4" />
+        <track kind="captions" srcLang="ru" label="Русский" src={src("mgc-ui-kit.ru.vtt")} />
+        Браузер не показывает видео — <a href={src("mgc-ui-kit.mp4")}>скачайте ролик</a>.
+      </video>
+    </DocSection>
+  )
+}
+
 export function HomePage({ go, pages }: { go: (id: string) => void; pages: ShowcasePage[] }) {
   const groups = Array.from(new Set(pages.filter((p) => p.group).map((p) => p.group!)))
   return (
     <div className="mx-auto flex w-full max-w-[96rem] flex-col gap-12 px-4 py-6 md:px-8 md:py-8">
       <Hero go={go} />
+      <KitVideo />
       <LiveScreen go={go} pages={pages} />
 
       <DocSection title="Содержание" description="Поиск по всем страницам и компонентам — Ctrl + K.">
