@@ -5,6 +5,7 @@ import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
 import { defineConfig } from "vite"
 import { catalogPlugin } from "./vite.catalog.ts"
+import { propsPlugin } from "./vite.props.ts"
 
 const versionOf = (dir: string): string => JSON.parse(readFileSync(resolve(import.meta.dirname, dir, "package.json"), "utf-8")).version
 
@@ -19,7 +20,7 @@ const git = (args: string): string => {
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), tailwindcss(), catalogPlugin(import.meta.dirname)],
+  plugins: [react(), tailwindcss(), catalogPlugin(import.meta.dirname), propsPlugin(import.meta.dirname)],
   define: {
     // дата сборки — для плашки версии внизу меню
     __BUILD_DATE__: JSON.stringify(new Date().toISOString()),

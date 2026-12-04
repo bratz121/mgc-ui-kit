@@ -326,6 +326,60 @@ export function PropsTable({
   )
 }
 
+/** Свойство компонента из типов TypeScript (virtual:mgc-props). */
+export type ApiProp = { name: string; type: string; required: boolean; default?: string; doc?: string }
+
+/** Таблица API компонента, собранная из типов: свойство, тип, значение по умолчанию, описание из JSDoc. */
+export function ApiTable({ props, inherits, label }: { props: ApiProp[]; inherits: string[]; label: string }) {
+  const extra = inherits.length > 0 && <p className="px-4 py-2.5 text-xs text-muted-foreground">Плюс {inherits.join(", ")}.</p>
+  if (!props.length) {
+    return <div className="rounded-xl border bg-card">{extra || <p className="px-4 py-2.5 text-sm text-muted-foreground">Без свойств.</p>}</div>
+  }
+  const name = (p: ApiProp) => (
+    <span className="font-mono text-xs font-medium">
+      {p.name}
+      {p.required && <span className="ml-1.5 font-sans font-normal text-muted-foreground">обязательное</span>}
+    </span>
+  )
+  return (
+    <div className="@container min-w-0 rounded-xl border bg-card">
+      <table className="w-full table-fixed text-left text-sm @max-2xl:hidden" aria-label={label}>
+        <thead className="border-b bg-muted/40 text-xs text-muted-foreground">
+          <tr>
+            <th className="w-[22%] px-4 py-2.5 font-medium">Свойство</th>
+            <th className="w-[30%] px-4 py-2.5 font-medium">Тип</th>
+            <th className="w-[16%] px-4 py-2.5 font-medium">По умолчанию</th>
+            <th className="px-4 py-2.5 font-medium">Описание</th>
+          </tr>
+        </thead>
+        <tbody>
+          {props.map((p) => (
+            <tr key={p.name} className="border-b align-top last:border-0">
+              <td className="break-words px-4 py-2.5">{name(p)}</td>
+              <td className="break-words px-4 py-2.5 font-mono text-xs text-muted-foreground">{p.type}</td>
+              <td className="break-words px-4 py-2.5 font-mono text-xs">{p.default ?? "—"}</td>
+              <td className="whitespace-pre-line px-4 py-2.5 text-pretty">{p.doc ?? "—"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <dl className="divide-y @2xl:hidden" aria-label={label}>
+        {props.map((p) => (
+          <div key={p.name} className="flex flex-col gap-1 px-4 py-3 text-sm">
+            <dt>{name(p)}</dt>
+            <dd className="break-words font-mono text-xs text-muted-foreground">
+              {p.type}
+              {p.default !== undefined && <span className="text-foreground"> = {p.default}</span>}
+            </dd>
+            {p.doc && <dd className="whitespace-pre-line text-pretty">{p.doc}</dd>}
+          </div>
+        ))}
+      </dl>
+      {extra && <div className="border-t">{extra}</div>}
+    </div>
+  )
+}
+
 export function Mono({ children }: { children: React.ReactNode }) {
   return (
     <code className="rounded-sm bg-muted px-1 py-0.5 font-mono text-[0.85em]">{children}</code>

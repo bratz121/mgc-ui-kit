@@ -13,3 +13,9 @@ declare module "virtual:mgc-catalog" {
   const entries: { name: string; family: string; group: string; vue3: boolean; vue2: boolean }[]
   export default entries
 }
+
+declare module "virtual:mgc-props" {
+  /** Свойства компонентов @mgc/ui из типов TypeScript (vite.props.ts). */
+  const props: Record<string, { props: { name: string; type: string; required: boolean; default?: string; doc?: string }[]; inherits: string[] }>
+  export default props
+}
