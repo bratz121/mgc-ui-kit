@@ -1,5 +1,5 @@
 import * as React from "react"
-import { ArrowRightIcon, FactoryIcon } from "lucide-react"
+import { ArrowRightIcon, FactoryIcon, PlayIcon, RotateCcwIcon } from "lucide-react"
 
 import { BrandSlash } from "@/components/brand/slash"
 import { CopyButton } from "@/components/mgc/copy-button"
@@ -125,25 +125,31 @@ function Hero({ go }: { go: (id: string) => void }) {
       {/* фон — цех справа; затемнение слева держит контраст текста, на телефоне — по всей ширине */}
       <div aria-hidden className="pointer-events-none absolute inset-0 bg-sidebar/75 md:bg-transparent md:bg-linear-to-r md:from-sidebar md:from-25% md:via-sidebar/30 md:via-50% md:to-transparent" />
       <div className="relative flex flex-col gap-8 p-6 md:p-10 xl:p-12">
-        <div className="flex max-w-3xl flex-col gap-5">
-          <p className="text-sm text-muted-foreground">Дизайн-система платформы «Производственный контур» · версия {__KIT_VERSION__}</p>
-          <h1 id="home-title" className="flex items-baseline gap-3 text-3xl font-semibold tracking-tight text-balance md:text-5xl">
-            <BrandSlash />
-            <span>Один UI-кит для всех систем производства</span>
-          </h1>
-          <p className="max-w-2xl text-base text-pretty text-muted-foreground md:text-lg">
-            Компоненты, токены и правила для Андона, ТОиР, отчётов и всех модулей платформы.
-            Работает на мониторе, планшете и терминале в цехе — в перчатках, днём и в ночную смену.
-          </p>
-          <div className="flex flex-wrap gap-3">
-            <Button size="lg" onClick={() => go("component-catalog")}>
-              Все компоненты <ArrowRightIcon data-icon="inline-end" />
-            </Button>
-            <Button size="lg" variant="outline" onClick={() => go("install")}>Установка</Button>
+        {/* текст слева, ролик — экран в цеху справа; в узкой шапке ролик встаёт под текст */}
+        <div className="@container">
+          <div className="grid gap-8 @min-[60rem]:grid-cols-[minmax(0,1fr)_26rem] @min-[60rem]:items-center @min-[60rem]:gap-10">
+          <div className="flex max-w-3xl min-w-0 flex-col gap-5">
+            <p className="text-sm text-muted-foreground">Дизайн-система платформы «Производственный контур» · версия {__KIT_VERSION__}</p>
+            <h1 id="home-title" className="flex items-baseline gap-3 text-3xl font-semibold tracking-tight text-balance md:text-5xl">
+              <BrandSlash />
+              <span>Один UI-кит для всех систем производства</span>
+            </h1>
+            <p className="max-w-2xl text-base text-pretty text-muted-foreground md:text-lg">
+              Компоненты, токены и правила для Андона, ТОиР, отчётов и всех модулей платформы.
+              Работает на мониторе, планшете и терминале в цехе — в перчатках, днём и в ночную смену.
+            </p>
+            <div className="flex flex-wrap gap-3">
+              <Button size="lg" onClick={() => go("component-catalog")}>
+                Все компоненты <ArrowRightIcon data-icon="inline-end" />
+              </Button>
+              <Button size="lg" variant="outline" onClick={() => go("install")}>Установка</Button>
+            </div>
+            <div className="flex max-w-xl min-w-0 items-center gap-2 rounded-lg border bg-background/40 py-1 pr-1 pl-3">
+              <code className="min-w-0 flex-1 truncate font-mono text-sm text-muted-foreground" title={install}>{install}</code>
+              <CopyButton text={install} label="Скопировать команду установки" variant="ghost" size="icon-sm" />
+            </div>
           </div>
-          <div className="flex max-w-xl min-w-0 items-center gap-2 rounded-lg border bg-background/40 py-1 pr-1 pl-3">
-            <code className="min-w-0 flex-1 truncate font-mono text-sm text-muted-foreground" title={install}>{install}</code>
-            <CopyButton text={install} label="Скопировать команду установки" variant="ghost" size="icon-sm" />
+          <KitVideo />
           </div>
         </div>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-5 border-t pt-6 sm:grid-cols-3 lg:grid-cols-5">
@@ -279,26 +285,56 @@ function LiveScreen({ go, pages }: { go: (id: string) => void; pages: ShowcasePa
 }
 
 /**
- * Ролик о ките (30 с, со звуком). Запуск — по клику: до него грузится только обложка, страница не тяжелеет.
+ * Ролик о ките (30 с, со звуком) — экран в цеху справа в шапке. До клика грузится только обложка;
+ * клик запускает видео на месте, со звуком, — окно не нужно. Досмотрел — снова обложка и «Смотреть ещё раз».
  * Файлы — public/video: веб-версия 1080p из рендера в Motion Design/mgc-ui/out (ffmpeg, H.264 + AAC, faststart).
  */
 function KitVideo() {
   const src = (file: string) => `${import.meta.env.BASE_URL}video/${file}`
+  const ref = React.useRef<HTMLVideoElement>(null)
+  const [state, setState] = React.useState<"idle" | "playing" | "ended">("idle")
+  const play = () => {
+    const video = ref.current
+    if (!video) return
+    if (video.ended) video.currentTime = 0
+    // play() — прямо в обработчике клика: так браузер разрешает звук
+    video.play().then(() => setState("playing"), () => setState("idle"))
+  }
+  const started = state === "playing"
   return (
-    <DocSection title="Кит за 30 секунд" description="Короткий ролик: компоненты, модули платформы и как подключить. Со звуком.">
+    <figure className="relative isolate m-0 w-full max-w-xl min-w-0">
       <video
-        controls
+        ref={ref}
+        controls={started}
         preload="none"
         playsInline
         poster={src("mgc-ui-kit-poster.jpg")}
         aria-label="Ролик о UI-ките MGC GROUP"
-        className="aspect-video w-full max-w-5xl rounded-xl border bg-black"
+        onEnded={() => setState("ended")}
+        className="block aspect-video w-full rounded-xl border border-sidebar-border bg-sidebar shadow-[0_24px_48px_-16px_rgb(0_0_0/0.6)]"
       >
         <source src={src("mgc-ui-kit.mp4")} type="video/mp4" />
         <track kind="captions" srcLang="ru" label="Русский" src={src("mgc-ui-kit.ru.vtt")} />
         Браузер не показывает видео — <a href={src("mgc-ui-kit.mp4")}>скачайте ролик</a>.
       </video>
-    </DocSection>
+      {!started && (
+        <button
+          type="button"
+          onClick={play}
+          className="group absolute inset-0 flex items-end rounded-xl bg-linear-to-t from-sidebar/85 via-sidebar/10 to-transparent p-3 text-left sm:p-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/60 md:p-5"
+        >
+          <span className="flex items-center gap-3 transition-transform duration-150 ease-out group-active:scale-[0.97] motion-reduce:transition-none">
+            <span className="grid size-10 shrink-0 sm:size-11 place-items-center rounded-full bg-foreground text-background shadow-[0_6px_16px_-4px_rgb(0_0_0/0.5)] transition-transform duration-200 ease-out group-hover:scale-105 motion-reduce:transition-none">
+              {state === "ended" ? <RotateCcwIcon className="size-5" /> : <PlayIcon className="ml-0.5 size-5 fill-current" />}
+            </span>
+            <span className="flex flex-col">
+              <span className="font-medium">{state === "ended" ? "Смотреть ещё раз" : "Смотреть ролик"}</span>
+              <span className="text-sm text-muted-foreground tabular-nums max-sm:sr-only">0:30 · со звуком</span>
+            </span>
+          </span>
+        </button>
+      )}
+    </figure>
   )
 }
 
@@ -307,7 +343,6 @@ export function HomePage({ go, pages }: { go: (id: string) => void; pages: Showc
   return (
     <div className="mx-auto flex w-full max-w-[96rem] flex-col gap-12 px-4 py-6 md:px-8 md:py-8">
       <Hero go={go} />
-      <KitVideo />
       <LiveScreen go={go} pages={pages} />
 
       <DocSection title="Содержание" description="Поиск по всем страницам и компонентам — Ctrl + K.">
