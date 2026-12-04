@@ -19,6 +19,7 @@ import { StatCard } from "@/components/mgc/stat-card"
 const WEEK_LABELS = ["нед 41", "нед 42", "нед 43", "нед 44", "нед 45", "нед 46", "нед 47", "нед 48"]
 const SHIFT_LABELS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс", "Пн"]
 import { StatusBadge, STATUS_LIST } from "@/components/mgc/status-badge"
+import { rules, useForm } from "@/components/mgc/use-form"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -60,6 +61,109 @@ const LINES = [
   { label: "Окрасочный цех", value: "paint" },
   { label: "Сварочный участок", value: "weld" },
 ]
+
+const AREAS = [
+  { label: "Выберите участок", value: null },
+  { label: "Прессовый цех", value: "press" },
+  { label: "Сварочный участок", value: "weld" },
+  { label: "Окрасочный цех", value: "paint" },
+]
+/** Номер, который «сервер» считает занятым: так показана ошибка после отправки. */
+const TAKEN_SERIAL = "ПР-0001"
+
+const VALIDATED_CODE = `const form = useForm({
+  initial: { serial: "", area: null, downtime: "", details: "", stopped: false },
+  rules: {
+    serial: [rules.required("Укажите инвентарный номер"), rules.pattern(/^[А-Я]{2}-\\d{4}$/, "Формат: две буквы, дефис, четыре цифры — ПР-0042")],
+    area: [rules.required("Выберите участок")],
+    downtime: [rules.required("Укажите простой"), rules.integer(), rules.min(0), rules.max(1440, "Не больше суток — 1 440 мин")],
+    details: [rules.minLength(10), rules.maxLength(500)],
+  },
+})
+
+<form onSubmit={form.submit(async (values) => {
+  const res = await api.create(values)
+  if (res.conflict) form.setErrors({ serial: "Номер уже занят" })
+})} noValidate>
+  <Field data-invalid={!!form.errors.serial || undefined}>
+    <FieldLabel htmlFor="serial">Инвентарный номер</FieldLabel>
+    <Input {...form.field("serial")} />
+    <FieldError id={form.errorId("serial")}>{form.errors.serial}</FieldError>
+  </Field>
+  …
+</form>`
+
+function ValidatedRequestForm() {
+  const form = useForm({
+    initial: { serial: "", area: null as string | null, downtime: "", details: "", stopped: false },
+    rules: {
+      serial: [rules.required("Укажите инвентарный номер"), rules.pattern(/^[А-Я]{2}-\d{4}$/, "Формат: две буквы, дефис, четыре цифры — ПР-0042")],
+      area: [rules.required("Выберите участок")],
+      downtime: [rules.required("Укажите простой"), rules.integer(), rules.min(0), rules.max(1440, "Не больше суток — 1 440 мин")],
+      details: [rules.minLength(10), rules.maxLength(500)],
+    },
+    id: (name) => `vf-${name}`,
+  })
+  const invalid = (name: keyof typeof form.errors) => (form.errors[name] ? true : undefined)
+  const onSubmit = form.submit((values) => {
+    // в приложении здесь запрос; сервер может отклонить то, что форма проверить не может
+    if (values.serial === TAKEN_SERIAL) {
+      form.setErrors({ serial: "Номер уже занят — проверьте табличку на оборудовании" })
+      document.getElementById("vf-serial")?.focus()
+      return
+    }
+    toast.success("Заявка создана", { description: `${values.serial} · простой ${Number(values.downtime).toLocaleString("ru-RU")} мин` })
+    form.reset()
+  })
+  return (
+    <form className="max-w-xl" onSubmit={onSubmit} noValidate aria-label="Заявка с проверкой">
+      <FieldGroup>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field data-invalid={invalid("serial")}>
+            <FieldLabel htmlFor="vf-serial">Инвентарный номер</FieldLabel>
+            <Input {...form.field("serial")} placeholder="ПР-0042" autoComplete="off" />
+            <FieldError id={form.errorId("serial")}>{form.errors.serial}</FieldError>
+          </Field>
+          <Field data-invalid={invalid("area")}>
+            <FieldLabel htmlFor="vf-area">Участок</FieldLabel>
+            <Select items={AREAS} value={form.values.area} onValueChange={(v) => form.set("area", v as string | null)} onOpenChange={(open) => { if (!open) form.touch("area") }}>
+              <SelectTrigger id="vf-area" className="w-full" aria-invalid={invalid("area")} aria-describedby={form.errors.area ? form.errorId("area") : undefined}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {AREAS.map((a) => <SelectItem key={a.label} value={a.value}>{a.label}</SelectItem>)}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+            <FieldError id={form.errorId("area")}>{form.errors.area}</FieldError>
+          </Field>
+        </div>
+        <Field data-invalid={invalid("downtime")}>
+          <FieldLabel htmlFor="vf-downtime">Простой</FieldLabel>
+          <InputGroup>
+            <InputGroupInput {...form.field("downtime")} inputMode="numeric" />
+            <InputGroupAddon align="inline-end"><InputGroupText>мин</InputGroupText></InputGroupAddon>
+          </InputGroup>
+          <FieldError id={form.errorId("downtime")}>{form.errors.downtime}</FieldError>
+        </Field>
+        <Field data-invalid={invalid("details")}>
+          <FieldLabel htmlFor="vf-details">Описание неисправности</FieldLabel>
+          <Textarea {...form.field("details")} rows={3} placeholder="Необязательно. Если пишете — от 10 символов" />
+          <FieldError id={form.errorId("details")}>{form.errors.details}</FieldError>
+        </Field>
+        <Field orientation="horizontal">
+          <Checkbox id="vf-stopped" checked={form.values.stopped} onCheckedChange={(v) => form.set("stopped", v)} />
+          <FieldLabel htmlFor="vf-stopped" className="font-normal">Линия остановлена</FieldLabel>
+        </Field>
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="outline" onClick={() => form.reset()}>Сбросить</Button>
+          <Button type="submit">Создать заявку</Button>
+        </div>
+      </FieldGroup>
+    </form>
+  )
+}
 
 export function FormsPage() {
   return (
@@ -140,6 +244,30 @@ export function FormsPage() {
         </Example>
       </DocSection>
 
+      <DocSection
+        title="Проверка по правилам"
+        description={<>
+          <Mono>useForm</Mono> и <Mono>rules</Mono>: ошибка появляется, когда вы ушли из поля или нажали «Создать», и исчезает,
+          как только значение исправлено. При отправке фокус — на первое поле с ошибкой. Номер {TAKEN_SERIAL} «сервер» отклонит.
+        </>}
+      >
+        <Example className="block" code={VALIDATED_CODE}>
+          <ValidatedRequestForm />
+        </Example>
+        <PropsTable
+          rows={[
+            { name: "rules.required", values: "(текст?)", note: "Заполнено. Пустая строка, пробелы, пустой список и false — ошибка." },
+            { name: "rules.minLength / maxLength", values: "(n, текст?)", note: "Длина строки или списка. «Не короче 10 символов»." },
+            { name: "rules.number / integer", values: "(текст?)", note: "Число; запятая — тоже разделитель." },
+            { name: "rules.min / max", values: "(n, текст?)", note: "Пределы числа: «Не больше 1 440»." },
+            { name: "rules.pattern", values: "(RegExp, текст?)", note: "Формат: номера, коды, табельные." },
+            { name: "rules.email", values: "(текст?)", note: "Адрес почты." },
+            { name: "rules.sameAs", values: "(поле, текст?)", note: "Совпадает с другим полем — повтор пароля." },
+            { name: "своё правило", values: "(value, values) => true | текст", note: "Любая проверка; values — все поля формы." },
+          ]}
+        />
+      </DocSection>
+
       <DocSection title="Состояния поля">
         <Example className="grid gap-6 sm:grid-cols-3" code={`<Input placeholder="Обычное" />\n<Input disabled defaultValue="Недоступно" />\n<Input aria-invalid defaultValue="Ошибка" />`}>
           <Field><FieldLabel htmlFor="s1">Обычное</FieldLabel><Input id="s1" placeholder="Введите значение" /></Field>
@@ -153,7 +281,8 @@ export function FormsPage() {
           "Подпись над полем, коротко: «Оборудование», а не «Введите оборудование».",
           "Единицы измерения — в аддоне справа (мин, шт, кг).",
           "Ошибку пишите по-человечески и с выходом: что не так и как исправить.",
-          "Валидируйте по потере фокуса и при отправке, не на каждый символ.",
+          "Проверяйте через useForm и rules: ошибка — после ухода из поля и при отправке, не на каждый символ.",
+          "Ошибку, которую нашёл сервер, — через form.setErrors: она держится, пока поле не изменят.",
         ]}
         dont={[
           "Не используйте placeholder вместо подписи.",

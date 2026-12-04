@@ -169,6 +169,11 @@ API повторяет shadcn-vue. Отличия от React-кита в зап�
   Мета колонок та же: `label`, `align`, `mobile`, `priority`, `grow`, `filter`, `filterOptions`, `unit`.
   Серверный режим — `:row-count` и `@query-change="(query, { signal }) => …"`, виртуальная прокрутка — `virtual`
   (docs/03-components.md → DataTable); `runQuery` и тип `TableQuery` — из `@mgc/ui-vue`.
+- `useForm` и `rules` — как в React (docs/03-components.md → «Проверка формы»), без `field()`. Результат деструктурируйте
+  в `setup`: `const { values, errors, set, touch, submit, errorId } = useForm(…)`. Привязка:
+  `:model-value="values.serial" @update:model-value="set('serial', $event)" @blur="touch('serial')"`.
+  Отправка — `const onSubmit = submit(save)` и `<form novalidate @submit="onSubmit">`.
+  `FieldError` с пустым слотом ничего не выводит.
 
 ### Правки upstream (`// MGC:`)
 

@@ -106,6 +106,7 @@ export * from "../components/mgc/tag-input"
 export * from "../components/mgc/time-input"
 export * from "../components/mgc/timeline"
 export * from "../components/mgc/tree-view"
+export * from "../components/mgc/use-form"
 export * from "../components/mgc/workflow-controls"
 export * from "../components/mgc/workflow-records"
 

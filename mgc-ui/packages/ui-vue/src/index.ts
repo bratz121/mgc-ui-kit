@@ -88,6 +88,8 @@ export * from "./mgc/extra"
 /* Утилиты */
 export { cn } from "./lib/utils"
 export { useIsMobile } from "./lib/use-mobile"
+export { useForm, type UseFormOptions } from "./lib/use-form"
+export { isEmpty, rules, validateField, validateForm, type FormErrors, type FormRules, type Rule } from "@kit/components/mgc/form-core"
 
 // Состояния и подтверждения, окно входа и лоадер модуля (перенос с React, 0.14)
 export * from "./mgc/states"

@@ -276,6 +276,53 @@ export const buttonVariants = cva("…", { variants: { variant: {…}, size: {�
 - Единицы измерения и иконки — `InputGroup` + `InputGroupAddon` (не абсолютное позиционирование).
 - **Select (Base UI)** требует проп `items`; плейсхолдер — элемент `{ label, value: null }`.
 
+### Проверка формы: `useForm` и `rules` — `components/mgc/use-form.ts`
+Правила полей, как `rules` у Vuetify. Логика — в ядре `form-core.ts`, одном для React, Vue 3 и Vue 2.
+
+- **Когда видна ошибка.** После ухода из поля (`touch`) или после попытки отправить. Пока пользователь печатает
+  в первый раз — молчим. Показанная ошибка исчезает сразу, как только значение исправлено.
+- **Отправка.** `submit(onValid)` показывает все ошибки и переводит фокус на первое поле с ошибкой.
+  `onValid` вызывается только без ошибок. Форма — `noValidate`, чтобы браузер не показывал свои подсказки.
+- **Ошибка сервера.** `setErrors({ serial: "Номер уже занят" })` держится, пока поле не изменят, и не даёт отправить.
+- **Связь с полем.** `aria-invalid` на контроле, `aria-describedby` → `id` у `FieldError` (`errorId(name)`).
+  Экранный диктор читает ошибку вместе с подписью.
+- Для длинной формы добавьте сверху `FormErrorSummary` со списком ошибок: каждая ведёт к своему полю.
+
+```tsx
+const form = useForm({
+  initial: { serial: "", downtime: "" },
+  rules: {
+    serial: [rules.required("Укажите инвентарный номер"), rules.pattern(/^[А-Я]{2}-\d{4}$/, "Формат ПР-0042")],
+    downtime: [rules.required(), rules.integer(), rules.min(0), rules.max(1440)],
+  },
+})
+<form onSubmit={form.submit(save)} noValidate>
+  <Field data-invalid={!!form.errors.serial || undefined}>
+    <FieldLabel htmlFor="serial">Инвентарный номер</FieldLabel>
+    <Input {...form.field("serial")} />
+    <FieldError id={form.errorId("serial")}>{form.errors.serial}</FieldError>
+  </Field>
+</form>
+```
+
+| Что | Назначение |
+|---|---|
+| `values`, `errors` | Значения; ошибки, которые пора показать |
+| `set(name, value)`, `touch(name)` | Изменить значение; отметить, что из поля ушли |
+| `field(name)` | Только React: `id`, `name`, `value`, `onChange`, `onBlur`, `aria-*` для `Input` и `Textarea`. Для `Select` и `Checkbox` — `set`/`touch` |
+| `submit(onValid)` | Обработчик отправки |
+| `setErrors`, `reset`, `valid`, `submitted`, `errorId` | Ошибки сервера, сброс, «ошибок нет», была отправка, `id` для `FieldError` |
+| опция `id` | `id` контрола по имени поля (по умолчанию — имя): туда уходит фокус |
+
+**Правила.** Все, кроме `required`, пропускают пустое значение: необязательное поле можно оставить пустым.
+Последний аргумент — свой текст ошибки.
+- `required` — пустая строка, пробелы, пустой список и `false` считаются незаполненными;
+- `minLength`, `maxLength`;
+- `number`, `integer` — запятая тоже разделитель;
+- `min`, `max`, `pattern`, `email`, `sameAs(поле)`.
+
+Своё правило — функция `(value, values) => true | "текст ошибки"`.
+
 ## Выбор: Checkbox, RadioGroup, Switch, ToggleGroup, Tabs
 | Компонент | Когда |
 |---|---|
