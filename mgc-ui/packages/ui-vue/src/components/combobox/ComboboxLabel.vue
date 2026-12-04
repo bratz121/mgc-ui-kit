@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { combobox as comboboxClasses } from "@kit/recipes/combobox"
 import { ComboboxLabel } from "reka-ui"
 import type { HTMLAttributes } from "vue"
 
@@ -8,5 +9,5 @@ const props = defineProps<{ class?: HTMLAttributes["class"] }>()
 </script>
 
 <template>
-  <ComboboxLabel data-slot="combobox-label" :class="cn('px-2 py-1.5 text-xs text-muted-foreground', props.class)"><slot /></ComboboxLabel>
+  <ComboboxLabel data-slot="combobox-label" :class="cn(comboboxClasses.label, props.class)"><slot /></ComboboxLabel>
 </template>

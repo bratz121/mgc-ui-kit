@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { crossNav } from "@kit/recipes/cross-nav"
 import { ExternalLinkIcon } from "@lucide/vue"
 
 import ModuleTile from "./ModuleTile.vue"
@@ -11,7 +12,7 @@ defineSlots<{ status?(p: { item: Rec }): unknown }>()
 </script>
 
 <template>
-  <ul class="flex flex-col divide-y rounded-xl border bg-card">
+  <ul :class="crossNav.relatedRecords">
     <li v-for="it in props.items" :key="`${it.module}-${it.title}`">
       <a
         :href="it.href ?? '#'"

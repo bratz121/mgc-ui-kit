@@ -1,4 +1,5 @@
 <script setup lang="ts" generic="TData">
+import { platformHeader } from "@kit/recipes/platform-header"
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -355,7 +356,7 @@ function openOnKey(e: KeyboardEvent, row: TData) {
 
       <Button v-if="filtered" variant="ghost" @click="reset">Сбросить<XIcon data-icon="inline-end" /></Button>
 
-      <div class="ml-auto flex items-center gap-2">
+      <div :class="platformHeader.actions">
         <DropdownMenu>
           <DropdownMenuTrigger as-child>
             <Button variant="outline">

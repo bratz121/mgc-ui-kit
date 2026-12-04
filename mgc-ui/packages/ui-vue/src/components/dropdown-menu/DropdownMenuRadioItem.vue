@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { dropdownMenu } from "@kit/recipes/dropdown-menu"
 import { CheckIcon } from "@lucide/vue"
 import { DropdownMenuItemIndicator, DropdownMenuRadioItem } from "reka-ui"
 import type { HTMLAttributes } from "vue"
@@ -21,7 +22,7 @@ const props = defineProps<{ value: string; disabled?: boolean; class?: HTMLAttri
       )
     "
   >
-    <span class="pointer-events-none absolute right-2 flex items-center justify-center" data-slot="dropdown-menu-radio-item-indicator">
+    <span :class="dropdownMenu.itemIndicator" data-slot="dropdown-menu-radio-item-indicator">
       <DropdownMenuItemIndicator>
         <CheckIcon />
       </DropdownMenuItemIndicator>

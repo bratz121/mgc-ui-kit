@@ -1,6 +1,8 @@
 import * as React from "react"
 import { cn } from "cn"
 
+import { table as tableClasses } from "@/recipes/table"
+
 function Table({
   className,
   containerClassName,
@@ -27,13 +29,13 @@ function Table({
       role={scrollable ? "region" : undefined}
       aria-label={scrollable ? "Таблица, прокрутка по горизонтали" : undefined}
       className={cn(
-        "relative w-full overflow-x-auto rounded-[inherit] outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+        tableClasses.container,
         containerClassName
       )}
     >
       <table
         data-slot="table"
-        className={cn("group/table w-full caption-bottom text-sm", className)}
+        className={cn(tableClasses.root, className)}
         {...props}
       />
     </div>
@@ -65,7 +67,7 @@ function TableFooter({ className, ...props }: React.ComponentProps<"tfoot">) {
     <tfoot
       data-slot="table-footer"
       className={cn(
-        "border-t bg-muted/50 font-medium [&>tr]:last:border-b-0",
+        tableClasses.footer,
         className
       )}
       {...props}
@@ -79,7 +81,7 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
       data-slot="table-row"
       className={cn(
         // MGC: выбранная строка — нейтральная подложка --selected, темнее ховера
-        "border-b transition-colors hover:bg-muted/60 has-aria-expanded:bg-muted/60 data-[state=selected]:bg-selected data-[state=selected]:hover:bg-selected",
+        tableClasses.row,
         className
       )}
       {...props}
@@ -95,7 +97,7 @@ function TableHead({ className, scope = "col", ...props }: React.ComponentProps<
       scope={scope}
       className={cn(
         // MGC: шапка — 13px обычным регистром (читается в цеху; одинаково в Table и DataTable), отступы 12px, крайние 16px
-        "h-10 bg-muted/60 px-3 text-left align-middle text-[13px] font-medium whitespace-nowrap text-muted-foreground first:pl-4 last:pr-4 group-data-[density=compact]/table:h-9 [&:has([role=checkbox])]:w-10 [&:has([role=checkbox])]:pr-0",
+        tableClasses.head,
         className
       )}
       {...props}
@@ -109,7 +111,7 @@ function TableCell({ className, ...props }: React.ComponentProps<"td">) {
       data-slot="table-cell"
       className={cn(
         // MGC: плотность — data-density на <table>: comfortable (по умолчанию в DataTable, 15px) / default / compact (14px)
-        "px-3 py-2.5 align-middle whitespace-nowrap first:pl-4 last:pr-4 group-data-[density=comfortable]/table:py-3.5 group-data-[density=comfortable]/table:text-[15px] group-data-[density=compact]/table:py-1.5 [&:has([role=checkbox])]:pr-0",
+        tableClasses.cell,
         className
       )}
       {...props}

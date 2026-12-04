@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { resizable as resizableClasses } from "@kit/recipes/resizable"
 import { SplitterResizeHandle } from "reka-ui"
 import { inject, ref, type HTMLAttributes } from "vue"
 
@@ -26,6 +27,6 @@ const orientation = inject(RESIZABLE_KEY, ref("horizontal" as const))
       )
     "
   >
-    <div v-if="props.withHandle" :class="cn('z-10 flex h-6 w-1 shrink-0 rounded-lg bg-border', orientation === 'vertical' && 'rotate-90')" />
+    <div v-if="props.withHandle" :class="cn(resizableClasses.handle, orientation === 'vertical' && 'rotate-90')" />
   </SplitterResizeHandle>
 </template>

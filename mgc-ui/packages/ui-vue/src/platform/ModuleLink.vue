@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { crossNav } from "@kit/recipes/cross-nav"
 import { ExternalLinkIcon } from "@lucide/vue"
 import type { HTMLAttributes } from "vue"
 
@@ -18,13 +19,13 @@ const props = withDefaults(defineProps<{ module: PlatformModuleKey; href?: strin
     :data-module="props.module"
     :class="
       cn(
-        'group inline-flex max-w-full items-center gap-2 rounded-lg border bg-card py-1.5 pr-2.5 pl-1.5 text-sm transition-colors outline-none hover:border-foreground/30 hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50',
+        crossNav.moduleLink,
         props.class
       )
     "
   >
     <ModuleTile :module-key="props.module" class="size-7 [&_img]:size-7" />
-    <span class="flex min-w-0 flex-col leading-tight">
+    <span :class="crossNav.linkText">
       <span class="truncate text-[11px] text-muted-foreground">{{ PLATFORM_MODULES[props.module].name }}</span>
       <span class="truncate font-medium group-hover:underline"><slot /></span>
     </span>

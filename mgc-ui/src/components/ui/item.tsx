@@ -4,6 +4,8 @@ import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 
+import { item as itemClasses } from "@/recipes/item"
+
 
 // MGC: внутри ItemGroup (role=list) элементы получают role=listitem
 const ItemGroupContext = React.createContext(false)
@@ -15,7 +17,7 @@ function ItemGroup({ className, ...props }: React.ComponentProps<"div">) {
         role="list"
         data-slot="item-group"
         className={cn(
-          "group/item-group flex w-full flex-col gap-4 has-data-[size=sm]:gap-2.5 has-data-[size=xs]:gap-2",
+          itemClasses.group,
           className
         )}
         {...props}
@@ -30,14 +32,14 @@ function ItemSeparator({ className, ...props }: React.ComponentProps<"div">) {
     <div
       role="none"
       data-slot="item-separator"
-      className={cn("my-2 h-px w-full shrink-0 bg-border", className)}
+      className={cn(itemClasses.separator, className)}
       {...props}
     />
   )
 }
 
 const itemVariants = cva(
-  "group/item flex w-full flex-wrap items-center rounded-lg border text-sm transition-colors duration-100 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 [a]:transition-colors [a]:hover:bg-muted",
+  itemClasses.base,
   {
     variants: {
       variant: {
@@ -48,7 +50,7 @@ const itemVariants = cva(
       size: {
         default: "gap-2.5 px-3 py-2.5",
         sm: "gap-2.5 px-3 py-2.5",
-        xs: "gap-2 px-2.5 py-2 in-data-[slot=dropdown-menu-content]:p-0",
+        xs: itemClasses.sizeXs,
       },
     },
     defaultVariants: {
@@ -85,14 +87,14 @@ function Item({
 }
 
 const itemMediaVariants = cva(
-  "flex shrink-0 items-center justify-center gap-2 group-has-data-[slot=item-description]/item:translate-y-0.5 group-has-data-[slot=item-description]/item:self-start [&_svg]:pointer-events-none",
+  itemClasses.mediaBase,
   {
     variants: {
       variant: {
         default: "bg-transparent",
         icon: "[&_svg:not([class*='size-'])]:size-4",
         image:
-          "size-10 overflow-hidden rounded-sm group-data-[size=sm]/item:size-8 group-data-[size=xs]/item:size-6 [&_img]:size-full [&_img]:object-cover",
+          itemClasses.mediaVariantImage,
       },
     },
     defaultVariants: {
@@ -121,7 +123,7 @@ function ItemContent({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="item-content"
       className={cn(
-        "flex flex-1 flex-col gap-1 group-data-[size=xs]/item:gap-0 [&+[data-slot=item-content]]:flex-none",
+        itemClasses.content,
         className
       )}
       {...props}
@@ -134,7 +136,7 @@ function ItemTitle({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="item-title"
       className={cn(
-        "line-clamp-1 flex w-fit items-center gap-2 text-sm leading-snug font-medium underline-offset-4",
+        itemClasses.title,
         className
       )}
       {...props}
@@ -147,7 +149,7 @@ function ItemDescription({ className, ...props }: React.ComponentProps<"p">) {
     <p
       data-slot="item-description"
       className={cn(
-        "line-clamp-2 text-left text-sm leading-normal font-normal text-muted-foreground group-data-[size=xs]/item:text-xs [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary",
+        itemClasses.description,
         className
       )}
       {...props}
@@ -170,7 +172,7 @@ function ItemHeader({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="item-header"
       className={cn(
-        "flex basis-full items-center justify-between gap-2",
+        itemClasses.header,
         className
       )}
       {...props}
@@ -183,7 +185,7 @@ function ItemFooter({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="item-footer"
       className={cn(
-        "flex basis-full items-center justify-between gap-2",
+        itemClasses.header,
         className
       )}
       {...props}

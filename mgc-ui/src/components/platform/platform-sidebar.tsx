@@ -49,6 +49,8 @@ import {
 import { PLATFORM_MODULES, type PlatformModuleKey } from "./modules"
 import { VersionBadge, type VersionInfo } from "./version-badge"
 
+import { platformSidebar } from "@/recipes/platform-sidebar"
+
 /*
  * Боковое меню платформы «Производственный контур».
  * Структура — как в SideBar.vue текущих проектов:
@@ -114,7 +116,7 @@ export function ModuleTile({
       <span
         aria-hidden
         className={cn(
-          "flex size-8 shrink-0 items-center justify-center rounded-[8px] bg-tile-placeholder",
+          platformSidebar.moduleTile,
           className
         )}
       >
@@ -161,12 +163,12 @@ function CountPill({
   return (
     <span
       className={cn(
-        "inline-flex h-5 min-w-6 shrink-0 items-center justify-center rounded-md px-1.5 text-xs font-medium tabular-nums",
+        platformSidebar.countPill,
         tone === "overdue"
           ? "bg-destructive text-destructive-foreground"
           : tone === "attention"
             ? "bg-sidebar-primary text-sidebar-primary-foreground"
-            : "text-sidebar-foreground/80 ring-1 ring-sidebar-border ring-inset",
+            : platformSidebar.countPillQuiet,
         className
       )}
     >
@@ -206,12 +208,12 @@ function Branch({ last }: { last: boolean }) {
     <>
       <span
         aria-hidden
-        className="pointer-events-none absolute top-0 left-0 h-4.5 w-3 rounded-bl-[7px] border-b border-l border-sidebar-foreground/15"
+        className={platformSidebar.branchCorner}
       />
       {!last && (
         <span
           aria-hidden
-          className="pointer-events-none absolute top-4.5 bottom-0 left-0 border-l border-sidebar-foreground/15"
+          className={platformSidebar.branchLine}
         />
       )}
     </>
@@ -743,7 +745,7 @@ export function PlatformSidebar({
               }
             >
               <Avatar className="size-10">
-                <AvatarFallback className="bg-muted text-sm font-semibold text-foreground">
+                <AvatarFallback className={platformSidebar.avatarFallback}>
                   {initialsOf(user.name ?? user.login)}
                 </AvatarFallback>
               </Avatar>
@@ -777,9 +779,9 @@ export function PlatformSidebar({
             </DropdownMenuContent>
           </DropdownMenu>
         ) : (
-          <div className="flex items-center gap-2.5 rounded-xl bg-sidebar-accent/70 p-2 ring-1 ring-sidebar-border">
+          <div className={platformSidebar.user}>
             <Avatar className="size-10">
-              <AvatarFallback className="bg-muted text-sm font-semibold text-foreground">
+              <AvatarFallback className={platformSidebar.avatarFallback}>
                 {initialsOf(user.name ?? user.login)}
               </AvatarFallback>
             </Avatar>

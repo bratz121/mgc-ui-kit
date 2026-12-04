@@ -7,6 +7,8 @@ import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitl
 import { MODULES_WITH_ACCENT, PLATFORM_MODULES, type PlatformModuleKey } from "./modules"
 import { ModuleTile } from "./platform-sidebar"
 
+import { crossNav } from "@/recipes/cross-nav"
+
 /*
  * Навигация внутри приложения и между приложениями платформы.
  * Спецификация: docs/04-patterns.md → «Навигация».
@@ -36,7 +38,7 @@ export function ModuleSwitcher({
           <PopoverTitle>Приложения платформы</PopoverTitle>
           <PopoverDescription>Открываются в новой вкладке</PopoverDescription>
         </PopoverHeader>
-        <div className="grid grid-cols-2 gap-1 sm:grid-cols-3">
+        <div className={crossNav.switcherGrid}>
           {list.map((k) => {
             const m = PLATFORM_MODULES[k]
             const on = k === current
@@ -55,7 +57,7 @@ export function ModuleSwitcher({
                   }
                 }}
                 className={cn(
-                  "flex min-h-20 flex-col items-center justify-center gap-1.5 rounded-lg p-2 text-center text-xs leading-tight transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
+                  crossNav.switcherTile,
                   on && "bg-selected font-medium text-foreground"
                 )}
               >
@@ -92,12 +94,12 @@ export function ModuleLink({
       rel="noopener noreferrer"
       data-module={module}
       className={cn(
-        "group inline-flex max-w-full items-center gap-2 rounded-lg border bg-card py-1.5 pr-2.5 pl-1.5 text-sm transition-colors outline-none hover:border-foreground/30 hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
+        crossNav.moduleLink,
         className
       )}
     >
       <ModuleTile moduleKey={module} className="size-7 [&_img]:size-7" />
-      <span className="flex min-w-0 flex-col leading-tight">
+      <span className={crossNav.linkText}>
         <span className="truncate text-[11px] text-muted-foreground">{m.name}</span>
         <span className="truncate font-medium group-hover:underline">{children}</span>
       </span>
@@ -114,7 +116,7 @@ export function RelatedRecords({
   items: { module: PlatformModuleKey; title: string; meta?: string; href?: string; status?: React.ReactNode }[]
 }) {
   return (
-    <ul className="flex flex-col divide-y rounded-xl border bg-card">
+    <ul className={crossNav.relatedRecords}>
       {items.map((it) => (
         <li key={`${it.module}-${it.title}`}>
           <a

@@ -187,7 +187,9 @@ API повторяет shadcn-vue. Отличия от React-кита в зап�
 
 ### Перенос компонента
 
-1. Взять компонент shadcn-vue (Reka) и заменить классы на классы React-компонента кита, вместе с правками `// MGC:`.
+1. Взять компонент shadcn-vue (Reka) и подключить классы из рецепта кита: `import { card } from "@kit/recipes/card"`
+   ([03-components.md](03-components.md) → «Рецепты классов»). Рецепта нет — сначала вынести классы React-компонента в `src/recipes`,
+   а не копировать строку: копию поймает `npm run test:parity`.
    `data-open` / `data-closed` (Base UI) → `data-[state=open]` / `data-[state=closed]` (Reka).
    CSS-переменные позиционирования `--anchor-width` / `--available-height` → `--reka-*`.
 2. Простые части без логики (`CardTitle`, `TableRow`) — через `slotComponent()` из `src/lib/simple.ts`.

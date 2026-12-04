@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { command as commandClasses } from "@kit/recipes/command"
 import { CheckIcon } from "@lucide/vue"
 import { ListboxItem } from "reka-ui"
 import { computed, inject, onBeforeUnmount, watchEffect, type HTMLAttributes } from "vue"
@@ -45,6 +46,6 @@ onBeforeUnmount(() => {
     @select="emit('select', props.value)"
   >
     <slot />
-    <CheckIcon v-if="props.checked !== undefined" class="ml-auto opacity-0 group-has-data-[slot=command-shortcut]/command-item:hidden group-data-[checked=true]/command-item:opacity-100" />
+    <CheckIcon v-if="props.checked !== undefined" :class="commandClasses.item" />
   </ListboxItem>
 </template>

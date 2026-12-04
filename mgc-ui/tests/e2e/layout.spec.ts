@@ -28,7 +28,8 @@ for (const theme of THEMES) {
         }
         for (const card of document.querySelectorAll("main [data-slot=card], main .rounded-xl")) {
           const cr = card.getBoundingClientRect()
-          if (!cr.width) continue
+          // карточка, которая прокручивается сама (таблица в рамке), — содержимое шире неё по замыслу
+          if (!cr.width || getComputedStyle(card).overflowX !== "visible") continue
           for (const e of card.querySelectorAll("*")) {
             const r = e.getBoundingClientRect()
             if (!(r.right > cr.right + 2 || r.left < cr.left - 2) || !visible(e)) continue

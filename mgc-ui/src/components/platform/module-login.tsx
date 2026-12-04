@@ -17,6 +17,8 @@ import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
 import { PLATFORM_MODULES, type PlatformModuleKey } from "./modules"
 
+import { moduleLogin } from "@/recipes/module-login"
+
 export type ModuleLoginValues = { login: string; password: string }
 
 export type ModuleLoginProps = {
@@ -47,7 +49,7 @@ function GlowLines() {
     { d: "M560 620 C 760 510, 900 385, 1070 235", w: 20, o: 0.7 },
   ]
   return (
-    <svg aria-hidden viewBox="0 0 1024 572" preserveAspectRatio="xMidYMid slice" className="pointer-events-none absolute inset-0 size-full stroke-module-mark">
+    <svg aria-hidden viewBox="0 0 1024 572" preserveAspectRatio="xMidYMid slice" className={moduleLogin.glowLines}>
       <defs>
         <filter id="module-login-glow" x="-20%" y="-20%" width="140%" height="140%">
           <feGaussianBlur stdDeviation="9" />
@@ -97,14 +99,14 @@ export function ModuleLogin({
     <div
       data-module={moduleKey}
       data-slot="module-login"
-      className={cn("dark relative isolate flex min-h-svh w-full items-center justify-center overflow-hidden bg-black p-4 text-foreground", className)}
+      className={cn(moduleLogin.root, className)}
     >
       <GlowLines />
       {/* мягкое свечение по центру, как в образце */}
-      <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_45%,color-mix(in_oklch,var(--module-mark)_18%,transparent),transparent_55%)]" />
+      <div aria-hidden className={moduleLogin.glow} />
 
       {support && (
-        <div className="absolute top-4 right-4 z-10 flex flex-col items-center gap-0.5">
+        <div className={moduleLogin.support}>
           <Button variant="ghost" size="icon-lg" aria-label="Информация и поддержка" onClick={() => setInfoOpen(true)}>
             <InfoIcon />
           </Button>

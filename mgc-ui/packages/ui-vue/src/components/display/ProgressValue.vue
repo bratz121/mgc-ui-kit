@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { progress as progressClasses } from "@kit/recipes/progress"
 import type { HTMLAttributes } from "vue"
 
 import { cn } from "@/lib/utils"
@@ -10,7 +11,7 @@ const { pct } = useProgress()
 </script>
 
 <template>
-  <span data-slot="progress-value" aria-hidden="true" :class="cn('ml-auto text-sm text-muted-foreground tabular-nums', props.class)">
+  <span data-slot="progress-value" aria-hidden="true" :class="cn(progressClasses.value, props.class)">
     <slot :percent="pct">{{ pct }}%</slot>
   </span>
 </template>

@@ -17,6 +17,8 @@ import {
 } from "@/components/ui/input-group"
 import { SearchIcon, CheckIcon } from "lucide-react"
 
+import { command as commandClasses } from "@/recipes/command"
+
 function Command({
   className,
   ...props
@@ -25,7 +27,7 @@ function Command({
     <CommandPrimitive
       data-slot="command"
       className={cn(
-        "flex size-full flex-col overflow-hidden rounded-xl! bg-popover p-1 text-popover-foreground",
+        commandClasses.root,
         className
       )}
       {...props}
@@ -55,7 +57,7 @@ function CommandDialog({
       </DialogHeader>
       <DialogContent
         className={cn(
-          "top-1/3 translate-y-0 overflow-hidden rounded-xl! p-0",
+          commandClasses.dialog,
           className
         )}
         showCloseButton={showCloseButton}
@@ -98,7 +100,7 @@ function CommandList({
       data-slot="command-list"
       label="Результаты" // MGC: по умолчанию cmdk ставит английское «Suggestions»
       className={cn(
-        "no-scrollbar max-h-72 scroll-py-1 overflow-x-hidden overflow-y-auto outline-none",
+        commandClasses.list,
         className
       )}
       {...props}
@@ -166,7 +168,7 @@ function CommandItem({
       {...props}
     >
       {children}
-      <CheckIcon className="ml-auto opacity-0 group-has-data-[slot=command-shortcut]/command-item:hidden group-data-[checked=true]/command-item:opacity-100" />
+      <CheckIcon className={commandClasses.item} />
     </CommandPrimitive.Item>
   )
 }

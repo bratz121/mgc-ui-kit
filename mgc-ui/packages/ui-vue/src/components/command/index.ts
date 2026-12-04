@@ -2,6 +2,8 @@ import { ListboxContent } from "reka-ui"
 
 import { slotComponent } from "@/lib/simple"
 
+import { command as commandClasses } from "@kit/recipes/command"
+
 export { default as Command } from "./Command.vue"
 export { default as CommandInput } from "./CommandInput.vue"
 export { default as CommandItem } from "./CommandItem.vue"
@@ -14,7 +16,7 @@ export const CommandList = slotComponent(
   "CommandList",
   ListboxContent,
   "command-list",
-  "no-scrollbar max-h-72 scroll-py-1 overflow-x-hidden overflow-y-auto outline-none",
+  commandClasses.list,
   { "aria-label": "Результаты" }
 )
 // MGC: role=separator недопустим внутри listbox — разделитель декоративный

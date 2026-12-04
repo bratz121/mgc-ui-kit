@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { radioGroup } from "@kit/recipes/radio-group"
 import { RadioGroupIndicator, RadioGroupItem } from "reka-ui"
 import type { HTMLAttributes } from "vue"
 
@@ -14,13 +15,13 @@ const props = defineProps<{ value: string; disabled?: boolean; class?: HTMLAttri
     :disabled="props.disabled"
     :class="
       cn(
-        'group/radio-group-item peer relative flex aspect-square size-4 shrink-0 rounded-full border border-input outline-none group-has-[:focus-visible]/field-label:ring-0 group-has-[:focus-visible]/field-label:not-data-checked:border-input after:absolute after:-inset-x-3 after:-inset-y-2 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-warning aria-invalid:ring-3 aria-invalid:ring-warning/20 aria-invalid:aria-checked:border-primary dark:bg-input/30 dark:aria-invalid:border-warning/50 dark:aria-invalid:ring-warning/40 data-checked:border-primary data-checked:bg-primary data-checked:text-primary-foreground group-has-[:focus-visible]/field-label:data-checked:border-primary dark:data-checked:bg-primary',
+        radioGroup.item,
         props.class
       )
     "
   >
-    <RadioGroupIndicator data-slot="radio-group-indicator" class="flex size-4 items-center justify-center">
-      <span class="absolute top-1/2 left-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary-foreground" />
+    <RadioGroupIndicator data-slot="radio-group-indicator" :class="radioGroup.indicator">
+      <span :class="radioGroup.dot" />
     </RadioGroupIndicator>
   </RadioGroupItem>
 </template>

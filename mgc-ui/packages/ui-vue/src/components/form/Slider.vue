@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { slider as sliderClasses } from "@kit/recipes/slider"
 import { SliderRange, SliderRoot, SliderThumb, SliderTrack } from "reka-ui"
 import { computed, useAttrs, type HTMLAttributes } from "vue"
 
@@ -45,7 +46,7 @@ const thumbLabel = (i: number) =>
   >
     <SliderTrack
       data-slot="slider-track"
-      class="relative grow overflow-hidden rounded-full bg-muted select-none data-horizontal:h-1 data-horizontal:w-full data-vertical:h-full data-vertical:w-1"
+      :class="sliderClasses.track"
     >
       <SliderRange data-slot="slider-range" class="absolute bg-primary select-none data-horizontal:h-full data-vertical:w-full" />
     </SliderTrack>

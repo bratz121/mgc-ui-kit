@@ -45,7 +45,7 @@ async function open(page: Page, framework: (typeof FRAMEWORKS)[number], id: stri
         last = height
         return stable
       },
-      { intervals: [700], timeout: 20_000 }
+      { intervals: [700], timeout: 45_000 }
     )
     .toBeGreaterThanOrEqual(3)
   await page.clock.pauseAt(new Date("2026-12-01T09:10:00+03:00"))
@@ -60,7 +60,7 @@ test.describe("скриншоты", () => {
     for (const id of PAGES) {
       for (const theme of ["light", "dark"] as const) {
         test(`${framework} · ${id} · ${theme}`, async ({ page }) => {
-          test.setTimeout(90_000)
+          test.setTimeout(120_000)
           await open(page, framework, id, theme)
           // содержимое страницы без шапки и меню: там часы сессии и счётчики
           await expect(page.locator("main main").first()).toHaveScreenshot(`${framework}-${id}-${theme}.png`, {

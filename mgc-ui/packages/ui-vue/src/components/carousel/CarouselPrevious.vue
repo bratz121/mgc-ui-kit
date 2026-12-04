@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { carousel as carouselClasses } from "@kit/recipes/carousel"
 import { ChevronLeftIcon } from "@lucide/vue"
 import type { HTMLAttributes } from "vue"
 
@@ -23,7 +24,7 @@ const { orientation, canScrollPrev, scrollPrev } = useCarousel()
     :class="
       cn(
         'absolute touch-manipulation rounded-full',
-        orientation === 'horizontal' ? 'inset-y-0 -left-12 my-auto' : '-top-12 left-1/2 -translate-x-1/2 rotate-90',
+        orientation === 'horizontal' ? 'inset-y-0 -left-12 my-auto' : carouselClasses.previous,
         props.class
       )
     "

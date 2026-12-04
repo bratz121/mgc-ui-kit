@@ -31,7 +31,7 @@ const ALLOWED = {
  * Сколько копий классов React ↔ Vue ещё осталось (перевод на рецепты идёт по одному компоненту).
  * Копий больше — ошибка: вынесите классы в src/recipes. Меньше — тоже ошибка: опустите число, чтобы копии не вернулись.
  */
-const COPIES_LIMIT = 271
+const COPIES_LIMIT = 98
 /** Строки классов, которые совпадают намеренно. Ключ — строка классов, значение — причина. */
 const ALLOWED_COPIES = {}
 
@@ -111,13 +111,14 @@ function literals(file) {
   return out
 }
 
-/** Строка классов: от 4 слов, без кириллицы, хотя бы два слова с «-» или «:» (не обычная фраза). */
+/** Строка классов: от 4 слов, без кириллицы и чисел, хотя бы два слова с «-» или «:» (не обычная фраза). */
 function classStrings(dir) {
   const found = new Map() // строка → файлы
   for (const file of sourceFiles(join(ROOT, dir))) {
     for (const text of literals(file)) {
       const words = text.trim().split(/\s+/)
-      if (words.length < 4 || words.some((w) => /[а-яё]/i.test(w)) || words.filter((w) => /[-:]/.test(w)).length < 2) continue
+      // слово-число — это не классы, а данные (пути SVG «M-40 430 C …», координаты)
+      if (words.length < 4 || words.some((w) => /[а-яё]/i.test(w) || /^-?\d/.test(w)) || words.filter((w) => /[-:]/.test(w)).length < 2) continue
       const key = words.join(" ")
       found.set(key, [...new Set([...(found.get(key) ?? []), file.slice(ROOT.length + 1).replaceAll("\\", "/")])])
     }

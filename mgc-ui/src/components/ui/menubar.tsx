@@ -22,12 +22,15 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { CheckIcon } from "lucide-react"
 
+import { menubar as menubarClasses } from "@/recipes/menubar"
+import { combobox } from "@/recipes/combobox"
+
 function Menubar({ className, ...props }: MenubarPrimitive.Props) {
   return (
     <MenubarPrimitive
       data-slot="menubar"
       className={cn(
-        "flex h-8 items-center gap-0.5 rounded-lg border p-[3px]",
+        menubarClasses.root,
         className
       )}
       {...props}
@@ -126,7 +129,7 @@ function MenubarCheckboxItem({
       checked={checked}
       {...props}
     >
-      <span className="pointer-events-none absolute left-1.5 flex size-4 items-center justify-center [&_svg:not([class*='size-'])]:size-4">
+      <span className={menubarClasses.checkMark}>
         <MenuPrimitive.CheckboxItemIndicator>
           <CheckIcon
           />
@@ -161,7 +164,7 @@ function MenubarRadioItem({
       )}
       {...props}
     >
-      <span className="pointer-events-none absolute left-1.5 flex size-4 items-center justify-center [&_svg:not([class*='size-'])]:size-4">
+      <span className={menubarClasses.checkMark}>
         <MenuPrimitive.RadioItemIndicator>
           <CheckIcon
           />
@@ -184,7 +187,7 @@ function MenubarLabel({
       data-slot="menubar-label"
       data-inset={inset}
       className={cn(
-        "px-1.5 py-1 text-sm font-medium data-inset:pl-7",
+        menubarClasses.label,
         className
       )}
       {...props}
@@ -199,7 +202,7 @@ function MenubarSeparator({
   return (
     <DropdownMenuSeparator
       data-slot="menubar-separator"
-      className={cn("-mx-1 my-1 h-px bg-border", className)}
+      className={cn(combobox.separator, className)}
       {...props}
     />
   )

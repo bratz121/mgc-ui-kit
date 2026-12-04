@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { scrollArea } from "@kit/recipes/scroll-area"
 import { ScrollAreaRoot, ScrollAreaViewport } from "reka-ui"
 import type { HTMLAttributes } from "vue"
 
@@ -13,7 +14,7 @@ const props = defineProps<{ class?: HTMLAttributes["class"]; horizontal?: boolea
   <ScrollAreaRoot data-slot="scroll-area" :class="cn('relative overflow-hidden', props.class)">
     <ScrollAreaViewport
       data-slot="scroll-area-viewport"
-      class="size-full rounded-[inherit] transition-[color,box-shadow] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-1"
+      :class="scrollArea.viewport"
     >
       <slot />
     </ScrollAreaViewport>

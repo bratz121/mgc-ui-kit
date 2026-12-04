@@ -5,6 +5,8 @@ import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 
+import { versionBadge } from "@/recipes/version-badge"
+
 /*
  * Плашка версии приложения — одна на все модули, в одном месте:
  *   последняя строка бокового меню, под пользователем — PlatformSidebar ставит её сам (проп version);
@@ -96,8 +98,8 @@ export function VersionBadge({
             type="button"
             data-app-version={version}
             className={cn(
-              "inline-flex min-h-7 items-center justify-center gap-1.5 rounded-md px-2 text-[13px] text-muted-foreground tabular-nums transition-colors outline-none hover:bg-foreground/8 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11",
-              compact && "flex-col gap-0.5 px-1 py-1 text-xs leading-tight",
+              versionBadge.root,
+              compact && versionBadge.compact,
               className
             )}
           />
@@ -106,17 +108,17 @@ export function VersionBadge({
         <span className="sr-only">Версия приложения </span>
         <span>v{version}</span>{" "}
         {env.className && (
-          <span className={cn("rounded-sm px-1.5 py-0.5 text-xs leading-none font-medium", compact && "px-1", env.className)}>
+          <span className={cn(versionBadge.env, compact && "px-1", env.className)}>
             {compact && environment === "development" ? "Разраб." : env.label}
           </span>
         )}
       </PopoverTrigger>
       <PopoverContent side={side} align={compact ? "end" : "center"} className="w-72 gap-3">
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+        <dl className={versionBadge.details}>
           {rows.map(([name, value]) => (
             <React.Fragment key={name}>
               <dt className="text-muted-foreground">{name}</dt>
-              <dd className="min-w-0 text-right font-medium break-words tabular-nums">{value}</dd>
+              <dd className={versionBadge.detailsValue}>{value}</dd>
             </React.Fragment>
           ))}
         </dl>

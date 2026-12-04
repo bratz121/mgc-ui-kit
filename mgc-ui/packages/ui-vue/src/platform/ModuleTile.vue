@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { platformSidebar } from "@kit/recipes/platform-sidebar"
 import { computed, type HTMLAttributes } from "vue"
 
 import { cn } from "@/lib/utils"
@@ -13,7 +14,7 @@ const m = computed(() => PLATFORM_MODULES[props.moduleKey])
   <span
     v-if="!m.icon"
     aria-hidden="true"
-    :class="cn('flex size-8 shrink-0 items-center justify-center rounded-[8px] bg-tile-placeholder', props.class)"
+    :class="cn(platformSidebar.moduleTile, props.class)"
   >
     <svg viewBox="0 0 16 16" class="size-4"><path d="M10 2h4L6 14H2z" :fill="m.accent" /></svg>
   </span>

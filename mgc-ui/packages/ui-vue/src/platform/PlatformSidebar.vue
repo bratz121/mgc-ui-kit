@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { platformSidebar } from "@kit/recipes/platform-sidebar"
 import { ArrowUpRightIcon, ChevronDownIcon, LogOutIcon, PanelLeftIcon } from "@lucide/vue"
 import { computed, ref, watch } from "vue"
 
@@ -277,7 +278,7 @@ const GHOST = "text-sidebar-foreground/60 hover:bg-sidebar-foreground/10 hover:t
             :aria-label="`Пользователь ${userName}${props.user.role ? `, ${props.user.role}` : ''}`"
           >
             <Avatar class="size-10">
-              <AvatarFallback class="bg-muted text-sm font-semibold text-foreground">{{ initials }}</AvatarFallback>
+              <AvatarFallback :class="platformSidebar.avatarFallback">{{ initials }}</AvatarFallback>
             </Avatar>
           </button>
         </DropdownMenuTrigger>
@@ -297,9 +298,9 @@ const GHOST = "text-sidebar-foreground/60 hover:bg-sidebar-foreground/10 hover:t
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <div v-else class="flex items-center gap-2.5 rounded-xl bg-sidebar-accent/70 p-2 ring-1 ring-sidebar-border">
+      <div v-else :class="platformSidebar.user">
         <Avatar class="size-10">
-          <AvatarFallback class="bg-muted text-sm font-semibold text-foreground">{{ initials }}</AvatarFallback>
+          <AvatarFallback :class="platformSidebar.avatarFallback">{{ initials }}</AvatarFallback>
         </Avatar>
         <div class="min-w-0 flex-1 leading-snug">
           <div class="truncate text-sm font-medium" :title="props.user.login">{{ userName }}</div>

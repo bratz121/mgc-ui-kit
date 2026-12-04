@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { carousel as carouselClasses } from "@kit/recipes/carousel"
 import type { HTMLAttributes } from "vue"
 
 import { cn } from "@/lib/utils"
@@ -13,7 +14,7 @@ const { orientation } = useCarousel()
     data-slot="carousel-item"
     role="group"
     aria-roledescription="слайд"
-    :class="cn('min-w-0 shrink-0 grow-0 basis-full', orientation === 'horizontal' ? 'pl-4' : 'pt-4', props.class)"
+    :class="cn(carouselClasses.item, orientation === 'horizontal' ? 'pl-4' : 'pt-4', props.class)"
   >
     <slot />
   </div>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { scrollArea } from "@kit/recipes/scroll-area"
 import { ScrollAreaScrollbar, ScrollAreaThumb } from "reka-ui"
 import type { HTMLAttributes } from "vue"
 
@@ -14,11 +15,11 @@ const props = withDefaults(defineProps<{ orientation?: "vertical" | "horizontal"
     :orientation="props.orientation"
     :class="
       cn(
-        'flex touch-none p-px transition-colors select-none data-horizontal:h-2.5 data-horizontal:flex-col data-horizontal:border-t data-horizontal:border-t-transparent data-vertical:h-full data-vertical:w-2.5 data-vertical:border-l data-vertical:border-l-transparent',
+        scrollArea.scrollbar,
         props.class
       )
     "
   >
-    <ScrollAreaThumb data-slot="scroll-area-thumb" class="relative flex-1 rounded-full bg-border" />
+    <ScrollAreaThumb data-slot="scroll-area-thumb" :class="scrollArea.thumb" />
   </ScrollAreaScrollbar>
 </template>

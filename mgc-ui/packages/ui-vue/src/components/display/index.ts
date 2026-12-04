@@ -14,6 +14,15 @@ import { slotComponent, variantComponent, type ClassProp } from "@/lib/simple"
 import { cn } from "@/lib/utils"
 import { alertVariants, buttonGroupVariants, emptyMediaVariants, itemMediaVariants, itemVariants } from "./variants"
 
+import { alert as alertClasses } from "@kit/recipes/alert"
+import { avatar as avatarClasses } from "@kit/recipes/avatar"
+import { accordion as accordionClasses } from "@kit/recipes/accordion"
+import { breadcrumb as breadcrumbClasses } from "@kit/recipes/breadcrumb"
+import { pagination as paginationClasses } from "@kit/recipes/pagination"
+import { empty as emptyClasses } from "@kit/recipes/empty"
+import { item as itemClasses } from "@kit/recipes/item"
+import { buttonGroup } from "@kit/recipes/button-group"
+
 /* Классы — как в React-ките (ui/alert, avatar, accordion, breadcrumb, empty, item, button-group, spinner). */
 
 export { alertVariants, buttonGroupVariants, emptyMediaVariants, itemMediaVariants, itemVariants } from "./variants"
@@ -29,13 +38,13 @@ export const AlertTitle = slotComponent(
   "AlertTitle",
   "div",
   "alert-title",
-  "font-medium group-has-[>svg]/alert:col-start-2 [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground"
+  alertClasses.title
 )
 export const AlertDescription = slotComponent(
   "AlertDescription",
   "div",
   "alert-description",
-  "text-sm text-balance text-muted-foreground md:text-pretty [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground [&_p:not(:last-child)]:mb-4"
+  alertClasses.description
 )
 export const AlertAction = slotComponent("AlertAction", "div", "alert-action", "absolute top-2 right-2")
 
@@ -45,15 +54,15 @@ export const Avatar = variantComponent(
   AvatarRoot,
   "avatar",
   (() =>
-    "group/avatar relative flex size-8 shrink-0 rounded-full select-none after:absolute after:inset-0 after:rounded-full after:border after:border-border after:mix-blend-darken data-[size=lg]:size-10 data-[size=sm]:size-6 dark:after:mix-blend-lighten") as never,
+    avatarClasses.root) as never,
   ["size"]
 )
-export const AvatarImage = slotComponent("AvatarImage", RekaAvatarImage, "avatar-image", "aspect-square size-full rounded-full object-cover")
+export const AvatarImage = slotComponent("AvatarImage", RekaAvatarImage, "avatar-image", avatarClasses.image)
 export const AvatarFallback = slotComponent(
   "AvatarFallback",
   RekaAvatarFallback,
   "avatar-fallback",
-  "flex size-full items-center justify-center rounded-full bg-muted text-sm text-muted-foreground group-data-[size=sm]/avatar:text-xs"
+  avatarClasses.fallback
 )
 export const AvatarBadge = slotComponent(
   "AvatarBadge",
@@ -65,13 +74,13 @@ export const AvatarGroup = slotComponent(
   "AvatarGroup",
   "div",
   "avatar-group",
-  "group/avatar-group flex -space-x-2 *:data-[slot=avatar]:ring-2 *:data-[slot=avatar]:ring-background"
+  avatarClasses.group
 )
 export const AvatarGroupCount = slotComponent(
   "AvatarGroupCount",
   "div",
   "avatar-group-count",
-  "relative flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-sm text-muted-foreground ring-2 ring-background group-has-data-[size=lg]/avatar-group:size-10 group-has-data-[size=sm]/avatar-group:size-6 [&>svg]:size-4 group-has-data-[size=lg]/avatar-group:[&>svg]:size-5 group-has-data-[size=sm]/avatar-group:[&>svg]:size-3"
+  avatarClasses.groupCount
 )
 
 /* ── Accordion: type="single" collapsible | type="multiple", v-model ── */
@@ -85,7 +94,7 @@ export const AccordionContent = defineComponent({
     return () =>
       h(
         RekaAccordionContent,
-        { ...attrs, "data-slot": "accordion-content", class: "overflow-hidden text-sm data-open:animate-accordion-down data-closed:animate-accordion-up" },
+        { ...attrs, "data-slot": "accordion-content", class: accordionClasses.content },
         () =>
           h(
             "div",
@@ -98,7 +107,7 @@ export const AccordionContent = defineComponent({
 
 /* ── Breadcrumb (MGC: имя ориентира — «Путь», «Ещё» по-русски) ── */
 export const Breadcrumb = slotComponent("Breadcrumb", "nav", "breadcrumb", "", { "aria-label": "Путь" })
-export const BreadcrumbList = slotComponent("BreadcrumbList", "ol", "breadcrumb-list", "flex flex-wrap items-center gap-1.5 text-sm wrap-break-word text-muted-foreground")
+export const BreadcrumbList = slotComponent("BreadcrumbList", "ol", "breadcrumb-list", breadcrumbClasses.list)
 export const BreadcrumbItem = slotComponent("BreadcrumbItem", "li", "breadcrumb-item", "inline-flex items-center gap-1")
 export const BreadcrumbLink = slotComponent("BreadcrumbLink", "a", "breadcrumb-link", "transition-colors hover:text-foreground")
 export const BreadcrumbPage = slotComponent("BreadcrumbPage", "span", "breadcrumb-page", "font-normal text-foreground", {
@@ -119,7 +128,7 @@ export const BreadcrumbEllipsis = defineComponent({
   props: { class: { type: [String, Array, Object] as PropType<ClassProp>, default: undefined } },
   setup(props) {
     return () =>
-      h("span", { "data-slot": "breadcrumb-ellipsis", role: "presentation", "aria-hidden": "true", class: cn("flex size-5 items-center justify-center [&>svg]:size-4", props.class) }, [
+      h("span", { "data-slot": "breadcrumb-ellipsis", role: "presentation", "aria-hidden": "true", class: cn(breadcrumbClasses.ellipsis, props.class) }, [
         h(MoreHorizontalIcon),
         h("span", { class: "sr-only" }, "Ещё"),
       ])
@@ -127,7 +136,7 @@ export const BreadcrumbEllipsis = defineComponent({
 })
 
 /* ── Pagination (MGC: ориентир «Страницы») ── */
-export const Pagination = slotComponent("Pagination", "nav", "pagination", "mx-auto flex w-full justify-center", { "aria-label": "Страницы" })
+export const Pagination = slotComponent("Pagination", "nav", "pagination", paginationClasses.root, { "aria-label": "Страницы" })
 export const PaginationContent = slotComponent("PaginationContent", "ul", "pagination-content", "flex items-center gap-0.5")
 export const PaginationItem = slotComponent("PaginationItem", "li", "pagination-item", "")
 export const PaginationEllipsis = defineComponent({
@@ -147,41 +156,41 @@ export const Empty = slotComponent(
   "Empty",
   "div",
   "empty",
-  "flex w-full min-w-0 flex-1 flex-col items-center justify-center gap-4 rounded-xl border-dashed p-6 text-center text-balance"
+  emptyClasses.root
 )
-export const EmptyHeader = slotComponent("EmptyHeader", "div", "empty-header", "flex max-w-sm flex-col items-center gap-2")
+export const EmptyHeader = slotComponent("EmptyHeader", "div", "empty-header", emptyClasses.header)
 export const EmptyMedia = variantComponent("EmptyMedia", "div", "empty-icon", emptyMediaVariants as never, ["variant"])
-export const EmptyTitle = slotComponent("EmptyTitle", "div", "empty-title", "font-heading text-sm font-medium tracking-tight")
+export const EmptyTitle = slotComponent("EmptyTitle", "div", "empty-title", emptyClasses.title)
 export const EmptyDescription = slotComponent(
   "EmptyDescription",
   "p",
   "empty-description",
-  "text-sm/relaxed text-muted-foreground [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary"
+  emptyClasses.description
 )
-export const EmptyContent = slotComponent("EmptyContent", "div", "empty-content", "flex w-full max-w-sm min-w-0 flex-col items-center gap-2.5 text-sm text-balance")
+export const EmptyContent = slotComponent("EmptyContent", "div", "empty-content", emptyClasses.content)
 
 /* ── Item (MGC: внутри ItemGroup (role=list) — ставьте role="listitem"; разделитель декоративный) ── */
 export const ItemGroup = slotComponent(
   "ItemGroup",
   "div",
   "item-group",
-  "group/item-group flex w-full flex-col gap-4 has-data-[size=sm]:gap-2.5 has-data-[size=xs]:gap-2",
+  itemClasses.group,
   { role: "list" }
 )
-export const ItemSeparator = slotComponent("ItemSeparator", "div", "item-separator", "my-2 h-px w-full shrink-0 bg-border", { role: "none" })
+export const ItemSeparator = slotComponent("ItemSeparator", "div", "item-separator", itemClasses.separator, { role: "none" })
 export const Item = variantComponent("Item", "div", "item", itemVariants as never, ["variant", "size"])
 export const ItemMedia = variantComponent("ItemMedia", "div", "item-media", itemMediaVariants as never, ["variant"])
-export const ItemContent = slotComponent("ItemContent", "div", "item-content", "flex flex-1 flex-col gap-1 group-data-[size=xs]/item:gap-0 [&+[data-slot=item-content]]:flex-none")
-export const ItemTitle = slotComponent("ItemTitle", "div", "item-title", "line-clamp-1 flex w-fit items-center gap-2 text-sm leading-snug font-medium underline-offset-4")
+export const ItemContent = slotComponent("ItemContent", "div", "item-content", itemClasses.content)
+export const ItemTitle = slotComponent("ItemTitle", "div", "item-title", itemClasses.title)
 export const ItemDescription = slotComponent(
   "ItemDescription",
   "p",
   "item-description",
-  "line-clamp-2 text-left text-sm leading-normal font-normal text-muted-foreground group-data-[size=xs]/item:text-xs [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary"
+  itemClasses.description
 )
 export const ItemActions = slotComponent("ItemActions", "div", "item-actions", "flex items-center gap-2")
-export const ItemHeader = slotComponent("ItemHeader", "div", "item-header", "flex basis-full items-center justify-between gap-2")
-export const ItemFooter = slotComponent("ItemFooter", "div", "item-footer", "flex basis-full items-center justify-between gap-2")
+export const ItemHeader = slotComponent("ItemHeader", "div", "item-header", itemClasses.header)
+export const ItemFooter = slotComponent("ItemFooter", "div", "item-footer", itemClasses.header)
 
 /* ── ButtonGroup: orientation = horizontal | vertical ── */
 export const ButtonGroup = variantComponent("ButtonGroup", "div", "button-group", buttonGroupVariants as never, ["orientation"], { role: "group" })
@@ -189,7 +198,7 @@ export const ButtonGroupText = slotComponent(
   "ButtonGroupText",
   "div",
   "button-group-text",
-  "flex items-center gap-2 rounded-lg border bg-muted px-2.5 text-sm font-medium [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4"
+  buttonGroup.text
 )
 
 /* ── Spinner ── */
@@ -210,7 +219,7 @@ export const ButtonGroupSeparator = slotComponent(
   "ButtonGroupSeparator",
   Separator,
   "button-group-separator",
-  "relative self-stretch bg-input data-horizontal:mx-px data-horizontal:w-auto data-vertical:my-px data-vertical:h-auto",
+  buttonGroup.separator,
   { orientation: "vertical" }
 )
 

@@ -13,6 +13,9 @@ import { defineComponent, h, type PropType } from "vue"
 import { slotComponent, type ClassProp } from "@/lib/simple"
 import { cn } from "@/lib/utils"
 
+import { contextMenu } from "@kit/recipes/context-menu"
+import { combobox } from "@kit/recipes/combobox"
+
 /* Контекстное меню (правый клик / долгое нажатие). Классы — как в React-ките (ui/context-menu.tsx). */
 export const ContextMenu = ContextMenuRoot
 export const ContextMenuGroup = RekaGroup
@@ -48,8 +51,8 @@ export const ContextMenuItem = slotComponent(
   "context-menu-item",
   "group/context-menu-item relative flex cursor-default items-center gap-1.5 rounded-md px-1.5 py-1 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-inset:pl-7 data-[variant=destructive]:text-destructive data-[variant=destructive]:data-highlighted:bg-destructive/10 data-[variant=destructive]:data-highlighted:text-destructive dark:data-[variant=destructive]:data-highlighted:bg-destructive/20 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 data-highlighted:*:[svg]:text-accent-foreground data-[variant=destructive]:*:[svg]:text-destructive"
 )
-export const ContextMenuLabel = slotComponent("ContextMenuLabel", RekaLabel, "context-menu-label", "px-1.5 py-1 text-xs font-medium text-muted-foreground data-inset:pl-7")
-export const ContextMenuSeparator = slotComponent("ContextMenuSeparator", RekaSeparator, "context-menu-separator", "-mx-1 my-1 h-px bg-border")
+export const ContextMenuLabel = slotComponent("ContextMenuLabel", RekaLabel, "context-menu-label", contextMenu.label)
+export const ContextMenuSeparator = slotComponent("ContextMenuSeparator", RekaSeparator, "context-menu-separator", combobox.separator)
 export const ContextMenuShortcut = slotComponent(
   "ContextMenuShortcut",
   "span",

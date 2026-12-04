@@ -20,15 +20,18 @@ import {
 import { menuCheckItem, menuContent, menuSubTrigger } from "@/lib/menu"
 import { slotComponent } from "@/lib/simple"
 
+import { menubar as menubarClasses } from "@kit/recipes/menubar"
+import { combobox } from "@kit/recipes/combobox"
+
 /* Строка меню (как в настольных программах). Классы — как в React-ките (ui/menubar.tsx). */
 
 const POPUP =
   "z-50 min-w-36 overflow-hidden rounded-lg bg-popover p-1 text-popover-foreground shadow-lg border border-border duration-100 outline-none data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95"
 const CHECK_ITEM =
   "relative flex cursor-default items-center gap-1.5 rounded-md py-1 pr-1.5 pl-7 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0"
-const CHECK_MARK = "pointer-events-none absolute left-1.5 flex size-4 items-center justify-center [&_svg:not([class*='size-'])]:size-4"
+const CHECK_MARK = menubarClasses.checkMark
 
-export const Menubar = slotComponent("Menubar", MenubarRoot, "menubar", "flex h-8 items-center gap-0.5 rounded-lg border p-[3px]")
+export const Menubar = slotComponent("Menubar", MenubarRoot, "menubar", menubarClasses.root)
 export const MenubarMenu = RekaMenu
 export const MenubarGroup = RekaGroup
 export const MenubarPortal = RekaPortal
@@ -58,8 +61,8 @@ export const MenubarSubTrigger = menuSubTrigger(
   "menubar-sub-trigger",
   "flex cursor-default items-center gap-1.5 rounded-md px-1.5 py-1 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-inset:pl-7 data-open:bg-accent data-open:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
 )
-export const MenubarLabel = slotComponent("MenubarLabel", RekaLabel, "menubar-label", "px-1.5 py-1 text-sm font-medium data-inset:pl-7")
-export const MenubarSeparator = slotComponent("MenubarSeparator", RekaSeparator, "menubar-separator", "-mx-1 my-1 h-px bg-border")
+export const MenubarLabel = slotComponent("MenubarLabel", RekaLabel, "menubar-label", menubarClasses.label)
+export const MenubarSeparator = slotComponent("MenubarSeparator", RekaSeparator, "menubar-separator", combobox.separator)
 export const MenubarShortcut = slotComponent(
   "MenubarShortcut",
   "span",

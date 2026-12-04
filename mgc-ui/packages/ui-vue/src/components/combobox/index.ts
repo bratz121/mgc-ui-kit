@@ -1,5 +1,7 @@
 import { slotComponent } from "@/lib/simple"
 
+import { combobox as comboboxClasses } from "@kit/recipes/combobox"
+
 export { default as Combobox } from "./Combobox.vue"
 export { default as ComboboxChip } from "./ComboboxChip.vue"
 export { default as ComboboxChips } from "./ComboboxChips.vue"
@@ -17,4 +19,4 @@ export { default as ComboboxValue } from "./ComboboxValue.vue"
 export type { ComboboxItems, ComboboxOption, ComboboxOptionGroup } from "./types"
 
 // MGC: внутри listbox роль separator недопустима — разделитель декоративный
-export const ComboboxSeparator = slotComponent("ComboboxSeparator", "div", "combobox-separator", "-mx-1 my-1 h-px bg-border", { role: "none" })
+export const ComboboxSeparator = slotComponent("ComboboxSeparator", "div", "combobox-separator", comboboxClasses.separator, { role: "none" })

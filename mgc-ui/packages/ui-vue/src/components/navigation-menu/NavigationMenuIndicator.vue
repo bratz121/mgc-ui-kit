@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { navigationMenu } from "@kit/recipes/navigation-menu"
 import { NavigationMenuIndicator } from "reka-ui"
 import type { HTMLAttributes } from "vue"
 
@@ -12,11 +13,11 @@ const props = defineProps<{ class?: HTMLAttributes["class"] }>()
     data-slot="navigation-menu-indicator"
     :class="
       cn(
-        'top-full z-1 flex h-1.5 items-end justify-center overflow-hidden data-[state=hidden]:animate-out data-[state=hidden]:fade-out data-[state=visible]:animate-in data-[state=visible]:fade-in',
+        navigationMenu.indicator,
         props.class
       )
     "
   >
-    <div class="relative top-[60%] h-2 w-2 rotate-45 rounded-tl-sm bg-border shadow-lg" />
+    <div :class="navigationMenu.indicatorArrow" />
   </NavigationMenuIndicator>
 </template>

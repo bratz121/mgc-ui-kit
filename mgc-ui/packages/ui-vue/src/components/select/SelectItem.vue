@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { select as selectClasses } from "@kit/recipes/select"
+import { combobox } from "@kit/recipes/combobox"
 import { CheckIcon } from "@lucide/vue"
 import { SelectItem, SelectItemIndicator, SelectItemText } from "reka-ui"
 import type { HTMLAttributes } from "vue"
@@ -22,10 +24,10 @@ const props = defineProps<{ value: string | number; disabled?: boolean; textValu
       )
     "
   >
-    <SelectItemText class="flex flex-1 shrink-0 gap-2 whitespace-nowrap">
+    <SelectItemText :class="selectClasses.item">
       <slot />
     </SelectItemText>
-    <span class="pointer-events-none absolute right-2 flex size-4 items-center justify-center">
+    <span :class="combobox.item">
       <SelectItemIndicator>
         <CheckIcon class="pointer-events-none" />
       </SelectItemIndicator>

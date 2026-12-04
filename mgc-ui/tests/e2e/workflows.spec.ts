@@ -122,9 +122,9 @@ for (const theme of ["light", "dark"] as const) {
   })
 }
 
-test("выбор Vue явно помечает новый раздел как React", async ({ page }) => {
+test("выбор Vue явно помечает экран без версии на Vue как React", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("mgc-ui-framework", "vue3"))
-  await openPage(page, "workflow-records")
+  await openPage(page, "tpl-dashboard")
   await expect(page.getByText("Этот экран показан на React")).toBeVisible()
-  await expect(page.getByText(/Новые компоненты этого раздела пока доступны в @mgc\/ui/)).toBeVisible()
+  await expect(page.getByText(/все они есть в @mgc\/ui-vue/)).toBeVisible()
 })

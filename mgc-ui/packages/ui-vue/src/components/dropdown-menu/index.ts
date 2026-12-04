@@ -11,6 +11,9 @@ import {
 
 import { slotComponent } from "@/lib/simple"
 
+import { contextMenu } from "@kit/recipes/context-menu"
+import { combobox } from "@kit/recipes/combobox"
+
 export { default as DropdownMenuContent } from "./DropdownMenuContent.vue"
 export { default as DropdownMenuItem } from "./DropdownMenuItem.vue"
 export { default as DropdownMenuCheckboxItem } from "./DropdownMenuCheckboxItem.vue"
@@ -31,9 +34,9 @@ export const DropdownMenuLabel = slotComponent(
   "DropdownMenuLabel",
   RekaLabel,
   "dropdown-menu-label",
-  "px-1.5 py-1 text-xs font-medium text-muted-foreground data-inset:pl-7"
+  contextMenu.label
 )
-export const DropdownMenuSeparator = slotComponent("DropdownMenuSeparator", RekaSeparator, "dropdown-menu-separator", "-mx-1 my-1 h-px bg-border")
+export const DropdownMenuSeparator = slotComponent("DropdownMenuSeparator", RekaSeparator, "dropdown-menu-separator", combobox.separator)
 export const DropdownMenuShortcut = slotComponent(
   "DropdownMenuShortcut",
   "span",

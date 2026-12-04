@@ -12,6 +12,28 @@
 - Ссылка-кнопка: `<Button render={<a href="…" />} nativeButton={false}>`.
 - Отступы — `flex gap-*`, не `space-y-*`. Квадратные размеры — `size-*`.
 
+## Рецепты классов — `src/recipes`
+
+**Рецепт** — классы частей и вариантов компонента, общие для React (`src/components`) и Vue (`packages/ui-vue`).
+Вид компонента задаётся в одном месте: правка рецепта меняет его сразу в React, Vue 3 и Vue 2.
+
+```ts
+// src/recipes/card.ts
+export const card = parts({ root: "…", header: "…", title: "…", footer: "…" })   // классы частей
+// src/recipes/button.ts
+export const buttonVariants = cva("…", { variants: { variant: {…}, size: {…} } }) // варианты
+```
+
+- Файл — `src/recipes/<компонент>.ts`, экспорт — имя компонента: `card`, `item`, `inputGroup`. Исключение — `switchClasses`
+  (`switch` — зарезервированное слово). Публичные `buttonVariants` и `badgeVariants` сохранили прежние имена.
+- Части — по `data-slot`: `card.header` у `data-slot="card-header"`. Варианты cva — `группаЗначение`: `alert.variantInfo`, `toggle.sizeSm`.
+- React импортирует `@/recipes/…`, Vue — `@kit/recipes/…`. В публичные экспорты пакетов рецепты не входят.
+- Классы частей — только через `parts()`: по нему `isolate.mjs` находит классы и ставит приставку `mgc:` для `@mgc/ui-vue/isolated`
+  и `@mgc/ui-vue2`. Простой объект строк изоляция не увидит.
+- Атрибуты примитивов различаются — в рецепте оба селектора: «меню открыто» — `aria-expanded:…` (Base UI) и `data-[state=open]:…` (Reka).
+- Одна и та же строка классов в React и Vue — ошибка `npm run test:parity` ([07-testing.md](07-testing.md) → «Копии классов»).
+  Продуктовые компоненты `mgc/` переводятся постепенно, начиная с файлов, где копий больше всего.
+
 ---
 
 ## Рабочие сценарии: отбор и запись

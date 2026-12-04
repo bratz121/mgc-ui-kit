@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { versionBadge } from "@kit/recipes/version-badge"
 import { CheckIcon, CopyIcon, ExternalLinkIcon } from "@lucide/vue"
 import { computed, ref, type HTMLAttributes } from "vue"
 
@@ -78,8 +79,8 @@ const copy = async () => {
         :data-app-version="props.version"
         :class="
           cn(
-            'inline-flex min-h-7 items-center justify-center gap-1.5 rounded-md px-2 text-[13px] text-muted-foreground tabular-nums transition-colors outline-none hover:bg-foreground/8 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11',
-            props.compact && 'flex-col gap-0.5 px-1 py-1 text-xs leading-tight',
+            versionBadge.root,
+            props.compact && versionBadge.compact,
             props.class
           )
         "
@@ -87,16 +88,16 @@ const copy = async () => {
         <span class="sr-only">Версия приложения </span>
         <span>v{{ props.version }}</span>
         {{ " " }}
-        <span v-if="env.class" :class="cn('rounded-sm px-1.5 py-0.5 text-xs leading-none font-medium', props.compact && 'px-1', env.class)">
+        <span v-if="env.class" :class="cn(versionBadge.env, props.compact && 'px-1', env.class)">
           {{ props.compact && props.environment === "development" ? "Разраб." : env.label }}
         </span>
       </button>
     </PopoverTrigger>
     <PopoverContent :side="props.side" :align="props.compact ? 'end' : 'center'" class="w-72 gap-3" aria-label="Версия приложения">
-      <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+      <dl :class="versionBadge.details">
         <template v-for="[name, value] in rows" :key="name">
           <dt class="text-muted-foreground">{{ name }}</dt>
-          <dd class="min-w-0 text-right font-medium break-words tabular-nums">{{ value }}</dd>
+          <dd :class="versionBadge.detailsValue">{{ value }}</dd>
         </template>
       </dl>
       <div class="flex flex-col gap-1.5">

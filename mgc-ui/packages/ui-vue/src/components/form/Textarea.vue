@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { textarea as textareaClasses } from "@kit/recipes/textarea"
 import type { HTMLAttributes } from "vue"
 
 import { cn } from "@/lib/utils"
@@ -14,7 +15,7 @@ const model = defineModel<string>()
     data-slot="textarea"
     :class="
       cn(
-        'flex field-sizing-content min-h-16 w-full rounded-lg border border-input shadow-2xs bg-transparent px-2.5 py-2 text-base transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 aria-invalid:border-warning aria-invalid:ring-3 aria-invalid:ring-warning/20 md:text-sm dark:bg-input/30 dark:disabled:bg-input/80 dark:aria-invalid:border-warning/50 dark:aria-invalid:ring-warning/40',
+        textareaClasses.root,
         props.class
       )
     "

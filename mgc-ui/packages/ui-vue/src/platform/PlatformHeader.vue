@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { platformHeader } from "@kit/recipes/platform-header"
 import { ArrowLeftIcon, PanelLeftIcon } from "@lucide/vue"
 import { computed } from "vue"
 
@@ -21,7 +22,7 @@ const showMenuButton = computed(() => !open.value || isMobile.value)
 
 <template>
   <header
-    class="sticky top-0 z-10 flex h-16 shrink-0 items-center gap-3 border-b bg-background/90 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] backdrop-blur md:px-6"
+    :class="platformHeader.root"
   >
     <!-- На десктопе рельс разворачивает знак «ПК»: кнопка нужна, только когда меню спрятано целиком, и на телефоне -->
     <Button
@@ -41,9 +42,9 @@ const showMenuButton = computed(() => !open.value || isMobile.value)
       </Button>
       <Separator orientation="vertical" class="h-6 self-center!" />
     </template>
-    <div v-if="$slots.title" class="min-w-0 truncate text-lg font-medium"><slot name="title" /></div>
-    <h1 v-else-if="props.title" class="min-w-0 truncate text-lg font-medium">{{ props.title }}</h1>
-    <div class="ml-auto flex items-center gap-2">
+    <div v-if="$slots.title" :class="platformHeader.title"><slot name="title" /></div>
+    <h1 v-else-if="props.title" :class="platformHeader.title">{{ props.title }}</h1>
+    <div :class="platformHeader.actions">
       <slot name="actions" />
     </div>
   </header>

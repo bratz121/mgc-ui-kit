@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { toggleGroup } from "@kit/recipes/toggle-group"
 import { ToggleGroupRoot } from "reka-ui"
 import { provide, toRef, type HTMLAttributes } from "vue"
 
@@ -39,7 +40,7 @@ provide(TOGGLE_GROUP_KEY, { variant: toRef(props, "variant"), size: toRef(props,
     :style="{ '--gap': props.spacing }"
     :class="
       cn(
-        'group/toggle-group flex w-fit flex-row items-center gap-[--spacing(var(--gap))] rounded-lg data-[size=sm]:rounded-[min(var(--radius-md),10px)] data-vertical:flex-col data-vertical:items-stretch',
+        toggleGroup.root,
         props.class
       )
     "

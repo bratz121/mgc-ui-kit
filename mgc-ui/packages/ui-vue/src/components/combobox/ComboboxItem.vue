@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { combobox as comboboxClasses } from "@kit/recipes/combobox"
 import { CheckIcon } from "@lucide/vue"
 import { ComboboxItem, ComboboxItemIndicator } from "reka-ui"
 import { computed, type HTMLAttributes } from "vue"
@@ -27,7 +28,7 @@ const text = computed(() => props.textValue ?? labelOf(props.value))
     "
   >
     <slot>{{ text }}</slot>
-    <ComboboxItemIndicator class="pointer-events-none absolute right-2 flex size-4 items-center justify-center">
+    <ComboboxItemIndicator :class="comboboxClasses.item">
       <CheckIcon class="pointer-events-none" />
     </ComboboxItemIndicator>
   </ComboboxItem>

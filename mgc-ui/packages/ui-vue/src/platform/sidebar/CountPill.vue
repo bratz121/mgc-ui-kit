@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { platformSidebar } from "@kit/recipes/platform-sidebar"
 import { computed, type HTMLAttributes } from "vue"
 
 import { cn } from "@/lib/utils"
@@ -12,12 +13,12 @@ const text = computed(() => (typeof props.value === "number" ? props.value.toLoc
   <span
     :class="
       cn(
-        'inline-flex h-5 min-w-6 shrink-0 items-center justify-center rounded-md px-1.5 text-xs font-medium tabular-nums',
+        platformSidebar.countPill,
         props.tone === 'overdue'
           ? 'bg-destructive text-destructive-foreground'
           : props.tone === 'attention'
             ? 'bg-sidebar-primary text-sidebar-primary-foreground'
-            : 'text-sidebar-foreground/80 ring-1 ring-sidebar-border ring-inset',
+            : platformSidebar.countPillQuiet,
         props.class
       )
     "

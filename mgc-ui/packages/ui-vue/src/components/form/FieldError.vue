@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { field as fieldClasses } from "@kit/recipes/field"
 import { computed, type HTMLAttributes } from "vue"
 
 import { cn } from "@/lib/utils"
@@ -15,7 +16,7 @@ const messages = computed(() => {
   <div v-if="$slots.default || messages.length" role="alert" data-slot="field-error" :class="cn('text-sm font-normal text-warning', props.class)">
     <slot>
       <template v-if="messages.length === 1">{{ messages[0] }}</template>
-      <ul v-else class="ml-4 flex list-disc flex-col gap-1">
+      <ul v-else :class="fieldClasses.error">
         <li v-for="m in messages" :key="m">{{ m }}</li>
       </ul>
     </slot>

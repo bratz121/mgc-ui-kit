@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { accordion as accordionClasses } from "@kit/recipes/accordion"
 import { ChevronDownIcon, ChevronUpIcon } from "@lucide/vue"
 import { AccordionHeader, AccordionTrigger } from "reka-ui"
 import type { HTMLAttributes } from "vue"
@@ -14,14 +15,14 @@ const props = defineProps<{ class?: HTMLAttributes["class"] }>()
       data-slot="accordion-trigger"
       :class="
         cn(
-          'group/accordion-trigger relative flex flex-1 items-start justify-between rounded-lg border border-transparent py-2.5 text-left text-sm font-medium transition-all outline-none hover:underline focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:after:border-ring aria-disabled:pointer-events-none aria-disabled:opacity-50 **:data-[slot=accordion-trigger-icon]:ml-auto **:data-[slot=accordion-trigger-icon]:size-4 **:data-[slot=accordion-trigger-icon]:text-muted-foreground',
+          accordionClasses.trigger,
           props.class
         )
       "
     >
       <slot />
       <ChevronDownIcon data-slot="accordion-trigger-icon" class="pointer-events-none shrink-0 group-aria-expanded/accordion-trigger:hidden" />
-      <ChevronUpIcon data-slot="accordion-trigger-icon" class="pointer-events-none hidden shrink-0 group-aria-expanded/accordion-trigger:inline" />
+      <ChevronUpIcon data-slot="accordion-trigger-icon" :class="accordionClasses.triggerIcon" />
     </AccordionTrigger>
   </AccordionHeader>
 </template>

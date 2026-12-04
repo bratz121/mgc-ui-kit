@@ -9,6 +9,8 @@ import {
 
 import { slotComponent } from "@/lib/simple"
 
+import { drawer as drawerClasses } from "@kit/recipes/drawer"
+
 /* Части панели. Классы — как в React-ките (ui/drawer.tsx). */
 export const DrawerTrigger = RekaTrigger
 export const DrawerPortal = RekaPortal
@@ -30,8 +32,8 @@ export const DrawerHeader = slotComponent(
   "DrawerHeader",
   "div",
   "drawer-header",
-  "flex shrink-0 flex-col gap-0.5 p-4 pb-0 group-data-[swipe-axis=y]/drawer-popup:text-center md:gap-0.5 md:text-left"
+  drawerClasses.header
 )
-export const DrawerFooter = slotComponent("DrawerFooter", "div", "drawer-footer", "mt-auto flex shrink-0 flex-col gap-2 p-4 pt-0")
-export const DrawerTitle = slotComponent("DrawerTitle", RekaTitle, "drawer-title", "font-heading text-base font-medium text-foreground")
+export const DrawerFooter = slotComponent("DrawerFooter", "div", "drawer-footer", drawerClasses.footer)
+export const DrawerTitle = slotComponent("DrawerTitle", RekaTitle, "drawer-title", drawerClasses.title)
 export const DrawerDescription = slotComponent("DrawerDescription", RekaDescription, "drawer-description", "text-sm text-balance text-muted-foreground")

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { table as tableClasses } from "@kit/recipes/table"
 import { onBeforeUnmount, onMounted, ref, type HTMLAttributes } from "vue"
 
 import { cn } from "@/lib/utils"
@@ -29,9 +30,9 @@ onBeforeUnmount(() => ro?.disconnect())
     :tabindex="scrollable ? 0 : undefined"
     :role="scrollable ? 'region' : undefined"
     :aria-label="scrollable ? 'Таблица, прокрутка по горизонтали' : undefined"
-    :class="cn('relative w-full overflow-x-auto rounded-[inherit] outline-none focus-visible:ring-3 focus-visible:ring-ring/50', props.containerClass)"
+    :class="cn(tableClasses.container, props.containerClass)"
   >
-    <table v-bind="$attrs" data-slot="table" :class="cn('group/table w-full caption-bottom text-sm', props.class)">
+    <table v-bind="$attrs" data-slot="table" :class="cn(tableClasses.root, props.class)">
       <slot />
     </table>
   </div>

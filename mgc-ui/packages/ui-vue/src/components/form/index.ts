@@ -2,6 +2,11 @@ import { CollapsibleContent as RekaCollapsibleContent, CollapsibleRoot, Collapsi
 
 import { slotComponent } from "@/lib/simple"
 
+import { label as labelClasses } from "@kit/recipes/label"
+import { field as fieldClasses } from "@kit/recipes/field"
+import { kbd as kbdClasses } from "@kit/recipes/kbd"
+import { inputGroup } from "@kit/recipes/input-group"
+
 /*
  * Формы — классы как в React-ките (ui/label, ui/field, ui/kbd, ui/native-select).
  * Варианты data-checked / data-active / data-horizontal из shadcn/tailwind.css (в теме @mgc/ui)
@@ -26,14 +31,14 @@ export const Label = slotComponent(
   "Label",
   RekaLabel,
   "label",
-  "flex items-center gap-2 text-sm leading-none font-medium select-none group-data-[disabled=true]:pointer-events-none group-data-[disabled=true]:opacity-50 peer-disabled:cursor-not-allowed peer-disabled:opacity-50"
+  labelClasses.root
 )
 
 export const FieldSet = slotComponent(
   "FieldSet",
   "fieldset",
   "field-set",
-  "flex flex-col gap-4 has-[>[data-slot=checkbox-group]]:gap-3 has-[>[data-slot=radio-group]]:gap-3"
+  fieldClasses.set
 )
 /** Подпись группы полей. Вариант «как подпись поля»: <FieldLegend data-variant="label">. */
 export const FieldLegend = slotComponent(
@@ -46,9 +51,9 @@ export const FieldGroup = slotComponent(
   "FieldGroup",
   "div",
   "field-group",
-  "group/field-group @container/field-group flex w-full flex-col gap-5 data-[slot=checkbox-group]:gap-3 *:data-[slot=field-group]:gap-4"
+  fieldClasses.group
 )
-export const FieldContent = slotComponent("FieldContent", "div", "field-content", "group/field-content flex flex-1 flex-col gap-0.5 leading-snug")
+export const FieldContent = slotComponent("FieldContent", "div", "field-content", fieldClasses.content)
 /** Подпись поля: <FieldLabel for="id">. */
 export const FieldLabel = slotComponent(
   "FieldLabel",
@@ -60,7 +65,7 @@ export const FieldTitle = slotComponent(
   "FieldTitle",
   "div",
   "field-label",
-  "flex w-fit items-center gap-2 text-sm font-medium group-data-[disabled=true]/field:opacity-50"
+  fieldClasses.label
 )
 export const FieldDescription = slotComponent(
   "FieldDescription",
@@ -73,7 +78,7 @@ export const Kbd = slotComponent(
   "Kbd",
   "kbd",
   "kbd",
-  "pointer-events-none inline-flex h-5 w-fit min-w-5 items-center justify-center gap-1 rounded-sm bg-muted px-1 font-sans text-xs font-medium text-muted-foreground select-none in-data-[slot=tooltip-content]:bg-background/20 in-data-[slot=tooltip-content]:text-background dark:in-data-[slot=tooltip-content]:bg-background/10 [&_svg:not([class*='size-'])]:size-3"
+  kbdClasses.root
 )
 export const KbdGroup = slotComponent("KbdGroup", "span", "kbd-group", "inline-flex items-center gap-1")
 
@@ -91,7 +96,7 @@ export const InputGroupText = slotComponent(
   "InputGroupText",
   "span",
   "input-group-text",
-  "flex items-center gap-2 text-sm text-muted-foreground [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4"
+  inputGroup.text
 )
 
 export { default as InputGroupTextarea } from "./InputGroupTextarea.vue"

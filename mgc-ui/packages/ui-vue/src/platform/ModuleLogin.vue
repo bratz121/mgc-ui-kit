@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { moduleLogin } from "@kit/recipes/module-login"
 import { InfoIcon, Loader2Icon } from "@lucide/vue"
 import { computed, ref, useId, type HTMLAttributes } from "vue"
 
@@ -66,9 +67,9 @@ async function submit() {
   <div
     :data-module="props.moduleKey"
     data-slot="module-login"
-    :class="cn('dark relative isolate flex min-h-svh w-full items-center justify-center overflow-hidden bg-black p-4 text-foreground', props.class)"
+    :class="cn(moduleLogin.root, props.class)"
   >
-    <svg aria-hidden="true" viewBox="0 0 1024 572" preserveAspectRatio="xMidYMid slice" class="pointer-events-none absolute inset-0 size-full stroke-module-mark">
+    <svg aria-hidden="true" viewBox="0 0 1024 572" preserveAspectRatio="xMidYMid slice" :class="moduleLogin.glowLines">
       <defs>
         <filter :id="`${id}-glow`" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="9" /></filter>
       </defs>
@@ -79,9 +80,9 @@ async function submit() {
         <path v-for="l in LINES" :key="l.d" :d="l.d" :stroke-width="l.w" :stroke-opacity="l.o" />
       </g>
     </svg>
-    <div aria-hidden="true" class="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_45%,color-mix(in_oklch,var(--module-mark)_18%,transparent),transparent_55%)]" />
+    <div aria-hidden="true" :class="moduleLogin.glow" />
 
-    <div v-if="slots.support" class="absolute top-4 right-4 z-10 flex flex-col items-center gap-0.5">
+    <div v-if="slots.support" :class="moduleLogin.support">
       <Button variant="ghost" size="icon-lg" aria-label="Информация и поддержка" @click="infoOpen = true"><InfoIcon /></Button>
       <span aria-hidden="true" class="text-xs text-muted-foreground">Инфо</span>
     </div>

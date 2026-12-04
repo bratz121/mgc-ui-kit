@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { useSidebar } from "@/components/ui/sidebar"
 
+import { platformHeader } from "@/recipes/platform-header"
+
 /*
  * Шапка рабочей области — 64px, как AppBar.vue в текущих проектах.
  * Меню свёрнуто → слева кнопка его раскрытия. На внутренних страницах —
@@ -24,7 +26,7 @@ export function PlatformHeader({
   const showMenuButton = !open || isMobile
 
   return (
-    <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center gap-3 border-b bg-background/90 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] backdrop-blur md:px-6">
+    <header className={platformHeader.root}>
       {showMenuButton && (
         // Одна кнопка меню на состояние: на десктопе свёрнутое меню — рельс, его разворачивает знак «ПК»,
         // поэтому здесь кнопка только когда меню спрятано целиком (offcanvas) или на телефоне
@@ -49,11 +51,11 @@ export function PlatformHeader({
       )}
       {/* Строка — заголовок страницы (h1). Узел (хлебные крошки, <nav>) — не заголовок: h1 тогда у самой страницы */}
       {typeof title === "string" ? (
-        <h1 className="min-w-0 truncate text-lg font-medium">{title}</h1>
+        <h1 className={platformHeader.title}>{title}</h1>
       ) : (
-        <div className="min-w-0 truncate text-lg font-medium">{title}</div>
+        <div className={platformHeader.title}>{title}</div>
       )}
-      <div className="ml-auto flex items-center gap-2">{actions}</div>
+      <div className={platformHeader.actions}>{actions}</div>
     </header>
   )
 }

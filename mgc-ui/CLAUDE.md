@@ -16,5 +16,6 @@
 - Пакеты: `@mgc/tokens` (`npm run build:tokens`) и `@mgc/ui` (`npm run build:lib`, docs/08-package.md). Vue-пакеты зависят от `@mgc/tokens`, не от `@mgc/ui`. `src/lib/index.ts`, `platform/assets.ts` и `dist` генерируются — не править руками.
 - Vue 3: `packages/ui-vue` (docs/09-vue.md). Любой новый или изменённый React-компонент → то же во Vue + пример в `examples/` и `meta.json`.
   Свои токены туда не добавлять. Vue 2 (`packages/ui-vue2`, docs/10-vue2.md) собирается из Vue 3, компоненты там не писать.
+- Классы компонента, общие для React и Vue, — только в рецепте `src/recipes/<компонент>.ts` (`parts()` для частей, `cva()` для вариантов; docs/03-components.md). Строку классов во Vue не копировать — `test:parity` считает копии.
 - Состав трёх пакетов одинаковый: после изменений `npm run build:vue-examples && npm run test:parity`, затем тесты обоих пакетов Vue.
 - У каждого поля — доступное имя: `FieldLabel htmlFor` + `id` на контроле или `aria-label`.

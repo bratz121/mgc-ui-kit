@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { command } from "@kit/recipes/command"
 import { DialogDescription, DialogRoot, DialogTitle } from "reka-ui"
 
 import DialogContent from "@/components/dialog/DialogContent.vue"
@@ -15,7 +16,7 @@ const open = defineModel<boolean>("open")
 
 <template>
   <DialogRoot v-model:open="open">
-    <DialogContent class="top-1/3 translate-y-0 overflow-hidden rounded-xl! p-0" :show-close-button="props.showCloseButton">
+    <DialogContent :class="command.dialog" :show-close-button="props.showCloseButton">
       <div class="sr-only">
         <DialogTitle>{{ props.title }}</DialogTitle>
         <DialogDescription>{{ props.description }}</DialogDescription>

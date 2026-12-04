@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { navigationMenu } from "@kit/recipes/navigation-menu"
 import { NavigationMenuRoot } from "reka-ui"
 import type { HTMLAttributes } from "vue"
 
@@ -14,7 +15,7 @@ const props = withDefaults(defineProps<{ class?: HTMLAttributes["class"]; align?
   <NavigationMenuRoot
     v-bind="$attrs"
     data-slot="navigation-menu"
-    :class="cn('group/navigation-menu relative flex max-w-max flex-1 items-center justify-center', props.class)"
+    :class="cn(navigationMenu.root, props.class)"
   >
     <slot />
     <NavigationMenuPositioner :align="props.align" />

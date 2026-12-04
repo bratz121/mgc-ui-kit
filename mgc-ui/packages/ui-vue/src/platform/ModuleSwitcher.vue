@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { crossNav } from "@kit/recipes/cross-nav"
 import { LayoutGridIcon } from "@lucide/vue"
 import { computed } from "vue"
 
@@ -48,7 +49,7 @@ function onClick(e: MouseEvent, k: PlatformModuleKey) {
         <PopoverTitle>Приложения платформы</PopoverTitle>
         <PopoverDescription>Открываются в новой вкладке</PopoverDescription>
       </PopoverHeader>
-      <div class="grid grid-cols-2 gap-1 sm:grid-cols-3">
+      <div :class="crossNav.switcherGrid">
         <a
           v-for="k in list"
           :key="k"
@@ -59,7 +60,7 @@ function onClick(e: MouseEvent, k: PlatformModuleKey) {
           :aria-current="k === props.current ? 'page' : undefined"
           :class="
             cn(
-              'flex min-h-20 flex-col items-center justify-center gap-1.5 rounded-lg p-2 text-center text-xs leading-tight transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50',
+              crossNav.switcherTile,
               k === props.current && 'bg-selected font-medium text-foreground'
             )
           "
