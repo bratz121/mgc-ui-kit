@@ -213,6 +213,7 @@ function ServerDataTable() {
   const [page, setPage] = React.useState<{ rows: Request[]; rowCount: number }>({ rows: [], rowCount: 0 })
   const [loading, setLoading] = React.useState(true)
   const [query, setQuery] = React.useState<TableQuery | null>(null)
+  const [aborted, setAborted] = React.useState(0)
   // в приложении здесь fetch("/api/requests?…", { signal }); устаревший запрос таблица отменяет сама
   const load = async (q: TableQuery, { signal }: { signal: AbortSignal }) => {
     setQuery(q)
@@ -220,7 +221,8 @@ function ServerDataTable() {
     try {
       setPage(await fakeApi(q, signal))
     } catch (e) {
-      if (!signal.aborted) throw e // отменён — уже ушёл следующий запрос
+      if (!signal.aborted) throw e
+      setAborted((n) => n + 1) // отменён — уже ушёл следующий запрос
     } finally {
       // отменён — загрузка продолжается: ответа ждёт следующий запрос
       if (!signal.aborted) setLoading(false)
@@ -240,7 +242,7 @@ function ServerDataTable() {
         today={new Date(2026, 10, 27)}
         className="rounded-none ring-0"
       />
-      <pre aria-label="Последний запрос к серверу" className="overflow-x-auto border-t bg-muted/40 px-4 py-3 font-mono text-xs text-muted-foreground">
+      <pre aria-label="Последний запрос к серверу" data-aborted={aborted} className="border-t bg-muted/40 break-all whitespace-pre-wrap px-4 py-3 font-mono text-xs text-muted-foreground">
         {query ? JSON.stringify(query) : "…"}
       </pre>
     </div>

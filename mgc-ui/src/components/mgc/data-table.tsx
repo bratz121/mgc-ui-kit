@@ -92,7 +92,10 @@ import {
   SEARCH_DEBOUNCE,
   shrinkFit,
   tableQuery,
-  virtualWindow,
+  virtualRows as pickVirtualRows,
+  ariaRowCount,
+  ariaRowIndex,
+  VIRTUAL_HEIGHT,
   withFilterFns,
   type FitState,
   type TableQuery,
@@ -785,15 +788,21 @@ function useVirtualRows<T>({ on, cardsMode, rows }: { on: boolean; cardsMode: bo
     ro.observe(el)
     return () => ro.disconnect()
   }, [on, cardsMode])
-  const win = on && !cardsMode ? virtualWindow({ scrollTop: scroll.top, viewport: scroll.height || 600, rowHeight: rowHeight || 48, total: rows.length }) : null
+  // карточки ↔ таблица: область прокрутки новая и стоит в начале — старая позиция дала бы пустой отступ сверху
+  const [prevCards, setPrevCards] = React.useState(cardsMode)
+  if (prevCards !== cardsMode) {
+    setPrevCards(cardsMode)
+    setScroll((s) => ({ ...s, top: 0 }))
+  }
+  const v = on ? pickVirtualRows(rows, { cards: cardsMode, scrollTop: scroll.top, viewport: scroll.height, rowHeight, cardLimit }) : null
   return {
     scrollRef,
-    win,
+    win: v?.win ?? null,
     /** Строки для отрисовки: окно таблицы или первые карточки. */
-    shownRows: win ? rows.slice(win.start, win.end) : on && cardsMode ? rows.slice(0, cardLimit) : rows,
+    shownRows: v ? v.shown : rows,
     onScroll: (e: React.UIEvent<HTMLElement>) => setScroll({ top: e.currentTarget.scrollTop, height: e.currentTarget.clientHeight }),
     /** Сколько карточек покажет «Показать ещё»; 0 — кнопки нет. */
-    moreCards: on && cardsMode ? Math.min(CARD_STEP, Math.max(0, rows.length - cardLimit)) : 0,
+    moreCards: v?.more ?? 0,
     showMoreCards: () => setCardLimit((n) => n + CARD_STEP),
   }
 }
@@ -824,7 +833,8 @@ export function DataTable<TData>({
   onQueryChange,
   virtual,
 }: DataTableProps<TData>) {
-  const server = rowCount !== undefined
+  // режим выбирается при первом показе: rowCount, ставший undefined, не переключит таблицу на клиентский расчёт
+  const [server] = React.useState(rowCount !== undefined)
   const virtualOn = !!virtual && !server
   const [sorting, setSorting] = React.useState<SortingState>([])
   const [pagination, setPagination] = React.useState({ pageIndex: 0, pageSize: initialPageSize })
@@ -865,7 +875,7 @@ export function DataTable<TData>({
     manualPagination: server,
     manualSorting: server,
     manualFiltering: server,
-    rowCount,
+    rowCount: server ? (rowCount ?? 0) : undefined,
     onPaginationChange: setPagination,
     onSortingChange: setSorting,
     onColumnFiltersChange: setColumnFilters,
@@ -887,7 +897,7 @@ export function DataTable<TData>({
   const selected = table.getSelectedRowModel().rows.map((r) => r.original)
   const rows = table.getRowModel().rows
   const visibleCount = table.getVisibleLeafColumns().length
-  const total = server ? rowCount : table.getFilteredRowModel().rows.length
+  const total = server ? (rowCount ?? 0) : table.getFilteredRowModel().rows.length
   // нет строк — скелет; строки есть, а грузится следующая страница — те же строки, приглушённые
   const skeleton = !!loading && rows.length === 0
   const busy = !!loading && rows.length > 0
@@ -896,7 +906,7 @@ export function DataTable<TData>({
   useServerQuery({ on: server, pagination, setPagination, sorting, columnFilters, globalFilter, onQueryChange, clearSelection: () => setRowSelection({}) })
   const virtualRows = useVirtualRows({ on: virtualOn, cardsMode, rows })
   const { scrollRef, win, shownRows } = virtualRows
-  const scrollHeight = maxHeight ?? (virtualOn ? "36rem" : undefined)
+  const scrollHeight = maxHeight ?? (virtualOn ? VIRTUAL_HEIGHT : undefined)
   const reset = () => {
     table.resetColumnFilters()
     setGlobalFilter("")
@@ -1011,7 +1021,7 @@ export function DataTable<TData>({
             data-density={density}
             aria-busy={busy || undefined}
             // в виртуальной прокрутке в DOM не все строки — скринридеру сообщаем, сколько их всего
-            aria-rowcount={win ? rows.length + 1 : undefined}
+            aria-rowcount={win ? ariaRowCount(rows.length) : undefined}
             // без горизонтальной прокрутки: лишние колонки скрываются (см. подгонку выше)
             containerClassName={cn("overflow-x-clip", scrollHeight && "overflow-visible")}
           >
@@ -1057,7 +1067,7 @@ export function DataTable<TData>({
                     <TableRow
                       key={row.id}
                       data-row=""
-                      aria-rowindex={win ? win.start + i + 2 : undefined}
+                      aria-rowindex={win ? ariaRowIndex(win, i) : undefined}
                       data-state={row.getIsSelected() ? "selected" : undefined}
                       className={cn(
                         onRowClick &&

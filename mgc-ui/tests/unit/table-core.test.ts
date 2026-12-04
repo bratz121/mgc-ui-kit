@@ -24,6 +24,7 @@ import {
   runQuery,
   sameQuery,
   tableQuery,
+  virtualRows,
   virtualWindow,
 } from "@/components/mgc/table-core"
 
@@ -224,8 +225,26 @@ describe("виртуальная прокрутка", () => {
   })
 
   it("конец списка, короткий список и неизмеренная высота", () => {
-    expect(virtualWindow({ scrollTop: 39_900, viewport: 400, rowHeight: 40, total: 1000 })).toEqual({ start: 989, end: 1000, before: 989 * 40, after: 0 })
+    expect(virtualWindow({ scrollTop: 39_600, viewport: 400, rowHeight: 40, total: 1000 })).toEqual({ start: 982, end: 1000, before: 982 * 40, after: 0 })
     expect(virtualWindow({ scrollTop: 0, viewport: 400, rowHeight: 40, total: 3 })).toEqual({ start: 0, end: 3, before: 0, after: 0 })
     expect(virtualWindow({ scrollTop: 0, viewport: 400, rowHeight: 0, total: 100 }).end).toBe(18)
+  })
+
+  it("строк стало меньше, а прокрутка внизу — окно на последнем экране, не пустое", () => {
+    // было 5000 строк и прокрутка в конце, после фильтра осталось 30
+    const w = virtualWindow({ scrollTop: 199_000, viewport: 400, rowHeight: 40, total: 30 })
+    expect(w.end).toBe(30)
+    expect(w.start).toBeLessThan(30 - 10)
+  })
+
+  it("карточки порциями, таблица — окном", () => {
+    const rows = Array.from({ length: 120 }, (_, i) => i)
+    const opts = { scrollTop: 0, viewport: 400, rowHeight: 40, cardLimit: 50 }
+    expect(virtualRows(rows, { ...opts, cards: true })).toEqual({ win: null, shown: rows.slice(0, 50), more: 50 })
+    expect(virtualRows(rows, { ...opts, cards: true, cardLimit: 100 }).more).toBe(20)
+    expect(virtualRows(rows, { ...opts, cards: true, cardLimit: 150 }).more).toBe(0)
+    const t = virtualRows(rows, { ...opts, cards: false })
+    expect(t.shown).toEqual(rows.slice(0, 18))
+    expect(t.more).toBe(0)
   })
 })

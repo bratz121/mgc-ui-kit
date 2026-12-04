@@ -71,7 +71,10 @@ import {
   SEARCH_DEBOUNCE,
   shrinkFit,
   tableQuery,
-  virtualWindow,
+  virtualRows,
+  ariaRowCount,
+  ariaRowIndex,
+  VIRTUAL_HEIGHT,
   withFilterFns,
   type FitState,
   type TableQuery,
@@ -219,7 +222,7 @@ const table = useVueTable({
   manualSorting: server,
   manualFiltering: server,
   get rowCount() {
-    return props.rowCount
+    return server ? (props.rowCount ?? 0) : undefined
   },
   onPaginationChange: set(pagination),
   onSortingChange: set(sorting),
@@ -351,13 +354,17 @@ function onScroll(e: Event) {
   const el = e.currentTarget as HTMLElement
   scroll.value = { top: el.scrollTop, height: el.clientHeight }
 }
-const win = computed(() =>
-  virtualOn && !cardsMode.value
-    ? virtualWindow({ scrollTop: scroll.value.top, viewport: scroll.value.height || 600, rowHeight: rowHeight.value || 48, total: rows.value.length })
+// карточки ↔ таблица: область прокрутки новая и стоит в начале — старая позиция дала бы пустой отступ сверху
+watch(cardsMode, () => (scroll.value = { ...scroll.value, top: 0 }))
+const virtual = computed(() =>
+  virtualOn
+    ? virtualRows(rows.value, { cards: cardsMode.value, scrollTop: scroll.value.top, viewport: scroll.value.height, rowHeight: rowHeight.value, cardLimit: cardLimit.value })
     : null
 )
-const shownRows = computed(() => (win.value ? rows.value.slice(win.value.start, win.value.end) : virtualOn && cardsMode.value ? rows.value.slice(0, cardLimit.value) : rows.value))
-const scrollHeight = computed(() => props.maxHeight ?? (virtualOn ? "36rem" : undefined))
+const win = computed(() => virtual.value?.win ?? null)
+const shownRows = computed(() => virtual.value?.shown ?? rows.value)
+const moreCards = computed(() => virtual.value?.more ?? 0)
+const scrollHeight = computed(() => props.maxHeight ?? (virtualOn ? VIRTUAL_HEIGHT : undefined))
 const visibleColumns = computed(() => {
   void [visibility.value, cols.value]
   return table
@@ -534,7 +541,7 @@ function openOnKey(e: KeyboardEvent, row: TData) {
       <Table
         :data-density="density"
         :aria-busy="busy || undefined"
-        :aria-rowcount="win ? rows.length + 1 : undefined"
+        :aria-rowcount="win ? ariaRowCount(rows.length) : undefined"
         :container-class="cn('overflow-x-clip', scrollHeight && 'overflow-visible')"
       >
         <caption v-if="props.caption" class="sr-only">{{ props.caption }}</caption>
@@ -568,7 +575,7 @@ function openOnKey(e: KeyboardEvent, row: TData) {
               v-for="(row, i) in shownRows"
               :key="row.id"
               data-row=""
-              :aria-rowindex="win ? win.start + i + 2 : undefined"
+              :aria-rowindex="win ? ariaRowIndex(win, i) : undefined"
               :data-state="row.getIsSelected() ? 'selected' : undefined"
               :tabindex="props.onRowClick ? 0 : undefined"
               :class="
@@ -625,8 +632,8 @@ function openOnKey(e: KeyboardEvent, row: TData) {
     </div>
 
     <!-- виртуальная прокрутка на узком экране: карточки порциями -->
-    <div v-if="cardsMode && virtualOn && rows.length > cardLimit" :class="dataTable.more">
-      <Button variant="outline" @click="cardLimit += CARD_STEP">Показать ещё {{ fmtNum(Math.min(CARD_STEP, rows.length - cardLimit)) }}</Button>
+    <div v-if="moreCards > 0" :class="dataTable.more">
+      <Button variant="outline" @click="cardLimit += CARD_STEP">Показать ещё {{ fmtNum(moreCards) }}</Button>
     </div>
 
     <!-- Пусто -->

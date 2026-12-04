@@ -206,7 +206,8 @@ export function tableQuery(state: {
   }
 }
 
-const keyOf = (q: TableQuery, page: boolean) => JSON.stringify(page ? q : { ...q, pageIndex: 0, pageSize: 0 })
+/** Ключ запроса; withPage=false — без страницы и её размера, только «что выбираем». */
+const keyOf = (q: TableQuery, withPage: boolean) => JSON.stringify(withPage ? q : { ...q, pageIndex: 0, pageSize: 0 })
 
 /** Запросы совпадают — повторно на сервер не ходим. */
 export const sameQuery = (a: TableQuery | null, b: TableQuery) => a !== null && keyOf(a, true) === keyOf(b, true)
@@ -217,8 +218,8 @@ export const sameQuery = (a: TableQuery | null, b: TableQuery) => a !== null && 
  */
 export function nextQuery(prev: TableQuery | null, next: TableQuery): TableQuery {
   if (!prev || next.pageIndex === 0) return next
-  const narrowed = keyOf(prev, false) !== keyOf(next, false) || prev.pageSize !== next.pageSize
-  return narrowed ? { ...next, pageIndex: 0 } : next
+  const selectionChanged = keyOf(prev, false) !== keyOf(next, false) || prev.pageSize !== next.pageSize
+  return selectionChanged ? { ...next, pageIndex: 0 } : next
 }
 
 /**
@@ -257,14 +258,45 @@ export const OVERSCAN = 8
 /** Карточек за раз в режиме виртуальной прокрутки на узком экране: дальше — «Показать ещё». */
 export const CARD_STEP = 50
 
+/** Высота области прокрутки по умолчанию. */
+export const VIRTUAL_HEIGHT = "36rem"
+/** Пока строку и область не измерили (первая отрисовка): строка 40 px, область 600 px. */
+const ROW_FALLBACK = 40
+const VIEWPORT_FALLBACK = 600
+
 /**
  * Окно строк для отрисовки: [start, end) и высота пустых отступов до и после — полоса прокрутки
  * остаётся как у полного списка. Высота строки одинаковая (плотность таблицы), её меряют по первой строке.
+ * Строк стало меньше, а прокрутка осталась ниже конца — берём последний экран, не ждём события scroll от браузера.
  */
 export function virtualWindow({ scrollTop, viewport, rowHeight, total, overscan = OVERSCAN }: { scrollTop: number; viewport: number; rowHeight: number; total: number; overscan?: number }) {
-  const h = rowHeight > 0 && Number.isFinite(rowHeight) ? rowHeight : 40
-  const first = Math.floor(Math.max(0, scrollTop) / h)
+  const h = rowHeight > 0 && Number.isFinite(rowHeight) ? rowHeight : ROW_FALLBACK
+  const view = viewport > 0 ? viewport : VIEWPORT_FALLBACK
+  const top = Math.min(Math.max(0, scrollTop), Math.max(0, total * h - view))
+  const first = Math.floor(top / h)
   const start = Math.max(0, Math.min(total, first - overscan))
-  const end = Math.min(total, first + Math.ceil(Math.max(0, viewport) / h) + overscan)
+  const end = Math.min(total, first + Math.ceil(view / h) + overscan)
   return { start, end: Math.max(start, end), before: start * h, after: Math.max(0, total - Math.max(start, end)) * h }
 }
+
+export type VirtualWindow = ReturnType<typeof virtualWindow>
+
+/**
+ * Что рисует таблица в режиме virtual: в таблице — окно строк, в карточках (узкий экран) — первые cardLimit
+ * и сколько добавит «Показать ещё» (0 — кнопки нет). Одна функция для React и Vue.
+ */
+export function virtualRows<T>(
+  rows: T[],
+  { cards, scrollTop, viewport, rowHeight, cardLimit }: { cards: boolean; scrollTop: number; viewport: number; rowHeight: number; cardLimit: number }
+): { win: VirtualWindow | null; shown: T[]; more: number } {
+  if (cards) {
+    const shown = rows.slice(0, cardLimit)
+    return { win: null, shown, more: Math.min(CARD_STEP, rows.length - shown.length) }
+  }
+  const win = virtualWindow({ scrollTop, viewport, rowHeight, total: rows.length })
+  return { win, shown: rows.slice(win.start, win.end), more: 0 }
+}
+
+/** Номера для скринридера: строка заголовка — 1, данные — с 2; aria-rowcount — все строки + заголовок. */
+export const ariaRowIndex = (win: VirtualWindow, i: number) => win.start + i + 2
+export const ariaRowCount = (total: number) => total + 1

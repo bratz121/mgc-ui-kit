@@ -18,6 +18,7 @@ const rowId = (r: Order) => r.id
 const page = ref<{ rows: Order[]; rowCount: number }>({ rows: [], rowCount: 0 })
 const loading = ref(true)
 const last = ref("…")
+const aborted = ref(0)
 
 function load(query: TableQuery, { signal }: { signal: AbortSignal }) {
   last.value = JSON.stringify(query)
@@ -31,7 +32,10 @@ function load(query: TableQuery, { signal }: { signal: AbortSignal }) {
     loading.value = false
   }, 450)
   // устаревший запрос таблица отменяет сама
-  signal.addEventListener("abort", () => clearTimeout(timer))
+  signal.addEventListener("abort", () => {
+    clearTimeout(timer)
+    aborted.value++
+  })
 }
 
 const columns = [
@@ -70,6 +74,6 @@ const columns = [
       search-placeholder="Номер или работа"
       @query-change="load"
     />
-    <pre aria-label="Последний запрос к серверу" class="overflow-x-auto rounded-lg bg-muted/40 px-3 py-2 font-mono text-xs text-muted-foreground">{{ last }}</pre>
+    <pre aria-label="Последний запрос к серверу" :data-aborted="aborted" class="rounded-lg bg-muted/40 break-all whitespace-pre-wrap px-3 py-2 font-mono text-xs text-muted-foreground">{{ last }}</pre>
   </div>
 </template>

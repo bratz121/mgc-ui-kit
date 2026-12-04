@@ -18,6 +18,8 @@ async function openTables(page: Page, framework: (typeof FRAMEWORKS)[number]) {
 /** Пример серверной таблицы: блок с таблицей и строкой последнего запроса под ней. */
 const serverBox = (page: Page) => page.getByLabel("Последний запрос к серверу").locator("xpath=..")
 const lastQuery = async (page: Page) => JSON.parse((await page.getByLabel("Последний запрос к серверу").textContent()) ?? "{}")
+/** Сколько запросов таблица отменила: пример считает сработавшие AbortSignal. */
+const abortedCount = async (page: Page) => Number(await page.getByLabel("Последний запрос к серверу").getAttribute("data-aborted"))
 const journal = (page: Page) => page.getByRole("region", { name: "Журнал событий линии" })
 
 for (const framework of FRAMEWORKS) {
@@ -33,13 +35,18 @@ for (const framework of FRAMEWORKS) {
       const first = box.locator("tbody tr").first()
       await expect(first).toContainText("ЗН-2026-02400")
 
-      // два клика подряд: ответ на «стр. 2» отменён и не затрёт «стр. 3»
+      // два клика подряд: таблица отменяет запрос «стр. 2», его ответ не затрёт «стр. 3»
+      const abortedBefore = await abortedCount(page)
       const next = box.getByRole("button", { name: "Следующая страница" })
-      await next.click()
-      await next.click()
+      // клики — внутри страницы подряд: через Playwright под нагрузкой второй мог прийти уже после ответа на первый
+      await next.evaluate(async (b: HTMLElement) => {
+        b.click()
+        await new Promise((r) => setTimeout(r, 50))
+        b.click()
+      })
+      await expect.poll(() => abortedCount(page)).toBeGreaterThan(abortedBefore)
+      await expect(box.locator("[aria-busy]")).toHaveCount(0)
       await expect(box.getByText(/^21–30 из 2\s400$/)).toBeVisible()
-      await expect(first).toContainText("ЗН-2026-02380")
-      await page.waitForTimeout(700)
       await expect(first).toContainText("ЗН-2026-02380")
       expect((await lastQuery(page)).pageIndex).toBe(2)
 
@@ -69,6 +76,8 @@ for (const framework of FRAMEWORKS) {
       await region.locator("xpath=ancestor::*[@data-slot='data-table' or contains(@class,'@container/dt')][1]").getByRole("textbox").first().fill("Авария")
       await expect(page.getByText(/^Строк: 833$/)).toBeVisible()
       await expect(table).toHaveAttribute("aria-rowcount", "834")
+      // прокрутка была в конце, строк стало меньше — видны последние строки выборки, а не пустота
+      await expect(table.locator("tbody tr[data-row]").last()).toHaveAttribute("aria-rowindex", "834")
       expect(errors).toEqual([])
     })
 
