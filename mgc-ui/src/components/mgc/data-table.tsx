@@ -70,6 +70,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatRange, rangePresets } from "@/components/mgc/date-picker"
 import { ru } from "react-day-picker/locale"
 import type { DateRange } from "react-day-picker"
+import { dataTable } from "@/recipes/data-table"
 import { layout } from "@/recipes/layout"
 import {
   cardParts,
@@ -79,16 +80,25 @@ import {
   fitVisibility,
   fmtNum,
   growFit,
+  CARD_STEP,
   INITIAL_FIT,
+  nextQuery,
   pageRange,
   parseBound,
   rangeFilterValue,
   rangeQuickValues,
   releaseColumn,
+  sameQuery,
+  SEARCH_DEBOUNCE,
   shrinkFit,
+  tableQuery,
+  virtualWindow,
   withFilterFns,
   type FitState,
+  type TableQuery,
 } from "@/components/mgc/table-core"
+
+export { runQuery, type TableQuery } from "@/components/mgc/table-core"
 
 /*
  * DataTable — таблица данных кита MGC (TanStack Table v8).
@@ -100,6 +110,10 @@ import {
  * не помещаются даже обязательные колонки или контейнер уже 520px.
  * Мета колонки (columnDef.meta): label — подпись в меню колонок и карточках,
  * align: "right" — числа, mobile: "title" | "subtitle" | "badge" | "hidden" — роль в карточке.
+ *
+ * Серверный режим (rowCount): страницы, сортировку, поиск и фильтры считает сервер — таблица сообщает запрос
+ * в onQueryChange, data — текущая страница. Виртуальная прокрутка (virtual): все строки одним списком без страниц,
+ * в DOM — только видимые. Поведение обоих режимов — в table-core.ts.
  */
 
 declare module "@tanstack/react-table" {
@@ -120,8 +134,8 @@ declare module "@tanstack/react-table" {
      * range — число от–до; date — период (значение колонки — время в мс).
      */
     filter?: "select" | "text" | "range" | "date"
-    /** Варианты для filter: "select" (иначе — уникальные значения колонки). */
-    filterOptions?: { value: string; label: string; icon?: React.ReactNode }[]
+    /** Варианты для filter: "select" (иначе — уникальные значения колонки). count — число строк на сервере (в серверном режиме). */
+    filterOptions?: { value: string; label: string; icon?: React.ReactNode; count?: number }[]
     /** Единица для filter: "range" — в подписях («мин»). */
     unit?: string
   }
@@ -132,7 +146,8 @@ export type Density = "compact" | "default" | "comfortable"
 export type FacetFilter = {
   columnId: string
   title: string
-  options: { value: string; label: string; icon?: React.ReactNode }[]
+  /** count — число строк с этим значением; в серверном режиме таблица сама не знает его и показывает только переданное. */
+  options: { value: string; label: string; icon?: React.ReactNode; count?: number }[]
 }
 
 type DataTableProps<TData> = {
@@ -164,12 +179,31 @@ type DataTableProps<TData> = {
   emptyTitle?: string
   emptyDescription?: string
   className?: string
+  /**
+   * Серверный режим: сколько всего строк на сервере. С ним таблица не сортирует, не ищет и не листает сама —
+   * сообщает запрос в onQueryChange, а data — уже готовая страница. Пока грузится следующая, передайте loading:
+   * строки останутся на месте, приглушённые.
+   */
+  rowCount?: number
+  /**
+   * Запрос к серверу: при первом показе и при каждом изменении (поиск — через 300 мс после ввода).
+   * signal отменяется, как только ушёл следующий запрос: передайте его в fetch — медленный ответ на старый запрос
+   * не затрёт новую страницу.
+   */
+  onQueryChange?: (query: TableQuery, options: { signal: AbortSignal }) => void
+  /**
+   * Виртуальная прокрутка: все строки одним списком без страниц, в DOM — только видимые (тысячи строк журнала).
+   * Область прокрутки — maxHeight, по умолчанию 36rem. В серверном режиме не работает — там страницы.
+   */
+  virtual?: boolean
 }
 
 /* ── Фильтр в шапке колонки (функции фильтров и подписи — table-core.ts) ── */
 
 /** «Сегодня» для периодов в фильтрах по дате — задаётся у DataTable (для демо и тестов). */
 const FilterTodayContext = React.createContext<Date | undefined>(undefined)
+/** Серверный режим: счётчики и пороги по загруженной странице врут — показываем только то, что передал сервер. */
+const ServerContext = React.createContext(false)
 
 function HeaderFilter<TData, TValue>({ column, title }: { column: Column<TData, TValue>; title: string }) {
   const meta = column.columnDef.meta
@@ -214,8 +248,9 @@ function HeaderFilter<TData, TValue>({ column, title }: { column: Column<TData, 
 }
 
 function SelectFilter<TData, TValue>({ column, title }: { column: Column<TData, TValue>; title: string }) {
+  const server = React.useContext(ServerContext)
   const counts = column.getFacetedUniqueValues()
-  const options =
+  const options: { value: string; label: string; icon?: React.ReactNode; count?: number }[] =
     column.columnDef.meta?.filterOptions ??
     Array.from(counts.keys())
       .map(String)
@@ -247,7 +282,7 @@ function SelectFilter<TData, TValue>({ column, title }: { column: Column<TData, 
                 </span>
                 {o.icon}
                 <span className="flex-1">{o.label}</span>
-                <span className="text-xs text-muted-foreground tabular-nums">{counts.get(o.value) ?? 0}</span>
+                <span className="text-xs text-muted-foreground tabular-nums">{server ? o.count : (counts.get(o.value) ?? 0)}</span>
               </CommandItem>
             )
           })}
@@ -276,7 +311,8 @@ function TextFilter<TData, TValue>({ column, onDone }: { column: Column<TData, T
 function RangeFilter<TData, TValue>({ column }: { column: Column<TData, TValue> }) {
   const unit = column.columnDef.meta?.unit
   const [min, max] = (column.getFilterValue() as [number | undefined, number | undefined] | undefined) ?? [undefined, undefined]
-  const [lo, hi] = column.getFacetedMinMaxValues?.() ?? [undefined, undefined]
+  const server = React.useContext(ServerContext)
+  const [lo, hi] = (!server && column.getFacetedMinMaxValues?.()) || [undefined, undefined]
   const set = (a: number | undefined, b: number | undefined) => column.setFilterValue(rangeFilterValue(a, b))
   const quick = rangeQuickValues(lo === undefined ? undefined : Number(lo), hi === undefined ? undefined : Number(hi))
   return (
@@ -438,6 +474,7 @@ export function selectColumn<TData>(): ColumnDef<TData, unknown> {
 /* ── Фильтр по значениям ── */
 
 function FacetedFilter<TData>({ table, facet }: { table: TanTable<TData>; facet: FacetFilter }) {
+  const server = React.useContext(ServerContext)
   const column = table.getColumn(facet.columnId)
   const counts = column?.getFacetedUniqueValues()
   const selected = new Set((column?.getFilterValue() as string[] | undefined) ?? [])
@@ -491,7 +528,7 @@ function FacetedFilter<TData>({ table, facet }: { table: TanTable<TData>; facet:
                     {o.icon}
                     <span className="flex-1">{o.label}</span>
                     <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                      {counts?.get(o.value) ?? 0}
+                      {server ? o.count : (counts?.get(o.value) ?? 0)}
                     </span>
                   </CommandItem>
                 )
@@ -573,12 +610,12 @@ function ViewOptions<TData>({
 
 /* ── Пагинация ── */
 
-function Pager<TData>({ table, pageSizeOptions }: { table: TanTable<TData>; pageSizeOptions: number[] }) {
+function Pager<TData>({ table, pageSizeOptions, rowCount }: { table: TanTable<TData>; pageSizeOptions: number[]; rowCount: number }) {
   const { pageIndex, pageSize } = table.getState().pagination
-  const { from, to, total } = pageRange(pageIndex, pageSize, table.getFilteredRowModel().rows.length)
+  const { from, to, total } = pageRange(pageIndex, pageSize, rowCount)
   const sizes = pageSizeOptions.map((n) => ({ label: String(n), value: n }))
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t px-4 py-3 text-sm">
+    <div className={dataTable.footer}>
       <span className="text-muted-foreground tabular-nums">
         {from}–{to} из {total.toLocaleString("ru-RU")}
       </span>
@@ -666,6 +703,101 @@ function MobileCard<TData>({ row, onClick }: { row: Row<TData>; onClick?: () => 
   )
 }
 
+/* ── Серверный режим: запрос — при первом показе и при каждом изменении ── */
+
+/**
+ * Сообщает запрос серверу: поиск — после паузы, сменились сортировка, поиск или фильтры — снова первая страница,
+ * одинаковый запрос второй раз не уходит, предыдущий отменяется. Решения — в table-core (nextQuery, sameQuery).
+ * Эффект здесь уместен: это синхронизация с внешней системой (сервером), в том числе при первом показе.
+ */
+function useServerQuery({
+  on,
+  pagination,
+  setPagination,
+  sorting,
+  columnFilters,
+  globalFilter,
+  onQueryChange,
+  clearSelection,
+}: {
+  on: boolean
+  pagination: { pageIndex: number; pageSize: number }
+  setPagination: React.Dispatch<React.SetStateAction<{ pageIndex: number; pageSize: number }>>
+  sorting: SortingState
+  columnFilters: ColumnFiltersState
+  globalFilter: string
+  onQueryChange?: (query: TableQuery, options: { signal: AbortSignal }) => void
+  clearSelection: () => void
+}) {
+  const [search, setSearch] = React.useState("")
+  React.useEffect(() => {
+    if (!on) return
+    const t = setTimeout(() => setSearch(globalFilter), SEARCH_DEBOUNCE)
+    return () => clearTimeout(t)
+  }, [on, globalFilter])
+  const lastQuery = React.useRef<TableQuery | null>(null)
+  const inFlight = React.useRef<AbortController | null>(null)
+  // ушли со страницы — ответ не нужен; вернулись (и повторный монтаж в режиме разработки) — запрос уйдёт заново
+  React.useEffect(
+    () => () => {
+      inFlight.current?.abort()
+      lastQuery.current = null
+    },
+    []
+  )
+  const handlers = React.useRef({ onQueryChange, clearSelection })
+  React.useEffect(() => {
+    handlers.current = { onQueryChange, clearSelection }
+  })
+  React.useEffect(() => {
+    if (!on) return
+    const q = nextQuery(lastQuery.current, tableQuery({ pagination, sorting, globalFilter: search, columnFilters }))
+    if (q.pageIndex !== pagination.pageIndex) setPagination((p) => ({ ...p, pageIndex: q.pageIndex }))
+    if (sameQuery(lastQuery.current, q)) return
+    // выбор — в пределах загруженной страницы: новая страница или выборка его снимает
+    if (lastQuery.current) handlers.current.clearSelection()
+    lastQuery.current = q
+    inFlight.current?.abort()
+    inFlight.current = new AbortController()
+    handlers.current.onQueryChange?.(q, { signal: inFlight.current.signal })
+  }, [on, pagination, sorting, search, columnFilters, setPagination])
+}
+
+/* ── Виртуальная прокрутка: окно видимых строк (virtualWindow из table-core) ── */
+
+function useVirtualRows<T>({ on, cardsMode, rows }: { on: boolean; cardsMode: boolean; rows: T[] }) {
+  const scrollRef = React.useRef<HTMLDivElement>(null)
+  const [scroll, setScroll] = React.useState({ top: 0, height: 0 })
+  const [rowHeight, setRowHeight] = React.useState(0)
+  const [cardLimit, setCardLimit] = React.useState(CARD_STEP)
+  // высоту строки меняют плотность, данные и ширина — меряем после каждой отрисовки; повтор с той же высотой ничего не меняет
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  React.useLayoutEffect(() => {
+    if (!on) return
+    const tr = scrollRef.current?.querySelector("tbody tr[data-row]")
+    const h = tr?.getBoundingClientRect().height ?? 0
+    if (h > 0 && Math.abs(h - rowHeight) > 0.5) setRowHeight(h)
+  })
+  React.useEffect(() => {
+    const el = scrollRef.current
+    if (!on || !el) return
+    const ro = new ResizeObserver(() => setScroll((s) => ({ ...s, height: el.clientHeight })))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [on, cardsMode])
+  const win = on && !cardsMode ? virtualWindow({ scrollTop: scroll.top, viewport: scroll.height || 600, rowHeight: rowHeight || 48, total: rows.length }) : null
+  return {
+    scrollRef,
+    win,
+    /** Строки для отрисовки: окно таблицы или первые карточки. */
+    shownRows: win ? rows.slice(win.start, win.end) : on && cardsMode ? rows.slice(0, cardLimit) : rows,
+    onScroll: (e: React.UIEvent<HTMLElement>) => setScroll({ top: e.currentTarget.scrollTop, height: e.currentTarget.clientHeight }),
+    /** Сколько карточек покажет «Показать ещё»; 0 — кнопки нет. */
+    moreCards: on && cardsMode ? Math.min(CARD_STEP, Math.max(0, rows.length - cardLimit)) : 0,
+    showMoreCards: () => setCardLimit((n) => n + CARD_STEP),
+  }
+}
+
 /* ── Таблица ── */
 
 export function DataTable<TData>({
@@ -688,8 +820,14 @@ export function DataTable<TData>({
   emptyTitle = "Ничего не найдено",
   emptyDescription = "Измените условия поиска или сбросьте фильтры.",
   className,
+  rowCount,
+  onQueryChange,
+  virtual,
 }: DataTableProps<TData>) {
+  const server = rowCount !== undefined
+  const virtualOn = !!virtual && !server
   const [sorting, setSorting] = React.useState<SortingState>([])
+  const [pagination, setPagination] = React.useState({ pageIndex: 0, pageSize: initialPageSize })
   const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>([])
   const [columnVisibility, setColumnVisibility] = React.useState<VisibilityState>({})
   const [rowSelection, setRowSelection] = React.useState({})
@@ -715,14 +853,20 @@ export function DataTable<TData>({
     getRowId,
     state: {
       sorting,
+      pagination,
       columnFilters,
       // в карточках автоскрытые колонки снова видны — в карточке им места хватает
       columnVisibility: fitVisibility(fit, columnVisibility),
       rowSelection,
       globalFilter,
     },
-    initialState: { pagination: { pageSize: initialPageSize } },
     enableRowSelection: true,
+    // серверный режим: сортирует, ищет и листает сервер, data — готовая страница
+    manualPagination: server,
+    manualSorting: server,
+    manualFiltering: server,
+    rowCount,
+    onPaginationChange: setPagination,
     onSortingChange: setSorting,
     onColumnFiltersChange: setColumnFilters,
     onColumnVisibilityChange: setColumnVisibility,
@@ -732,7 +876,8 @@ export function DataTable<TData>({
     getCoreRowModel: getCoreRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
     getSortedRowModel: getSortedRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
+    // виртуальная прокрутка — без страниц: все строки, в DOM попадают только видимые
+    getPaginationRowModel: virtualOn ? undefined : getPaginationRowModel(),
     getFacetedRowModel: getFacetedRowModel(),
     getFacetedUniqueValues: getFacetedUniqueValues(),
     getFacetedMinMaxValues: getFacetedMinMaxValues(),
@@ -742,19 +887,27 @@ export function DataTable<TData>({
   const selected = table.getSelectedRowModel().rows.map((r) => r.original)
   const rows = table.getRowModel().rows
   const visibleCount = table.getVisibleLeafColumns().length
+  const total = server ? rowCount : table.getFilteredRowModel().rows.length
+  // нет строк — скелет; строки есть, а грузится следующая страница — те же строки, приглушённые
+  const skeleton = !!loading && rows.length === 0
+  const busy = !!loading && rows.length > 0
+
+  const cardsMode = fit.cards !== null
+  useServerQuery({ on: server, pagination, setPagination, sorting, columnFilters, globalFilter, onQueryChange, clearSelection: () => setRowSelection({}) })
+  const virtualRows = useVirtualRows({ on: virtualOn, cardsMode, rows })
+  const { scrollRef, win, shownRows } = virtualRows
+  const scrollHeight = maxHeight ?? (virtualOn ? "36rem" : undefined)
   const reset = () => {
     table.resetColumnFilters()
     setGlobalFilter("")
   }
-
-  const cardsMode = fit.cards !== null
 
   // После каждой отрисовки: таблица шире контейнера → скрыть следующую колонку или перейти к карточкам.
   // Без списка зависимостей намеренно: ширину меняют данные, колонки, плотность. Сходится за N шагов (N — число колонок).
   // eslint-disable-next-line react-hooks/exhaustive-deps
   React.useLayoutEffect(() => {
     const box = boxRef.current
-    if (!box || cardsMode || loading) return
+    if (!box || cardsMode || skeleton) return
     const tableEl = box.querySelector("table")
     const columns = table
       .getAllLeafColumns()
@@ -792,6 +945,7 @@ export function DataTable<TData>({
   const stickyTop = stickyHeader === true ? 0 : typeof stickyHeader === "number" ? stickyHeader : null
 
   return (
+    <ServerContext.Provider value={server}>
     <FilterTodayContext.Provider value={today}>
     <div
       ref={boxRef}
@@ -844,20 +998,29 @@ export function DataTable<TData>({
       {/* Таблица — пока колонки помещаются */}
       {!cardsMode && (
         <div
-          className={cn(maxHeight && "overflow-auto")}
-          style={maxHeight ? { maxHeight } : undefined}
+          ref={scrollRef}
+          className={cn(scrollHeight && "overflow-auto")}
+          style={scrollHeight ? { maxHeight: scrollHeight } : undefined}
+          // своя область прокрутки листается с клавиатуры
+          tabIndex={scrollHeight ? 0 : undefined}
+          role={scrollHeight ? "region" : undefined}
+          aria-label={scrollHeight ? (caption ?? "Таблица с прокруткой") : undefined}
+          onScroll={virtualOn ? virtualRows.onScroll : undefined}
         >
           <Table
             data-density={density}
+            aria-busy={busy || undefined}
+            // в виртуальной прокрутке в DOM не все строки — скринридеру сообщаем, сколько их всего
+            aria-rowcount={win ? rows.length + 1 : undefined}
             // без горизонтальной прокрутки: лишние колонки скрываются (см. подгонку выше)
-            containerClassName={cn("overflow-x-clip", maxHeight && "overflow-visible")}
+            containerClassName={cn("overflow-x-clip", scrollHeight && "overflow-visible")}
           >
             {caption && <caption className="sr-only">{caption}</caption>}
             <TableHeader
               className={cn(
-                (maxHeight || stickyTop !== null) && "sticky z-[2] [&_th]:bg-muted [&_th]:shadow-[inset_0_-1px_0_var(--border)]"
+                (scrollHeight || stickyTop !== null) && "sticky z-[2] [&_th]:bg-muted [&_th]:shadow-[inset_0_-1px_0_var(--border)]"
               )}
-              style={maxHeight ? { top: 0 } : stickyTop !== null ? { top: stickyTop } : undefined}
+              style={scrollHeight ? { top: 0 } : stickyTop !== null ? { top: stickyTop } : undefined}
             >
               {table.getHeaderGroups().map((hg) => (
                 <TableRow key={hg.id} className="hover:bg-transparent">
@@ -878,8 +1041,11 @@ export function DataTable<TData>({
                 </TableRow>
               ))}
             </TableHeader>
-            <TableBody>
-              {loading
+            <TableBody className={cn(busy && dataTable.busy)}>
+              {win && win.before > 0 && (
+                <tr aria-hidden className={dataTable.spacer} style={{ height: win.before }}><td colSpan={visibleCount} className={dataTable.spacer} /></tr>
+              )}
+              {skeleton
                 ? Array.from({ length: 6 }, (_, i) => (
                     <TableRow key={i} className="hover:bg-transparent">
                       {Array.from({ length: visibleCount }, (_, j) => (
@@ -887,9 +1053,11 @@ export function DataTable<TData>({
                       ))}
                     </TableRow>
                   ))
-                : rows.map((row) => (
+                : shownRows.map((row, i) => (
                     <TableRow
                       key={row.id}
+                      data-row=""
+                      aria-rowindex={win ? win.start + i + 2 : undefined}
                       data-state={row.getIsSelected() ? "selected" : undefined}
                       className={cn(
                         onRowClick &&
@@ -914,6 +1082,9 @@ export function DataTable<TData>({
                       ))}
                     </TableRow>
                   ))}
+              {win && win.after > 0 && (
+                <tr aria-hidden className={dataTable.spacer} style={{ height: win.after }}><td colSpan={visibleCount} className={dataTable.spacer} /></tr>
+              )}
             </TableBody>
           </Table>
         </div>
@@ -921,14 +1092,22 @@ export function DataTable<TData>({
 
       {/* Карточки — когда не помещаются даже обязательные колонки */}
       {cardsMode && (
-        <div role="list" aria-label={caption}>
-          {loading
+        <div role="list" aria-label={caption} aria-busy={busy || undefined} className={cn(busy && dataTable.busy)}>
+          {skeleton
             ? Array.from({ length: 4 }, (_, i) => (
                 <div key={i} role="listitem" className="flex flex-col gap-2 border-b px-4 py-4"><Skeleton className="h-3 w-24" /><Skeleton className="h-4 w-48" /><Skeleton className="h-3 w-32" /></div>
               ))
-            : rows.map((row) => (
+            : shownRows.map((row) => (
                 <MobileCard key={row.id} row={row} onClick={onRowClick ? () => onRowClick(row.original) : undefined} />
               ))}
+        </div>
+      )}
+      {/* виртуальная прокрутка на узком экране: карточки порциями */}
+      {virtualRows.moreCards > 0 && (
+        <div className={dataTable.more}>
+          <Button variant="outline" onClick={virtualRows.showMoreCards}>
+            Показать ещё {fmtNum(virtualRows.moreCards)}
+          </Button>
         </div>
       )}
 
@@ -945,8 +1124,14 @@ export function DataTable<TData>({
         </Empty>
       )}
 
-      {(loading || table.getFilteredRowModel().rows.length > 0) && <Pager table={table} pageSizeOptions={pageSizeOptions} />}
+      {!virtualOn && (skeleton || total > 0) && <Pager table={table} pageSizeOptions={pageSizeOptions} rowCount={total} />}
+      {virtualOn && total > 0 && (
+        <div className={dataTable.footer}>
+          <span className="text-muted-foreground tabular-nums">Строк: {fmtNum(total)}</span>
+        </div>
+      )}
     </div>
     </FilterTodayContext.Provider>
+    </ServerContext.Provider>
   )
 }

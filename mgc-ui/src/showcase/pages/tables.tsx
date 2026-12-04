@@ -14,7 +14,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 
-import { DataTable, DataTableColumnHeader, selectColumn, type FacetFilter } from "@/components/mgc/data-table"
+import { DataTable, DataTableColumnHeader, runQuery, selectColumn, type FacetFilter, type TableQuery } from "@/components/mgc/data-table"
 import { StatusBadge, STATUS_LIST } from "@/components/mgc/status-badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -174,6 +174,102 @@ export const requestColumnsWithHeaderFilters: ColumnDef<Request, unknown>[] = re
   const extra = HEADER_FILTERS[key]
   return extra ? { ...c, meta: { ...c.meta, ...extra } } : c
 })
+
+/* ── Серверный режим: «сервер» — runQuery над 2 400 заявками с задержкой ответа ── */
+
+const SERVER_ROWS: Request[] = Array.from({ length: 20 }, (_, k) =>
+  REQUESTS.map((r, i) => ({ ...r, id: `ЗН-2026-${String(2400 - (k * 120 + i)).padStart(5, "0")}` }))
+).flat()
+
+/** Колонки для сервера: у фильтров-списков — варианты, иначе таблица возьмёт их из загруженной страницы. */
+const serverColumns: ColumnDef<Request, unknown>[] = requestColumnsWithHeaderFilters.map((c) => {
+  const key = c.id ?? ("accessorKey" in c ? String(c.accessorKey) : "")
+  if (key === "area") return { ...c, meta: { ...c.meta, filterOptions: AREAS.map((a) => ({ value: a, label: a })) } }
+  if (key === "assignee") return { ...c, meta: { ...c.meta, filter: undefined } }
+  return c
+})
+const FILTER_KINDS = Object.fromEntries(
+  serverColumns.flatMap((c) => {
+    const key = c.id ?? ("accessorKey" in c ? String(c.accessorKey) : "")
+    return c.meta?.filter ? [[key, c.meta.filter]] : []
+  })
+)
+
+/** «Сервер»: ответ через 0,45 с, отмена — как у fetch (AbortError). */
+function fakeApi(query: TableQuery, signal: AbortSignal) {
+  return new Promise<{ rows: Request[]; rowCount: number }>((resolve, reject) => {
+    const timer = setTimeout(
+      () => resolve(runQuery(SERVER_ROWS, query, { value: (r, id) => r[id as keyof Request], filterKinds: FILTER_KINDS, searchIn: ["id", "equipment", "code"] })),
+      450
+    )
+    signal.addEventListener("abort", () => {
+      clearTimeout(timer)
+      reject(new DOMException("Запрос отменён", "AbortError"))
+    })
+  })
+}
+
+function ServerDataTable() {
+  const [page, setPage] = React.useState<{ rows: Request[]; rowCount: number }>({ rows: [], rowCount: 0 })
+  const [loading, setLoading] = React.useState(true)
+  const [query, setQuery] = React.useState<TableQuery | null>(null)
+  // в приложении здесь fetch("/api/requests?…", { signal }); устаревший запрос таблица отменяет сама
+  const load = async (q: TableQuery, { signal }: { signal: AbortSignal }) => {
+    setQuery(q)
+    setLoading(true)
+    try {
+      setPage(await fakeApi(q, signal))
+    } catch (e) {
+      if (!signal.aborted) throw e // отменён — уже ушёл следующий запрос
+    } finally {
+      // отменён — загрузка продолжается: ответа ждёт следующий запрос
+      if (!signal.aborted) setLoading(false)
+    }
+  }
+  return (
+    <div className="flex flex-col">
+      <DataTable
+        columns={serverColumns}
+        data={page.rows}
+        rowCount={page.rowCount}
+        onQueryChange={load}
+        loading={loading}
+        getRowId={(r) => r.id}
+        searchPlaceholder="Номер, оборудование, код"
+        caption="Реестр заявок с сервера"
+        today={new Date(2026, 10, 27)}
+        className="rounded-none ring-0"
+      />
+      <pre aria-label="Последний запрос к серверу" className="overflow-x-auto border-t bg-muted/40 px-4 py-3 font-mono text-xs text-muted-foreground">
+        {query ? JSON.stringify(query) : "…"}
+      </pre>
+    </div>
+  )
+}
+
+/* ── Виртуальная прокрутка: журнал событий линии, 5 000 строк ── */
+
+type LineEvent = { n: number; time: string; line: string; event: string; minutes: number }
+const LINES = ["Линия сборки №1", "Линия сборки №2", "Линия окраски", "Прессовый участок"]
+const EVENTS = ["Пуск", "Остановка", "Переналадка", "Нет комплектующих", "Авария", "Работа"]
+const JOURNAL: LineEvent[] = Array.from({ length: 5000 }, (_, i) => {
+  const t = new Date(Date.UTC(2026, 10, 27, 8) - i * 97_000)
+  const pad = (v: number) => String(v).padStart(2, "0")
+  return {
+    n: 5000 - i,
+    time: `${pad(t.getUTCDate())}.${pad(t.getUTCMonth() + 1)} ${pad(t.getUTCHours())}:${pad(t.getUTCMinutes())}:${pad(t.getUTCSeconds())}`,
+    line: LINES[(i * 7) % LINES.length],
+    event: EVENTS[(i * 5) % EVENTS.length],
+    minutes: (i * 13) % 47,
+  }
+})
+const journalColumns: ColumnDef<LineEvent, unknown>[] = [
+  { accessorKey: "n", header: ({ column }) => <DataTableColumnHeader column={column} title="№" />, meta: { label: "№", align: "right", mobile: "subtitle" } },
+  { accessorKey: "time", header: "Время", meta: { label: "Время" }, cell: ({ getValue }) => <span className="font-mono text-[13px]">{getValue() as string}</span> },
+  { accessorKey: "line", header: ({ column }) => <DataTableColumnHeader column={column} title="Линия" />, meta: { label: "Линия", filter: "select", priority: 1 } },
+  { accessorKey: "event", header: ({ column }) => <DataTableColumnHeader column={column} title="Событие" />, meta: { label: "Событие", mobile: "title", grow: true, filter: "select" } },
+  { accessorKey: "minutes", header: ({ column }) => <DataTableColumnHeader column={column} title="Длительность" />, meta: { label: "Длительность", align: "right", filter: "range", unit: "мин" }, cell: ({ getValue }) => `${getValue() as number} мин` },
+]
 
 /* ── Карточка заявки в боковой панели ── */
 
@@ -335,6 +431,68 @@ export function TablesPage() {
         />
       </DocSection>
 
+      <DocSection
+        title="Серверный режим"
+        description="Реестр на тысячи записей не грузят в браузер целиком: страницы, сортировку, поиск и фильтры считает сервер. rowCount — сколько строк всего, data — текущая страница, onQueryChange — запрос (при первом показе и при каждом изменении, поиск — через 300 мс после ввода). Пока сервер отвечает — loading: строки остаются на месте, приглушённые. Здесь «сервер» — 2 400 заявок с задержкой 0,45 с; под таблицей — последний запрос."
+      >
+        <Example
+          className="block p-0"
+          code={`const [page, setPage] = useState({ rows: [], rowCount: 0 })
+const [loading, setLoading] = useState(true)
+
+async function load(query: TableQuery, { signal }: { signal: AbortSignal }) {
+  // { pageIndex, pageSize, sorting: [{ id, desc }], search, filters: [{ id, value }] }
+  setLoading(true)
+  try {
+    setPage(await api.requests(query, { signal })) // → { rows, rowCount }; fetch(url, { signal })
+  } catch (e) {
+    if (!signal.aborted) throw e // отменён — уже ушёл следующий запрос
+  } finally {
+    if (!signal.aborted) setLoading(false)
+  }
+}
+
+<DataTable columns={columns} data={page.rows} rowCount={page.rowCount}
+  onQueryChange={load} loading={loading} getRowId={(r) => r.id} caption="Реестр заявок" />`}
+        >
+          <ServerDataTable />
+        </Example>
+        <Rules
+          do={[
+            "Фильтрам-спискам задайте filterOptions (и count, если сервер их считает): по одной странице таблица варианты и счётчики не знает.",
+            "Сервер отвечает { rows, rowCount }; значения фильтров — как у колонок: список значений, «содержит», [от, до], [начало, конец] в мс.",
+            "Для прототипа и тестов — runQuery(rows, query, { value, filterKinds, searchIn }): выполняет запрос над массивом, как сервер.",
+          ]}
+          dont={[
+            "Не подменяйте строки скелетом при листании — передайте loading, строки приглушатся, а таблица не прыгнет.",
+            "Выбор строк — в пределах страницы: новая страница или выборка его снимает. Для «выбрать все 2 400» нужен свой запрос на сервер.",
+          ]}
+        />
+      </DocSection>
+
+      <DocSection
+        title="Виртуальная прокрутка"
+        description="virtual — все строки одним списком без страниц, в DOM только видимые: журнал на 5 000 событий прокручивается так же легко, как на 50. Поиск, фильтры и сортировка работают по всем строкам. Своя область прокрутки (maxHeight, по умолчанию 36rem) с закреплённой шапкой; на телефоне — карточки порциями по 50."
+      >
+        <Example
+          className="block p-0"
+          code={`<DataTable columns={columns} data={events} virtual maxHeight="28rem"
+  initialDensity="compact" caption="Журнал событий линии" />`}
+        >
+          <DataTable
+            columns={journalColumns}
+            data={JOURNAL}
+            getRowId={(r) => String(r.n)}
+            virtual
+            maxHeight="28rem"
+            initialDensity="compact"
+            searchPlaceholder="Поиск по журналу"
+            caption="Журнал событий линии"
+            className="rounded-none ring-0"
+          />
+        </Example>
+      </DocSection>
+
       <DocSection title="Состояния: загрузка и пусто">
         <div className="flex items-center gap-3">
           <Switch id="dt-loading" checked={loading} onCheckedChange={setLoading} />
@@ -436,11 +594,11 @@ export function TablesPage() {
         ]}
         dont={[
           "Не используйте горизонтальную прокрутку — ни на телефоне, ни на мониторе.",
-          "Не делайте таблице свою вертикальную прокрутку внутри страницы — используйте stickyHeader.",
+          "Не делайте таблице свою вертикальную прокрутку внутри страницы — используйте stickyHeader. Исключение — virtual для журналов на тысячи строк.",
           "Не ставьте больше 2 кнопок прямо в строку.",
           "Не красьте строки целиком по статусу — статус несёт StatusBadge.",
           "Не используйте зебру и вертикальные линии.",
-          "Не выводите сотни строк без пагинации или закреплённой шапки.",
+          "Не выводите сотни строк без пагинации, закреплённой шапки или virtual; тысячи записей с сервера — серверный режим (rowCount).",
         ]}
       />
     </DocPage>

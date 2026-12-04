@@ -57,7 +57,7 @@ export type { LogoVariant } from "./components/brand/logo-data"
 export * from "./components/display"
 export { default as DataTable } from "./components/data-table/DataTable.vue"
 export { default as DataTableColumnHeader } from "./components/data-table/DataTableColumnHeader.vue"
-export { selectColumn, sortableHeader, type Density, type FacetFilter, type FilterKind, type FilterOption } from "./components/data-table/columns"
+export { runQuery, selectColumn, sortableHeader, type Density, type FacetFilter, type FilterKind, type FilterOption, type TableQuery } from "./components/data-table/columns"
 
 /* Компоненты MGC */
 export { default as PageTitle } from "./mgc/PageTitle.vue"

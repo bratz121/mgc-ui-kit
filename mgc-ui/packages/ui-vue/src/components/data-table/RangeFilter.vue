@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import type { Column } from "@tanstack/vue-table"
-import { computed } from "vue"
+import { computed, inject, ref } from "vue"
 
 import Button from "@/components/button/Button.vue"
 import Input from "@/components/input/Input.vue"
+import { SERVER_KEY } from "./filters"
 import { fmtNum, parseBound, rangeFilterValue, rangeQuickValues } from "@kit/components/mgc/table-core"
 
 /* Фильтр «число от–до» с быстрыми порогами. */
@@ -11,7 +12,9 @@ const props = defineProps<{ column: Column<never, unknown> }>()
 
 const unit = computed(() => props.column.columnDef.meta?.unit)
 const value = computed(() => (props.column.getFilterValue() as [number | undefined, number | undefined] | undefined) ?? [undefined, undefined])
+const server = inject(SERVER_KEY, ref(false))
 const bounds = computed(() => {
+  if (server.value) return null
   const [lo, hi] = props.column.getFacetedMinMaxValues() ?? []
   return lo === undefined || hi === undefined ? null : { lo: Number(lo), hi: Number(hi) }
 })

@@ -1,4 +1,5 @@
 <script setup lang="ts" generic="TData">
+import { dataTable } from "@kit/recipes/data-table"
 import { layout } from "@kit/recipes/layout"
 import { platformHeader } from "@kit/recipes/platform-header"
 import {
@@ -26,10 +27,11 @@ import {
   type ColumnFiltersState,
   type RowSelectionState,
   type SortingState,
+  type PaginationState,
   type Updater,
   type VisibilityState,
 } from "@tanstack/vue-table"
-import { computed, nextTick, onBeforeUnmount, onMounted, onUpdated, provide, ref, shallowRef, toRef, type Ref } from "vue"
+import { computed, nextTick, onBeforeUnmount, onMounted, onUpdated, provide, ref, shallowRef, toRef, watch, type Ref } from "vue"
 
 import Badge from "@/components/badge/Badge.vue"
 import Button from "@/components/button/Button.vue"
@@ -55,18 +57,26 @@ import type { Density, FacetFilter } from "./columns"
 import DataTableCard from "./DataTableCard.vue"
 import FilterOptions from "./FilterOptions.vue"
 import {
+  CARD_STEP,
   columnPriority,
   filterChip,
   fitVisibility,
+  fmtNum,
   growFit,
   INITIAL_FIT,
+  nextQuery,
   pageRange,
   releaseColumn,
+  sameQuery,
+  SEARCH_DEBOUNCE,
   shrinkFit,
+  tableQuery,
+  virtualWindow,
   withFilterFns,
   type FitState,
+  type TableQuery,
 } from "@kit/components/mgc/table-core"
-import { TODAY_KEY } from "./filters"
+import { SERVER_KEY, TODAY_KEY } from "./filters"
 
 /*
  * DataTable — таблица данных кита MGC (TanStack Table v8), как в React-ките.
@@ -75,6 +85,10 @@ import { TODAY_KEY } from "./filters"
  * Без горизонтальной прокрутки: колонки не помещаются — таблица скрывает второстепенные (meta.priority).
  * Карточки — только когда не помещаются даже обязательные колонки или контейнер уже 520px.
  * Слоты: #toolbar-actions (кнопки справа в тулбаре), #bulk-actions="{ rows, clear }" (действия над выбранными).
+ *
+ * Серверный режим (row-count): страницы, сортировку, поиск и фильтры считает сервер — таблица сообщает запрос
+ * в @query-change, data — текущая страница. Виртуальная прокрутка (virtual): все строки одним списком без страниц,
+ * в DOM — только видимые. Поведение обоих режимов — в table-core.ts (общее с React).
  */
 const props = withDefaults(
   defineProps<{
@@ -100,6 +114,19 @@ const props = withDefaults(
     /** Клик по строке (@row-click). Объявлен пропсом: строка становится доступной с клавиатуры, курсор — указатель. */
     onRowClick?: (row: TData) => void
     class?: string
+    /**
+     * Серверный режим: сколько всего строк на сервере. С ним таблица не сортирует, не ищет и не листает сама —
+     * сообщает запрос в @query-change, а data — уже готовая страница. Пока грузится следующая — loading:
+     * строки остаются на месте, приглушённые. Задайте с первого показа (хотя бы 0).
+     */
+    rowCount?: number
+    /**
+     * Запрос к серверу (@query-change): при первом показе и при каждом изменении (поиск — через 300 мс после ввода).
+     * signal отменяется, как только ушёл следующий запрос: передайте его в fetch.
+     */
+    onQueryChange?: (query: TableQuery, options: { signal: AbortSignal }) => void
+    /** Виртуальная прокрутка: все строки одним списком без страниц, в DOM — только видимые. Высота — maxHeight (по умолчанию 36rem). */
+    virtual?: boolean
   }>(),
   {
     getRowId: undefined,
@@ -116,6 +143,9 @@ const props = withDefaults(
     emptyDescription: "Измените условия поиска или сбросьте фильтры.",
     onRowClick: undefined,
     class: undefined,
+    rowCount: undefined,
+    onQueryChange: undefined,
+    virtual: false,
   }
 )
 const slots = defineSlots<{
@@ -123,8 +153,13 @@ const slots = defineSlots<{
   "bulk-actions"?: (p: { rows: TData[]; clear: () => void }) => unknown
 }>()
 provide(TODAY_KEY, toRef(props, "today"))
+// режим выбирается при первом показе: серверная таблица не становится клиентской на лету
+const server = props.rowCount !== undefined
+const virtualOn = props.virtual && !server
+provide(SERVER_KEY, ref(server))
 
 const sorting = ref<SortingState>([])
+const pagination = ref<PaginationState>({ pageIndex: 0, pageSize: props.initialPageSize })
 const columnFilters = ref<ColumnFiltersState>([])
 const columnVisibility = ref<VisibilityState>({})
 const rowSelection = ref<RowSelectionState>({})
@@ -162,6 +197,9 @@ const table = useVueTable({
     get sorting() {
       return sorting.value
     },
+    get pagination() {
+      return pagination.value
+    },
     get columnFilters() {
       return columnFilters.value
     },
@@ -175,8 +213,15 @@ const table = useVueTable({
       return globalFilter.value
     },
   },
-  initialState: { pagination: { pageSize: props.initialPageSize } },
   enableRowSelection: true,
+  // серверный режим: сортирует, ищет и листает сервер, data — готовая страница
+  manualPagination: server,
+  manualSorting: server,
+  manualFiltering: server,
+  get rowCount() {
+    return props.rowCount
+  },
+  onPaginationChange: set(pagination),
   onSortingChange: set(sorting),
   onColumnFiltersChange: set(columnFilters),
   onColumnVisibilityChange: set(columnVisibility),
@@ -186,7 +231,8 @@ const table = useVueTable({
   getCoreRowModel: getCoreRowModel(),
   getFilteredRowModel: getFilteredRowModel(),
   getSortedRowModel: getSortedRowModel(),
-  getPaginationRowModel: getPaginationRowModel(),
+  // виртуальная прокрутка — без страниц: все строки, в DOM попадают только видимые
+  getPaginationRowModel: virtualOn ? undefined : getPaginationRowModel(),
   getFacetedRowModel: getFacetedRowModel(),
   getFacetedUniqueValues: getFacetedUniqueValues(),
   getFacetedMinMaxValues: getFacetedMinMaxValues(),
@@ -195,7 +241,7 @@ const table = useVueTable({
 /** Таблица шире контейнера → скрыть следующую колонку или перейти к карточкам. Сходится за N шагов (N — число колонок). */
 function checkFit() {
   const el = box.value
-  if (!el || cardsMode.value || props.loading || el.clientWidth === 0) return
+  if (!el || cardsMode.value || skeleton.value || el.clientWidth === 0) return
   const tableEl = el.querySelector("table")
   const columns = table
     .getAllLeafColumns()
@@ -216,7 +262,10 @@ onMounted(() => {
   })
   ro.observe(box.value!)
 })
-onUpdated(checkFit)
+onUpdated(() => {
+  checkFit()
+  measureRow()
+})
 onBeforeUnmount(() => ro?.disconnect())
 
 /** Пользователь включил колонку в «Вид» — больше не скрываем её автоматически. */
@@ -235,9 +284,80 @@ const selected = computed(() => {
   return table.getSelectedRowModel().rows.map((r) => r.original)
 })
 const rows = computed(() => {
-  void [sorting.value, columnFilters.value, globalFilter.value, rowSelection.value, props.data, cols.value]
+  void [sorting.value, columnFilters.value, globalFilter.value, rowSelection.value, pagination.value, props.data, cols.value]
   return table.getRowModel().rows.slice()
 })
+// нет строк — скелет; строки есть, а грузится следующая страница — те же строки, приглушённые
+const skeleton = computed(() => !!props.loading && rows.value.length === 0)
+const busy = computed(() => !!props.loading && rows.value.length > 0)
+
+/* ── Серверный режим: запрос — при первом показе и при каждом изменении ── */
+
+const search = ref("")
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+watch(globalFilter, (v) => {
+  if (!server) return
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => (search.value = v), SEARCH_DEBOUNCE)
+})
+let lastQuery: TableQuery | null = null
+let inFlight: AbortController | null = null
+watch(
+  [pagination, sorting, search, columnFilters],
+  () => {
+    if (!server) return
+    const q = nextQuery(lastQuery, tableQuery({ pagination: pagination.value, sorting: sorting.value, globalFilter: search.value, columnFilters: columnFilters.value }))
+    if (q.pageIndex !== pagination.value.pageIndex) pagination.value = { ...pagination.value, pageIndex: q.pageIndex }
+    if (sameQuery(lastQuery, q)) return
+    // выбор — в пределах загруженной страницы: новая страница или выборка его снимает
+    if (lastQuery) rowSelection.value = {}
+    lastQuery = q
+    inFlight?.abort()
+    inFlight = new AbortController()
+    props.onQueryChange?.(q, { signal: inFlight.signal })
+  },
+  { immediate: true }
+)
+onBeforeUnmount(() => {
+  clearTimeout(searchTimer)
+  inFlight?.abort()
+})
+
+/* ── Виртуальная прокрутка: окно видимых строк ── */
+
+const scroller = ref<HTMLDivElement>()
+const scroll = ref({ top: 0, height: 0 })
+const rowHeight = ref(0)
+const cardLimit = ref(CARD_STEP)
+function measureRow() {
+  if (!virtualOn) return
+  const h = scroller.value?.querySelector("tbody tr[data-row]")?.getBoundingClientRect().height ?? 0
+  if (h > 0 && Math.abs(h - rowHeight.value) > 0.5) rowHeight.value = h
+}
+let scrollRo: ResizeObserver | undefined
+watch(
+  [scroller, () => virtualOn],
+  ([el]) => {
+    scrollRo?.disconnect()
+    if (!virtualOn || !el) return
+    scrollRo = new ResizeObserver(() => (scroll.value = { ...scroll.value, height: el.clientHeight }))
+    scrollRo.observe(el)
+    void nextTick(measureRow)
+  },
+  { flush: "post" }
+)
+onBeforeUnmount(() => scrollRo?.disconnect())
+function onScroll(e: Event) {
+  const el = e.currentTarget as HTMLElement
+  scroll.value = { top: el.scrollTop, height: el.clientHeight }
+}
+const win = computed(() =>
+  virtualOn && !cardsMode.value
+    ? virtualWindow({ scrollTop: scroll.value.top, viewport: scroll.value.height || 600, rowHeight: rowHeight.value || 48, total: rows.value.length })
+    : null
+)
+const shownRows = computed(() => (win.value ? rows.value.slice(win.value.start, win.value.end) : virtualOn && cardsMode.value ? rows.value.slice(0, cardLimit.value) : rows.value))
+const scrollHeight = computed(() => props.maxHeight ?? (virtualOn ? "36rem" : undefined))
 const visibleColumns = computed(() => {
   void [visibility.value, cols.value]
   return table
@@ -274,12 +394,13 @@ const chips = computed(() =>
 )
 
 const pageInfo = computed(() => {
-  void rows.value
+  void [rows.value, props.rowCount]
   const { pageIndex, pageSize } = table.getState().pagination
-  return { pageIndex, pageSize, ...pageRange(pageIndex, pageSize, table.getFilteredRowModel().rows.length), pages: table.getPageCount() }
+  const total = server ? (props.rowCount ?? 0) : table.getFilteredRowModel().rows.length
+  return { pageIndex, pageSize, ...pageRange(pageIndex, pageSize, total), pages: table.getPageCount() }
 })
 
-const stickyTop = computed(() => (props.maxHeight ? "0px" : props.stickyHeader === true ? "0px" : props.stickyHeader ? `${props.stickyHeader}px` : undefined))
+const stickyTop = computed(() => (scrollHeight.value ? "0px" : props.stickyHeader === true ? "0px" : props.stickyHeader ? `${props.stickyHeader}px` : undefined))
 
 function ariaSort(column: Column<TData, unknown>) {
   if (!column.getCanSort()) return undefined
@@ -401,13 +522,21 @@ function openOnKey(e: KeyboardEvent, row: TData) {
     <!-- Таблица — пока колонки помещаются -->
     <div
       v-if="!cardsMode"
-      :class="cn(props.maxHeight && 'overflow-auto')"
-      :style="props.maxHeight ? { maxHeight: props.maxHeight } : undefined"
-      :tabindex="props.maxHeight ? 0 : undefined"
-      :role="props.maxHeight ? 'region' : undefined"
-      :aria-label="props.maxHeight ? (props.caption ?? 'Таблица с прокруткой') : undefined"
+      ref="scroller"
+      :class="cn(scrollHeight && 'overflow-auto')"
+      :style="scrollHeight ? { maxHeight: scrollHeight } : undefined"
+      :tabindex="scrollHeight ? 0 : undefined"
+      :role="scrollHeight ? 'region' : undefined"
+      :aria-label="scrollHeight ? (props.caption ?? 'Таблица с прокруткой') : undefined"
+      @scroll="virtualOn ? onScroll($event) : undefined"
     >
-      <Table :data-density="density" :container-class="cn('overflow-x-clip', props.maxHeight && 'overflow-visible')">
+      <!-- в виртуальной прокрутке в DOM не все строки — скринридеру сообщаем, сколько их всего -->
+      <Table
+        :data-density="density"
+        :aria-busy="busy || undefined"
+        :aria-rowcount="win ? rows.length + 1 : undefined"
+        :container-class="cn('overflow-x-clip', scrollHeight && 'overflow-visible')"
+      >
         <caption v-if="props.caption" class="sr-only">{{ props.caption }}</caption>
         <TableHeader
           :class="cn(stickyTop !== undefined && 'sticky z-[2] [&_th]:bg-muted [&_th]:shadow-[inset_0_-1px_0_var(--border)]')"
@@ -424,8 +553,11 @@ function openOnKey(e: KeyboardEvent, row: TData) {
             </TableHead>
           </TableRow>
         </TableHeader>
-        <TableBody>
-          <template v-if="props.loading">
+        <TableBody :class="cn(busy && dataTable.busy)">
+          <tr v-if="win && win.before > 0" aria-hidden="true" :class="dataTable.spacer" :style="{ height: `${win.before}px` }">
+            <td :colspan="visibleColumns.split(',').length" :class="dataTable.spacer" />
+          </tr>
+          <template v-if="skeleton">
             <TableRow v-for="i in 6" :key="`s${i}`" class="hover:bg-transparent">
               <TableCell v-for="id in visibleColumns.split(',')" :key="id"><Skeleton class="h-4 w-full max-w-32" /></TableCell>
             </TableRow>
@@ -433,8 +565,10 @@ function openOnKey(e: KeyboardEvent, row: TData) {
           <template v-else>
             <!-- строка открывается и с клавиатуры: Tab до строки, Enter или пробел -->
             <TableRow
-              v-for="row in rows"
+              v-for="(row, i) in shownRows"
               :key="row.id"
+              data-row=""
+              :aria-rowindex="win ? win.start + i + 2 : undefined"
               :data-state="row.getIsSelected() ? 'selected' : undefined"
               :tabindex="props.onRowClick ? 0 : undefined"
               :class="
@@ -455,13 +589,22 @@ function openOnKey(e: KeyboardEvent, row: TData) {
               </TableCell>
             </TableRow>
           </template>
+          <tr v-if="win && win.after > 0" aria-hidden="true" :class="dataTable.spacer" :style="{ height: `${win.after}px` }">
+            <td :colspan="visibleColumns.split(',').length" :class="dataTable.spacer" />
+          </tr>
         </TableBody>
       </Table>
     </div>
 
     <!-- Карточки — когда не помещаются даже обязательные колонки -->
-    <div v-else-if="props.loading || rows.length > 0" role="list" :aria-label="props.caption">
-      <template v-if="props.loading">
+    <div
+      v-else-if="props.loading || rows.length > 0"
+      role="list"
+      :aria-label="props.caption"
+      :aria-busy="busy || undefined"
+      :class="cn(busy && dataTable.busy)"
+    >
+      <template v-if="skeleton">
         <div v-for="i in 4" :key="`s${i}`" role="listitem" class="flex flex-col gap-2 border-b px-4 py-4">
           <Skeleton class="h-3 w-24" />
           <Skeleton class="h-4 w-48" />
@@ -470,7 +613,7 @@ function openOnKey(e: KeyboardEvent, row: TData) {
       </template>
       <template v-else>
         <DataTableCard
-          v-for="row in rows"
+          v-for="row in shownRows"
           :key="row.id"
           :row="row"
           :selected="row.getIsSelected()"
@@ -479,6 +622,11 @@ function openOnKey(e: KeyboardEvent, row: TData) {
           @open="props.onRowClick?.(row.original)"
         />
       </template>
+    </div>
+
+    <!-- виртуальная прокрутка на узком экране: карточки порциями -->
+    <div v-if="cardsMode && virtualOn && rows.length > cardLimit" :class="dataTable.more">
+      <Button variant="outline" @click="cardLimit += CARD_STEP">Показать ещё {{ fmtNum(Math.min(CARD_STEP, rows.length - cardLimit)) }}</Button>
     </div>
 
     <!-- Пусто -->
@@ -491,11 +639,13 @@ function openOnKey(e: KeyboardEvent, row: TData) {
       <EmptyContent v-if="filtered"><Button variant="outline" @click="reset">Сбросить фильтры</Button></EmptyContent>
     </Empty>
 
+    <!-- виртуальная прокрутка: без страниц, только число строк -->
+    <div v-if="virtualOn && pageInfo.total > 0" :class="dataTable.footer">
+      <span class="text-muted-foreground tabular-nums">Строк: {{ fmtNum(pageInfo.total) }}</span>
+    </div>
+
     <!-- Пагинация: у пустой таблицы листать нечего -->
-    <div
-      v-if="props.loading || pageInfo.total > 0"
-      class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t px-4 py-3 text-sm"
-    >
+    <div v-else-if="!virtualOn && (skeleton || pageInfo.total > 0)" :class="dataTable.footer">
       <span class="text-muted-foreground tabular-nums">{{ pageInfo.from }}–{{ pageInfo.to }} из {{ pageInfo.total.toLocaleString("ru-RU") }}</span>
       <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
         <div class="flex items-center gap-2">

@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { CheckIcon } from "@lucide/vue"
 import type { Column } from "@tanstack/vue-table"
-import { computed } from "vue"
+import { computed, inject, ref } from "vue"
 
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from "@/components/command"
 import { cn } from "@/lib/utils"
 import type { FilterOption } from "./columns"
+import { SERVER_KEY } from "./filters"
 
 /* Список значений фильтра: флажки, счётчики, поиск (если вариантов много). Общий для тулбара и шапки колонки. */
 const props = defineProps<{ column: Column<never, unknown>; title: string; options?: FilterOption[]; search: boolean; placeholder: string; reset?: boolean }>()
 
+const server = inject(SERVER_KEY, ref(false))
 const counts = computed(() => props.column.getFacetedUniqueValues())
 const list = computed<FilterOption[]>(
   () =>
@@ -46,7 +48,7 @@ function toggle(value: string) {
           </span>
           <component :is="o.icon" v-if="o.icon" />
           <span class="flex-1">{{ o.label }}<span v-if="selected.has(o.value)" class="sr-only"> — выбрано</span></span>
-          <span class="text-xs text-muted-foreground tabular-nums">{{ counts.get(o.value) ?? 0 }}</span>
+          <span class="text-xs text-muted-foreground tabular-nums">{{ server ? o.count : (counts.get(o.value) ?? 0) }}</span>
         </CommandItem>
       </CommandGroup>
       <template v-if="props.reset && selected.size > 0">

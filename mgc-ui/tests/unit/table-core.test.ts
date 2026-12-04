@@ -19,6 +19,12 @@ import {
   shrinkFit,
   withFilterFns,
   type FitState,
+  type TableQuery,
+  nextQuery,
+  runQuery,
+  sameQuery,
+  tableQuery,
+  virtualWindow,
 } from "@/components/mgc/table-core"
 
 const row = (values: Record<string, unknown>) => ({ getValue: (id: string) => values[id] })
@@ -171,5 +177,55 @@ describe("карточка и страницы", () => {
     expect(pageRange(0, 10, 0)).toEqual({ from: 0, to: 0, total: 0 })
     expect(pageRange(1, 10, 134)).toEqual({ from: 11, to: 20, total: 134 })
     expect(pageRange(13, 10, 134)).toEqual({ from: 131, to: 134, total: 134 })
+  })
+})
+
+describe("серверный режим", () => {
+  const q = (over: Partial<TableQuery> = {}): TableQuery => ({ pageIndex: 0, pageSize: 10, sorting: [], search: "", filters: [], ...over })
+
+  it("запрос из состояния таблицы: поиск без пробелов по краям", () => {
+    expect(tableQuery({ pagination: { pageIndex: 2, pageSize: 20 }, sorting: [{ id: "a", desc: true }], globalFilter: "  пресс ", columnFilters: [{ id: "s", value: ["run"] }] })).toEqual(
+      q({ pageIndex: 2, pageSize: 20, sorting: [{ id: "a", desc: true }], search: "пресс", filters: [{ id: "s", value: ["run"] }] })
+    )
+  })
+
+  it("смена сортировки, поиска, фильтра или размера страницы — снова первая страница; листание — нет", () => {
+    const prev = q({ pageIndex: 6 })
+    expect(nextQuery(prev, q({ pageIndex: 7 })).pageIndex).toBe(7)
+    expect(nextQuery(prev, q({ pageIndex: 6, search: "пресс" })).pageIndex).toBe(0)
+    expect(nextQuery(prev, q({ pageIndex: 6, sorting: [{ id: "a", desc: false }] })).pageIndex).toBe(0)
+    expect(nextQuery(prev, q({ pageIndex: 6, filters: [{ id: "s", value: ["run"] }] })).pageIndex).toBe(0)
+    expect(nextQuery(prev, q({ pageIndex: 6, pageSize: 50 })).pageIndex).toBe(0)
+    expect(nextQuery(null, q({ pageIndex: 3 })).pageIndex).toBe(3)
+  })
+
+  it("одинаковый запрос второй раз не отправляется", () => {
+    expect(sameQuery(null, q())).toBe(false)
+    expect(sameQuery(q({ search: "a" }), q({ search: "a" }))).toBe(true)
+    expect(sameQuery(q(), q({ pageIndex: 1 }))).toBe(false)
+  })
+
+  it("запрос над массивом — как на сервере: поиск, фильтры, сортировка, страница", () => {
+    const rows = Array.from({ length: 25 }, (_, i) => ({ id: `З-${i + 1}`, line: i % 2 ? "Окраска" : "Сборка", min: i }))
+    const opts = { value: (r: (typeof rows)[number], id: string) => r[id as keyof typeof r], filterKinds: { min: "range" as const }, searchIn: ["id", "line"] }
+    const page = runQuery(rows, q({ filters: [{ id: "line", value: ["Сборка"] }, { id: "min", value: [4, undefined] }], sorting: [{ id: "min", desc: true }], pageSize: 5 }), opts)
+    expect(page.rowCount).toBe(11)
+    expect(page.rows.map((r) => r.min)).toEqual([24, 22, 20, 18, 16])
+    expect(runQuery(rows, q({ search: "з-2", pageIndex: 1, pageSize: 3 }), opts)).toEqual({ rows: rows.slice(21, 24), rowCount: 7 })
+    // числа в строках сортируются по-человечески: З-2 раньше З-10
+    expect(runQuery(rows, q({ sorting: [{ id: "id", desc: false }], pageSize: 3 }), opts).rows.map((r) => r.id)).toEqual(["З-1", "З-2", "З-3"])
+  })
+})
+
+describe("виртуальная прокрутка", () => {
+  it("окно строк с запасом и отступы — полоса прокрутки как у полного списка", () => {
+    expect(virtualWindow({ scrollTop: 0, viewport: 400, rowHeight: 40, total: 1000 })).toEqual({ start: 0, end: 18, before: 0, after: 982 * 40 })
+    expect(virtualWindow({ scrollTop: 4000, viewport: 400, rowHeight: 40, total: 1000 })).toEqual({ start: 92, end: 118, before: 92 * 40, after: 882 * 40 })
+  })
+
+  it("конец списка, короткий список и неизмеренная высота", () => {
+    expect(virtualWindow({ scrollTop: 39_900, viewport: 400, rowHeight: 40, total: 1000 })).toEqual({ start: 989, end: 1000, before: 989 * 40, after: 0 })
+    expect(virtualWindow({ scrollTop: 0, viewport: 400, rowHeight: 40, total: 3 })).toEqual({ start: 0, end: 3, before: 0, after: 0 })
+    expect(virtualWindow({ scrollTop: 0, viewport: 400, rowHeight: 0, total: 100 }).end).toBe(18)
   })
 })

@@ -26,7 +26,7 @@ declare module "@tanstack/vue-table" {
      * range — число от–до; date — период (значение колонки — время в мс).
      */
     filter?: FilterKind
-    /** Варианты для filter: "select" (иначе — уникальные значения колонки). */
+    /** Варианты для filter: "select" (иначе — уникальные значения колонки). count — число строк на сервере (в серверном режиме). */
     filterOptions?: FilterOption[]
     /** Единица для filter: "range" — в подписях («мин»). */
     unit?: string
@@ -36,7 +36,9 @@ declare module "@tanstack/vue-table" {
 export type Density = "compact" | "default" | "comfortable"
 export type { FilterKind } from "@kit/components/mgc/table-core"
 import type { FilterKind } from "@kit/components/mgc/table-core"
-export type FilterOption = { value: string; label: string; icon?: Component }
+/** count — число строк с этим значением; в серверном режиме таблица сама не знает его и показывает только переданное. */
+export type FilterOption = { value: string; label: string; icon?: Component; count?: number }
+export { runQuery, type TableQuery } from "@kit/components/mgc/table-core"
 export type FacetFilter = { columnId: string; title: string; options: FilterOption[] }
 
 /** Шапка колонки с сортировкой и фильтром: { header: sortableHeader("Статус") }. */

@@ -175,3 +175,96 @@ export function cardParts<C extends CellLike>(cells: C[]) {
 export function pageRange(pageIndex: number, pageSize: number, total: number) {
   return { from: total === 0 ? 0 : pageIndex * pageSize + 1, to: Math.min(total, (pageIndex + 1) * pageSize), total }
 }
+
+/* ── Серверный режим: страницы, сортировку, поиск и фильтры считает сервер ── */
+
+/** Запрос к серверу — всё, что пользователь задал в таблице. Значения фильтров — как у колонок (см. FILTER_FNS). */
+export type TableQuery = {
+  pageIndex: number
+  pageSize: number
+  sorting: { id: string; desc: boolean }[]
+  search: string
+  filters: { id: string; value: unknown }[]
+}
+
+/** Поиск уходит на сервер, когда пользователь перестал печатать (мс). */
+export const SEARCH_DEBOUNCE = 300
+
+/** Запрос из состояния таблицы TanStack. */
+export function tableQuery(state: {
+  pagination: { pageIndex: number; pageSize: number }
+  sorting: { id: string; desc: boolean }[]
+  globalFilter?: string
+  columnFilters: { id: string; value: unknown }[]
+}): TableQuery {
+  return {
+    pageIndex: state.pagination.pageIndex,
+    pageSize: state.pagination.pageSize,
+    sorting: state.sorting.map(({ id, desc }) => ({ id, desc })),
+    search: (state.globalFilter ?? "").trim(),
+    filters: state.columnFilters.map(({ id, value }) => ({ id, value })),
+  }
+}
+
+const keyOf = (q: TableQuery, page: boolean) => JSON.stringify(page ? q : { ...q, pageIndex: 0, pageSize: 0 })
+
+/** Запросы совпадают — повторно на сервер не ходим. */
+export const sameQuery = (a: TableQuery | null, b: TableQuery) => a !== null && keyOf(a, true) === keyOf(b, true)
+
+/**
+ * Следующий запрос: сменились сортировка, поиск или фильтры (или размер страницы) — снова первая страница,
+ * иначе пользователь окажется на 7-й странице выборки из двух.
+ */
+export function nextQuery(prev: TableQuery | null, next: TableQuery): TableQuery {
+  if (!prev || next.pageIndex === 0) return next
+  const narrowed = keyOf(prev, false) !== keyOf(next, false) || prev.pageSize !== next.pageSize
+  return narrowed ? { ...next, pageIndex: 0 } : next
+}
+
+/**
+ * Запрос над массивом — как его выполнил бы сервер: для прототипов, демо и тестов.
+ * value(row, id) — значение колонки; поиск — подстрока в любом значении из searchIn (по умолчанию — во всех колонках фильтров и сортировки).
+ */
+export function runQuery<T>(
+  rows: T[],
+  q: TableQuery,
+  { value, filterKinds = {}, searchIn }: { value: (row: T, id: string) => unknown; filterKinds?: Record<string, FilterKind>; searchIn: string[] }
+): { rows: T[]; rowCount: number } {
+  const needle = q.search.toLowerCase()
+  let out = rows.filter((row) => {
+    if (needle && !searchIn.some((id) => String(value(row, id) ?? "").toLowerCase().includes(needle))) return false
+    return q.filters.every((f) => {
+      const like: RowLike = { getValue: (id) => value(row, id) }
+      const fn = FILTER_FNS[filterKinds[f.id] ?? "select"] as (r: RowLike, id: string, v: unknown) => boolean
+      return fn(like, f.id, f.value)
+    })
+  })
+  for (const s of [...q.sorting].reverse()) {
+    out = [...out].sort((a, b) => {
+      const x = value(a, s.id)
+      const y = value(b, s.id)
+      const c = typeof x === "number" && typeof y === "number" ? x - y : String(x ?? "").localeCompare(String(y ?? ""), "ru", { numeric: true })
+      return s.desc ? -c : c
+    })
+  }
+  return { rows: out.slice(q.pageIndex * q.pageSize, (q.pageIndex + 1) * q.pageSize), rowCount: out.length }
+}
+
+/* ── Виртуальная прокрутка: рисуются только строки в окне прокрутки ── */
+
+/** Сколько строк рисовать сверх видимых — сверху и снизу, чтобы при быстрой прокрутке не мелькала пустота. */
+export const OVERSCAN = 8
+/** Карточек за раз в режиме виртуальной прокрутки на узком экране: дальше — «Показать ещё». */
+export const CARD_STEP = 50
+
+/**
+ * Окно строк для отрисовки: [start, end) и высота пустых отступов до и после — полоса прокрутки
+ * остаётся как у полного списка. Высота строки одинаковая (плотность таблицы), её меряют по первой строке.
+ */
+export function virtualWindow({ scrollTop, viewport, rowHeight, total, overscan = OVERSCAN }: { scrollTop: number; viewport: number; rowHeight: number; total: number; overscan?: number }) {
+  const h = rowHeight > 0 && Number.isFinite(rowHeight) ? rowHeight : 40
+  const first = Math.floor(Math.max(0, scrollTop) / h)
+  const start = Math.max(0, Math.min(total, first - overscan))
+  const end = Math.min(total, first + Math.ceil(Math.max(0, viewport) / h) + overscan)
+  return { start, end: Math.max(start, end), before: start * h, after: Math.max(0, total - Math.max(start, end)) * h }
+}

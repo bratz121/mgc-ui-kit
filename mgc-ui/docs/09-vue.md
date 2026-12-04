@@ -167,6 +167,8 @@ API повторяет shadcn-vue. Отличия от React-кита в зап�
   Шапка с сортировкой — `header: sortableHeader("Часы")`. Действия в тулбаре — слот `#toolbar-actions`,
   массовые действия — слот `#bulk-actions="{ rows, clear }"`, клик по строке — `@row-click`.
   Мета колонок та же: `label`, `align`, `mobile`, `priority`, `grow`, `filter`, `filterOptions`, `unit`.
+  Серверный режим — `:row-count` и `@query-change="(query, { signal }) => …"`, виртуальная прокрутка — `virtual`
+  (docs/03-components.md → DataTable); `runQuery` и тип `TableQuery` — из `@mgc/ui-vue`.
 
 ### Правки upstream (`// MGC:`)
 
