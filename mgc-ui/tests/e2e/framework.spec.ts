@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url"
 import AxeBuilder from "@axe-core/playwright"
 import { expect, test, type Page } from "@playwright/test"
 
-import { collectErrors, openPage, type Theme } from "./helpers"
+import { collectErrors, openPage, type Theme, waitForVue } from "./helpers"
 
 /*
  * Переключатель «React / Vue 3 / Vue 2»: запоминает выбор, примеры действительно запущены на выбранной версии,
@@ -36,18 +36,24 @@ test("переключатель: настоящая Vue нужной верси
 
   await choose(page, "Vue 3")
   const checks = example(page, "selection/checks")
+  // метка приложения: __vue_app__ ставит Vue 3, __vue__ — Vue 2. Ждём её, а не просто переключатель:
+  // сборка примеров грузится асинхронно, а при смене версии на месте ещё может стоять старый пример
+  const mounted = (version: 2 | 3) =>
+    expect
+      .poll(() => checks.evaluate((el, v) => (v === 3 ? !!el.firstElementChild && "__vue_app__" in el.firstElementChild : [...el.querySelectorAll("*")].some((e) => "__vue__" in e)), version), { timeout: 30_000 })
+      .toBe(true)
+  await mounted(3)
   await expect(checks.getByRole("switch")).toBeVisible()
-  // метка приложения: __vue_app__ ставит Vue 3, __vue__ — Vue 2
-  expect(await checks.evaluate((el) => "__vue_app__" in el.firstElementChild!)).toBe(true)
   await page.getByRole("button", { name: "Код", exact: true }).first().click()
   await expect(page.getByLabel("Код примера").first()).toContainText('from "@mgc/ui-vue"')
 
   await choose(page, "Vue 2")
+  await mounted(2)
   await expect(checks.getByRole("switch")).toBeVisible()
-  expect(await checks.evaluate((el) => !!el.querySelector("*") && [...el.querySelectorAll("*")].some((e) => "__vue__" in e))).toBe(true)
   await expect(checks.getByRole("switch")).toHaveCount(1)
 
   await page.reload()
+  await mounted(2)
   await expect(checks.getByRole("switch")).toBeVisible()
   await page.getByRole("button", { name: "Код", exact: true }).first().click()
   await expect(page.getByLabel("Код примера").first()).toContainText('from "@mgc/ui-vue2"')
@@ -71,6 +77,7 @@ test("экран без версии Vue честно об этом говори
   await openIn(page, "vue2", "tpl-registry")
   await expect(page.getByText("Этот экран показан на React")).toBeVisible()
   await page.goto("/#colors")
+  await waitForVue(page)
   await expect(page.getByRole("heading", { level: 1, name: "Цвета" })).toBeVisible()
   await expect(page.getByText("Этот экран показан на React")).toHaveCount(0)
 })
@@ -121,6 +128,7 @@ for (const framework of VUE) {
     await expect(form.getByRole("combobox", { name: "Цех" })).toHaveText("Сварочный цех")
 
     await page.goto("/#tables")
+    await waitForVue(page)
     const table = example(page, "tables/data-table")
     await table.getByRole("textbox", { name: "Поиск по заявкам" }).fill("Течь")
     await expect(table.getByText("1–6 из 6")).toBeVisible()
@@ -128,6 +136,7 @@ for (const framework of VUE) {
     await expect(table.getByText("Открыта заявка: ЗН-2026-482")).toBeVisible()
 
     await page.goto("/#overlays")
+    await waitForVue(page)
     await example(page, "overlays/dialog").getByRole("button", { name: "Закрыть заявку" }).click()
     const dialog = page.getByRole("dialog", { name: "Закрыть заявку?" })
     await dialog.getByLabel("Что сделано").fill("Замена")
@@ -139,6 +148,7 @@ for (const framework of VUE) {
     await expect(example(page, "overlays/drawer")).toContainText("Причина: Наладка")
 
     await page.goto("/#dropdowns")
+    await waitForVue(page)
     const menu = example(page, "dropdowns/menu")
     await menu.getByRole("button", { name: "Действия с заявкой" }).click()
     await page.getByRole("menuitem", { name: "Дублировать" }).click()
@@ -150,6 +160,7 @@ for (const framework of VUE) {
     await page.keyboard.press("Escape")
 
     await page.goto("/#charts")
+    await waitForVue(page)
     const chart = example(page, "charts/output")
     await chart.scrollIntoViewIfNeeded()
     await expect(chart.locator(".v-charts-x-axis")).toContainText("ПнВтСрЧтПт")
@@ -158,11 +169,13 @@ for (const framework of VUE) {
     await expect(chart.getByRole("cell", { name: "455" })).toBeVisible()
 
     await page.goto("/#feedback")
+    await waitForVue(page)
     await example(page, "feedback/toast").getByRole("button", { name: "Успех" }).click()
     await expect(page.getByText("Заявка создана")).toBeVisible()
 
     if (info.project.name === "desktop") {
       await page.goto("/#widgets")
+      await waitForVue(page)
       const list = example(page, "widgets/list")
       await list.getByRole("button", { name: "Переместить: Резка" }).focus()
       await page.keyboard.press("Space")
