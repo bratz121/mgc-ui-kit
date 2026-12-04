@@ -1,12 +1,12 @@
-/* @mgc/ui 0.14.0 — темы Vuetify. Сгенерировано scripts/build-package.mjs. */
+/* @mgc/tokens 0.1.0 — темы Vuetify. Сгенерировано scripts/build-tokens.mjs. */
 
 /**
  * Vuetify 3:
- *   import { mgcVuetifyThemes } from "@mgc/ui/vuetify"
+ *   import { mgcVuetifyThemes } from "@mgc/tokens/vuetify"
  *   createVuetify({ theme: { defaultTheme: "mgcLight", themes: mgcVuetifyThemes } })
  * Vuetify 2:
  *   new Vuetify({ theme: { dark: false, themes: mgcVuetify2Themes } })
- * Акцент модуля: mgcModuleColors.andon.light.strong и т. д. — или подключите @mgc/ui/tokens.css
+ * Акцент модуля: mgcModuleColors.andon.light.strong и т. д. — или подключите @mgc/tokens/tokens.css
  * и используйте var(--module-strong) с атрибутом data-module на корне.
  */
 export const mgcVuetifyThemes = {

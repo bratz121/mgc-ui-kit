@@ -8,6 +8,11 @@
       "file": "mgc-ui-0.14.0.tgz",
       "url": "https://bratz121.github.io/mgc-ui-kit/download/mgc-ui-0.14.0.tgz"
     },
+    "@mgc/tokens": {
+      "version": "0.1.0",
+      "file": "mgc-tokens-0.1.0.tgz",
+      "url": "https://bratz121.github.io/mgc-ui-kit/download/mgc-tokens-0.1.0.tgz"
+    },
     "@mgc/ui-vue": {
       "version": "0.7.0",
       "file": "mgc-ui-vue-0.7.0.tgz",

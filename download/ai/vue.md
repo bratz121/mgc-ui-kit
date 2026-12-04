@@ -11,7 +11,7 @@
 Версию смотри в lock-файле: `^2.6.14` в `package.json` обычно означает установленную 2.7. Проект на Vue 2.6 подними
 до 2.7, а на Vue 3.0–3.4 — до 3.5 (это обновления внутри одной мажорной версии). Запиши обновление в журнал.
 
-Вместе с пакетом Vue поставь `@mgc/ui`: из него берутся токены, шрифты и темы Vuetify. React проекту не нужен.
+Вместе с пакетом Vue поставь `@mgc/tokens`: из него берутся токены, шрифты и темы Vuetify. `@mgc/ui` (React) Vue-проекту не нужен.
 Адреса обоих архивов — в запросе пользователя или в `latest.json`, поле `packages`.
 
 Старый сборщик (webpack 4, Vue CLI 4) не понимает поле `exports` и современный JavaScript пакета. Обнови его до
@@ -167,7 +167,7 @@ const title = computed(() => route.meta.title)
 ```js
 // Vuetify 3
 import { createVuetify } from "vuetify"
-import { mgcVuetifyThemes } from "@mgc/ui/vuetify"
+import { mgcVuetifyThemes } from "@mgc/tokens/vuetify"
 
 export default createVuetify({ theme: { defaultTheme: "mgcLight", themes: mgcVuetifyThemes } })
 ```
@@ -175,7 +175,7 @@ export default createVuetify({ theme: { defaultTheme: "mgcLight", themes: mgcVue
 ```js
 // Vuetify 2
 import Vuetify from "vuetify/lib"
-import { mgcVuetify2Themes } from "@mgc/ui/vuetify"
+import { mgcVuetify2Themes } from "@mgc/tokens/vuetify"
 
 export default new Vuetify({ theme: { themes: mgcVuetify2Themes } })
 ```
@@ -192,7 +192,7 @@ export default new Vuetify({ theme: { themes: mgcVuetify2Themes } })
 ```js
 // tailwind.config.js
 module.exports = {
-  presets: [require("@mgc/ui/tailwind-preset")],
+  presets: [require("@mgc/tokens/tailwind-preset")],
   content: ["./src/**/*.{vue,js,ts}"],
 }
 ```
@@ -205,10 +205,10 @@ module.exports = {
 Если компоненты подключить нельзя, подключи только токены и шрифты:
 
 ```js
-import "@mgc/ui/tokens.css"
-import "@mgc/ui/fonts.css"
+import "@mgc/tokens/tokens.css"
+import "@mgc/tokens/fonts.css"
 ```
 
-Webpack 4 не понимает поле `exports`: в нём пиши `@mgc/ui/dist/tokens.css`, `@mgc/ui/dist/fonts.css`
-и `@mgc/ui/dist/vuetify.js`. Цвета, скругления и тени бери из переменных: `var(--card)`, `var(--border)`, `var(--radius)`,
+Webpack 4 не понимает поле `exports`: в нём пиши `@mgc/tokens/dist/tokens.css`, `@mgc/tokens/dist/fonts.css`
+и `@mgc/tokens/dist/vuetify.js`. Цвета, скругления и тени бери из переменных: `var(--card)`, `var(--border)`, `var(--radius)`,
 `var(--shadow-xs)`, `var(--module-strong)`.

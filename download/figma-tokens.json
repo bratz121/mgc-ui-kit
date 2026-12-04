@@ -275,6 +275,10 @@
     "sidebar-ring": {
       "value": "#808080",
       "type": "color"
+    },
+    "tile-placeholder": {
+      "value": "#dee2e6",
+      "type": "color"
     }
   },
   "dark": {
@@ -472,6 +476,10 @@
     },
     "sidebar-ring": {
       "value": "#808080",
+      "type": "color"
+    },
+    "tile-placeholder": {
+      "value": "#495057",
       "type": "color"
     }
   },

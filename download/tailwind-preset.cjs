@@ -1,8 +1,8 @@
-/* @mgc/ui 0.14.0 — пресет Tailwind v3. Сгенерировано scripts/build-package.mjs. */
+/* @mgc/tokens 0.1.0 — пресет Tailwind v3. Сгенерировано scripts/build-tokens.mjs. */
 
 /**
- * tailwind.config.js:  module.exports = { presets: [require("@mgc/ui/tailwind-preset")], content: [...] }
- * И подключите переменные: import "@mgc/ui/tokens.css" (+ "@mgc/ui/fonts.css").
+ * tailwind.config.js:  module.exports = { presets: [require("@mgc/tokens/tailwind-preset")], content: [...] }
+ * И подключите переменные: import "@mgc/tokens/tokens.css" (+ "@mgc/tokens/fonts.css").
  * Цвета — через CSS-переменные, поэтому тёмная тема переключается классом .dark на <html>.
  * Модификаторы прозрачности (bg-primary/50) в v3 с var() не работают — используйте *-soft токены.
  */
@@ -84,6 +84,7 @@ module.exports = {
                   "border": "var(--sidebar-border)",
                   "ring": "var(--sidebar-ring)"
             },
+            "tile-placeholder": "var(--tile-placeholder)",
             "module": {
                   "mark": "var(--module-mark)",
                   "strong": "var(--module-strong)",
