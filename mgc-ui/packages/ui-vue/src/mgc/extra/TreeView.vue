@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { treeView } from "@kit/recipes/tree-view"
 import { ChevronRightIcon } from "@lucide/vue"
 import { computed, ref, useTemplateRef, type HTMLAttributes } from "vue"
 
@@ -53,8 +54,8 @@ function onKeydown(e: KeyboardEvent) {
 </script>
 
 <template>
-  <p v-if="!rows.length" data-slot="tree-view" :class="cn('px-2 py-3 text-sm text-muted-foreground', props.class)">{{ props.emptyText }}</p>
-  <div v-else ref="root" data-slot="tree-view" role="tree" :aria-label="props.label" :class="cn('flex w-full min-w-0 flex-col gap-0.5', props.class)" @keydown="onKeydown">
+  <p v-if="!rows.length" data-slot="tree-view" :class="cn(treeView.empty, props.class)">{{ props.emptyText }}</p>
+  <div v-else ref="root" data-slot="tree-view" role="tree" :aria-label="props.label" :class="cn(treeView.root, props.class)" @keydown="onKeydown">
     <div
       v-for="{ node, level, position, size, branch, open } in rows"
       :key="node.id"

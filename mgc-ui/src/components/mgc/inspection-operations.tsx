@@ -6,6 +6,9 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 
+import { inspectionOperations } from "@/recipes/inspection-operations"
+import { layout } from "@/recipes/layout"
+
 export function ComparisonSlider({ before, after, value, onValueChange, beforeLabel = "До", afterLabel = "После", label = "Положение разделителя" }: {
   before: ReactNode
   after: ReactNode
@@ -18,7 +21,7 @@ export function ComparisonSlider({ before, after, value, onValueChange, beforeLa
   const ratio = Math.max(0, Math.min(100, Number.isFinite(value) ? value : 50))
   return (
     <div className="grid min-w-0 gap-2">
-      <div className="relative min-h-40 min-w-0 overflow-hidden rounded-xl border bg-card">
+      <div className={inspectionOperations.comparisonSlider}>
         <div inert aria-hidden="true" className="absolute inset-0">{before}</div>
         <div inert aria-hidden="true" className="absolute inset-0" style={{ clipPath: `inset(0 0 0 ${ratio}%)` }}>{after}</div>
         <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-foreground" style={{ left: `${ratio}%` }} />
@@ -103,7 +106,7 @@ export function ShiftHandoff({ outgoing, incoming, note, tasks, checked, onCheck
   const ready = tasks.every((task) => !task.required || checked.includes(task.id))
   return (
     <section aria-label="Передача смены" className="grid min-w-0 gap-3 rounded-xl border bg-card p-3">
-      <dl className="grid min-w-0 gap-2 sm:grid-cols-2">
+      <dl className={layout.twoColumns}>
         <div><dt className="text-xs text-muted-foreground">Сдаёт</dt><dd className="break-words text-sm font-medium">{outgoing}</dd></div>
         <div><dt className="text-xs text-muted-foreground">Принимает</dt><dd className="break-words text-sm font-medium">{incoming}</dd></div>
       </dl>

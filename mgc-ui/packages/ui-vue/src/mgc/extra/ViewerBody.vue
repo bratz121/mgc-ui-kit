@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { imageViewer } from "@kit/recipes/image-viewer"
 import { ChevronLeftIcon, ChevronRightIcon, ZoomInIcon, ZoomOutIcon } from "@lucide/vue"
 import { computed, ref } from "vue"
 
@@ -32,8 +33,8 @@ function onKeydown(e: KeyboardEvent) {
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col" @keydown="onKeydown">
-    <div class="flex flex-col gap-0.5 border-b border-sidebar-border px-4 py-3 pr-12">
+  <div :class="imageViewer.body" @keydown="onKeydown">
+    <div :class="imageViewer.header">
       <DialogTitle class="leading-5 break-words">{{ image.alt }}</DialogTitle>
       <DialogDescription>{{ image.caption ?? `Фото ${props.index + 1} из ${props.images.length}` }}</DialogDescription>
     </div>

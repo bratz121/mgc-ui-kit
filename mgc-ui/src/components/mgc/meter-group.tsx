@@ -2,6 +2,9 @@ import { cn } from "cn"
 
 import { formatNumber, meterParts, type MeterSegment } from "./logic"
 
+import { layout } from "@/recipes/layout"
+import { meterGroup } from "@/recipes/meter-group"
+
 export type { MeterSegment } from "./logic"
 
 /*
@@ -26,8 +29,8 @@ export function MeterGroup({
 }) {
   const parts = meterParts(segments, total)
   return (
-    <div data-slot="meter-group" role="group" aria-label={label} className={cn("flex w-full min-w-0 flex-col gap-3", className)}>
-      <div aria-hidden className="flex h-3 w-full gap-0.5 overflow-hidden rounded-full bg-muted">
+    <div data-slot="meter-group" role="group" aria-label={label} className={cn(layout.stack, className)}>
+      <div aria-hidden className={meterGroup.bar}>
         {parts.map((p) => p.share > 0 && <span key={p.id} className="h-full min-w-1" style={{ width: `${p.share}%`, background: p.color }} />)}
       </div>
       <ul className="flex flex-wrap gap-x-6 gap-y-2 text-sm">

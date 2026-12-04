@@ -6,6 +6,7 @@ import { NumberInput } from "@/components/mgc/number-input"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Kbd } from "@/components/ui/kbd"
+import { layout } from "@/recipes/layout"
 
 export function DurationInput({ value, onValueChange, label, disabled }: {
   value: number | null
@@ -115,7 +116,7 @@ export function KeyboardShortcutInput({ value, onValueChange, label = "Соче�
   return (
     <section aria-labelledby={id} className="grid min-w-0 gap-2">
       <p id={id} className="text-sm font-medium">{label}</p>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className={layout.wrapRow}>
         <div role="status" className="inline-flex min-h-8 flex-wrap items-center gap-1">
           {recording ? <span className="text-sm">Нажмите сочетание, Escape отменяет.</span>
             : value.length ? value.map((key) => <Kbd key={key}>{key}</Kbd>) : <span className="text-sm text-muted-foreground">Не назначено</span>}

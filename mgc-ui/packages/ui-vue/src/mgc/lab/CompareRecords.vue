@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { layout } from "@kit/recipes/layout"
 import { ArrowRightIcon } from "@lucide/vue"
 import { computed } from "vue"
 
@@ -15,8 +16,8 @@ const currentFields = computed(() => (props.differencesOnly ? props.fields.filte
 </script>
 
 <template>
-  <div role="region" aria-label="Сравнение записей" tabindex="0" data-slot="compare-records" class="w-full min-w-0 overflow-x-auto rounded-xl border outline-none focus-visible:ring-2 focus-visible:ring-ring">
-    <table class="w-full min-w-80 text-left text-sm">
+  <div role="region" aria-label="Сравнение записей" tabindex="0" data-slot="compare-records" :class="layout.tableRegion">
+    <table :class="layout.table">
       <caption class="sr-only">Сравнение записей по полям</caption>
       <thead class="border-b bg-muted">
         <tr>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { layout } from "@kit/recipes/layout"
 import { computed } from "vue"
 
 import Button from "@/components/button/Button.vue"
@@ -20,7 +21,7 @@ function toggle(id: string, next: boolean | "indeterminate" | undefined) {
 
 <template>
   <section aria-label="Передача смены" data-slot="shift-handoff" class="grid min-w-0 gap-3 rounded-xl border bg-card p-3">
-    <dl class="grid min-w-0 gap-2 sm:grid-cols-2">
+    <dl :class="layout.twoColumns">
       <div><dt class="text-xs text-muted-foreground">Сдаёт</dt><dd class="break-words text-sm font-medium">{{ props.outgoing }}</dd></div>
       <div><dt class="text-xs text-muted-foreground">Принимает</dt><dd class="break-words text-sm font-medium">{{ props.incoming }}</dd></div>
     </dl>

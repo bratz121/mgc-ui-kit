@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ringProgress } from "@kit/recipes/ring-progress"
 import { computed, type HTMLAttributes } from "vue"
 
 import { cn } from "@/lib/utils"
@@ -49,7 +50,7 @@ const valueText = computed(() => `${percent.value}%${props.target !== undefined 
     :aria-valuemax="props.max"
     :aria-valuenow="props.value"
     :aria-valuetext="valueText"
-    :class="cn('relative inline-grid shrink-0 place-items-center', props.class)"
+    :class="cn(ringProgress.root, props.class)"
     :style="{ width: `${props.size}px`, height: `${props.size}px` }"
   >
     <svg aria-hidden="true" :width="props.size" :height="props.size" :viewBox="`0 0 ${props.size} ${props.size}`" class="-rotate-90">

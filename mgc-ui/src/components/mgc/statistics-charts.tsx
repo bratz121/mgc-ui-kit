@@ -1,6 +1,9 @@
 import { useId } from "react"
 import type { ReactNode } from "react"
 
+import { layout } from "@/recipes/layout"
+import { statisticsCharts } from "@/recipes/statistics-charts"
+
 const fmt = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 3 })
 const format = (value: number) => fmt.format(value)
 const DAY = 86_400_000
@@ -26,9 +29,9 @@ function StatsFigure({ label, note, columns, rows, children }: {
     {rows.length ? <>
       <div aria-hidden="true">{children}</div>
       <details className="min-w-0 rounded-md border">
-        <summary className="cursor-pointer px-3 py-2 text-sm font-medium">Данные графика</summary>
+        <summary className={statisticsCharts.dataSummary}>Данные графика</summary>
         <div className="max-h-64 overflow-auto border-t">
-          <table className="w-full min-w-52 text-left text-xs tabular-nums">
+          <table className={statisticsCharts.dataTable}>
             <caption className="sr-only">{label}</caption>
             <thead className="sticky top-0 bg-muted"><tr>{columns.map((column) => <th key={column} scope="col" className="px-3 py-2">{column}</th>)}</tr></thead>
             <tbody className="divide-y">{rows.map(({ id: key, cells }) => <tr key={key}>
@@ -39,7 +42,7 @@ function StatsFigure({ label, note, columns, rows, children }: {
           </table>
         </div>
       </details>
-    </> : <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">{EMPTY}</p>}
+    </> : <p className={layout.empty}>{EMPTY}</p>}
   </figure>
 }
 

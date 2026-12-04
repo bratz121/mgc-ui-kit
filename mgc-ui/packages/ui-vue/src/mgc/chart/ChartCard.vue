@@ -6,6 +6,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/table"
 import { ToggleGroup, ToggleGroupItem } from "@/components/toggle"
 import { cn } from "@/lib/utils"
+import { chartCard } from "@kit/recipes/chart-card"
 import type { ChartTableColumn } from "./types"
 
 /*
@@ -37,7 +38,7 @@ const text = (c: ChartTableColumn<T>, row: T) => (c.format ? c.format(row[c.key]
     </CardHeader>
     <CardContent class="min-w-0">
       <slot v-if="view === 'chart'" />
-      <div v-else tabindex="0" role="region" :aria-label="`${props.title}: таблица`" class="max-h-72 overflow-auto rounded-lg border">
+      <div v-else tabindex="0" role="region" :aria-label="`${props.title}: таблица`" :class="chartCard.root">
         <Table data-density="compact">
           <TableHeader class="sticky top-0">
             <TableRow class="hover:bg-transparent">

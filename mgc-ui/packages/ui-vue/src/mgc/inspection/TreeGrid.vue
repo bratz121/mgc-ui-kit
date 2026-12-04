@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { inspectionExchange } from "@kit/recipes/inspection-exchange"
 import { ChevronDownIcon, ChevronRightIcon } from "@lucide/vue"
 import { computed } from "vue"
 
@@ -32,7 +33,7 @@ function toggle(id: string) {
 </script>
 
 <template>
-  <div role="region" tabindex="0" :aria-label="props.label" data-slot="tree-grid" class="min-w-0 overflow-x-auto rounded-xl border outline-none focus-visible:ring-2 focus-visible:ring-ring">
+  <div role="region" tabindex="0" :aria-label="props.label" data-slot="tree-grid" :class="inspectionExchange.tableRegion">
     <table class="w-full min-w-72 text-left text-sm">
       <caption class="sr-only">{{ props.label }}</caption>
       <thead class="border-b bg-muted">

@@ -1,6 +1,9 @@
 import * as React from "react"
 import { cn } from "cn"
 
+import { descriptionList } from "@/recipes/description-list"
+import { layout } from "@/recipes/layout"
+
 /*
  * Пары «подпись — значение» в карточке заявки или оборудования. Число колонок зависит от ширины блока, а не экрана.
  * Пустое значение показывается прочерком. Спецификация: docs/03-components.md → DescriptionList.
@@ -37,9 +40,9 @@ export function DescriptionItem({
 }) {
   const empty = children === undefined || children === null || children === "" || typeof children === "boolean"
   return (
-    <div data-slot="description-item" className={cn("flex min-w-0 flex-col gap-1", wide && "col-span-full", className)}>
+    <div data-slot="description-item" className={cn(layout.stackTight, wide && "col-span-full", className)}>
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="flex min-w-0 flex-wrap items-center gap-2 text-sm break-words">
+      <dd className={descriptionList.value}>
         {empty ? <span className="text-muted-foreground"><span aria-hidden>—</span><span className="sr-only">не указано</span></span> : children}
       </dd>
     </div>

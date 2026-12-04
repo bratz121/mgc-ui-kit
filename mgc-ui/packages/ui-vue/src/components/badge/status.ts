@@ -1,6 +1,8 @@
 import { CircleCheckIcon, CirclePlayIcon, CirclePlusIcon, CircleSlashIcon, CircleStopIcon, HourglassIcon } from "@lucide/vue"
 import type { Component } from "vue"
 
+import { statusBadge } from "@kit/recipes/status-badge"
+
 /*
  * Единый словарь статусов для внутренних систем — как в React-ките (components/mgc/status-badge.tsx).
  * У каждого статуса своя ФОРМА значка + цвет + текст: статусы различимы без цвета.
@@ -25,7 +27,7 @@ export const STATUS: Record<Status, StatusDef> = {
     label: "Отменена",
     variant: "outline",
     icon: CircleSlashIcon,
-    class: "border-dashed border-border bg-transparent text-muted-foreground line-through decoration-muted-foreground/60",
+    class: statusBadge.cancelled,
   },
 }
 

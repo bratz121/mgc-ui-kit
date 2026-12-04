@@ -4,6 +4,7 @@ import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
 import { formatClock, hourTicks, placeMoment, placeSegments, scaleHours, stateColor, type PlacedSegment, type StateRow, type StateSegment, type TimelineState, type TimeValue } from "./time-scale"
+import { layout } from "@/recipes/layout"
 
 export type { StateRow, StateSegment, TimelineState } from "./time-scale"
 
@@ -87,7 +88,7 @@ export function StateTimeline({
   }
 
   return (
-    <div data-slot="state-timeline" role="group" aria-label={label} className={cn("flex w-full min-w-0 flex-col gap-3", className)}>
+    <div data-slot="state-timeline" role="group" aria-label={label} className={cn(layout.stack, className)}>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <ul aria-label="Обозначения" className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
           {Object.entries(states).filter(([key]) => used.has(key)).map(([key, s]) => (

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { layout } from "@kit/recipes/layout"
 import { ref, useId } from "vue"
 
 import Button from "@/components/button/Button.vue"
@@ -31,7 +32,7 @@ function onKeydown(event: KeyboardEvent) {
 <template>
   <section :aria-labelledby="id" data-slot="keyboard-shortcut-input" class="grid min-w-0 gap-2">
     <p :id="id" class="text-sm font-medium">{{ props.label }}</p>
-    <div class="flex flex-wrap items-center gap-2">
+    <div :class="layout.wrapRow">
       <div role="status" class="inline-flex min-h-8 flex-wrap items-center gap-1">
         <span v-if="recording" class="text-sm">Нажмите сочетание, Escape отменяет.</span>
         <template v-else-if="model.length"><Kbd v-for="key in model" :key="key">{{ key }}</Kbd></template>

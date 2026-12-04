@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { layout } from "@kit/recipes/layout"
 import { computed, ref, useId } from "vue"
 import Button from "@/components/button/Button.vue"
 import Input from "@/components/input/Input.vue"
@@ -29,7 +30,7 @@ function escape(event: KeyboardEvent) {
 <template>
   <fieldset :disabled="props.disabled" class="grid min-w-0 gap-2">
     <legend class="mb-2 text-sm font-medium">{{ props.label }}</legend>
-    <div class="flex min-w-0 flex-wrap items-center gap-2">
+    <div :class="layout.toolbar">
       <input type="color" :value="current" :aria-label="'Выбрать цвет: ' + props.label" :disabled="props.disabled"
         class="size-10 rounded-md border bg-card p-1 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
         @change="set(($event.currentTarget as HTMLInputElement).value)" />

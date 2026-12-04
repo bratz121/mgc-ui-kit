@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { actionButtons } from "@kit/recipes/action-buttons"
 import { onBeforeUnmount, ref, type HTMLAttributes } from "vue"
 
 import Button from "@/components/button/Button.vue"
@@ -64,14 +65,14 @@ onBeforeUnmount(() => cancelAnimationFrame(raf))
     :variant="props.variant"
     :size="props.size"
     :disabled="props.disabled"
-    :class="cn('relative touch-none overflow-hidden select-none', props.class)"
+    :class="cn(actionButtons.holdButton, props.class)"
     @pointerdown="onPointerDown"
     @pointerup="stop"
     @pointercancel="stop"
     @keydown="onKeyDown"
     @keyup="onKeyUp"
   >
-    <span aria-hidden="true" class="absolute inset-y-0 left-0 bg-current opacity-15" :style="{ width: `${progress * 100}%` }" />
+    <span aria-hidden="true" :class="actionButtons.holdProgress" :style="{ width: `${progress * 100}%` }" />
     <span class="relative inline-flex items-center gap-1.5"><slot /></span>
     <span class="sr-only">Удерживайте для подтверждения</span>
   </Button>

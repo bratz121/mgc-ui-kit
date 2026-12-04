@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { fileUpload } from "@kit/recipes/file-upload"
 import { onBeforeUnmount } from "vue"
 
 /* Миниатюра фото. Ссылка на файл живёт, пока миниатюра на экране. Для другого файла нужен другой key. */
@@ -8,5 +9,5 @@ onBeforeUnmount(() => URL.revokeObjectURL(url))
 </script>
 
 <template>
-  <img :src="url" alt="" class="size-10 shrink-0 rounded-md border object-cover" />
+  <img :src="url" alt="" :class="fileUpload.thumb" />
 </template>

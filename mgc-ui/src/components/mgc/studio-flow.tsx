@@ -8,6 +8,9 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 
+import { layout } from "@/recipes/layout"
+import { studioFlow } from "@/recipes/studio-flow"
+
 export type WizardStep = { id: string; label: string; content: ReactNode }
 
 export function WizardShell({ steps, value, onStepChange, validate, onFinish, busy = false, label = "Пошаговая форма" }: {
@@ -32,10 +35,10 @@ export function WizardShell({ steps, value, onStepChange, validate, onFinish, bu
   if (!active) return <p className="text-sm text-muted-foreground">Нет шагов для заполнения.</p>
   const finish = index === steps.length - 1
   return (
-    <section aria-label={label} aria-busy={busy || undefined} className="grid min-w-0 gap-4 rounded-xl border bg-card p-3 md:p-4">
-      <ol aria-label="Этапы формы" className="flex min-w-0 flex-wrap gap-2">
+    <section aria-label={label} aria-busy={busy || undefined} className={studioFlow.wizard}>
+      <ol aria-label="Этапы формы" className={layout.chips}>
         {steps.map((step, position) => <li key={step.id} aria-current={position === index ? "step" : undefined}
-          className={cn("flex min-w-0 items-center gap-1.5 rounded-md border px-2 py-1 text-xs", position === index ? "border-foreground/45 bg-selected font-semibold" : "text-muted-foreground")}>
+          className={cn(studioFlow.wizardStep, position === index ? "border-foreground/45 bg-selected font-semibold" : "text-muted-foreground")}>
           {position < index ? <CheckIcon aria-hidden="true" className="size-3.5" /> : <span className="tabular-nums">{position + 1}.</span>}{step.label}
         </li>)}
       </ol>
@@ -43,8 +46,8 @@ export function WizardShell({ steps, value, onStepChange, validate, onFinish, bu
         <h3 ref={heading} tabIndex={-1} className="text-base font-semibold outline-none">{active.label}</h3>
         {active.content}
       </div>
-      {error?.step === active.id && <p role="alert" className="rounded-lg bg-warning-soft p-2 text-sm text-warning">{error.message}</p>}
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-t pt-3">
+      {error?.step === active.id && <p role="alert" className={studioFlow.wizardError}>{error.message}</p>}
+      <div className={studioFlow.wizardFooter}>
         <Button type="button" variant="outline" disabled={!index || busy} onClick={() => { setError(null); onStepChange(steps[index - 1].id) }}>Назад</Button>
         <Button type="button" disabled={busy} onClick={() => {
           const message = validate?.(active.id)
@@ -81,15 +84,15 @@ export function OccurrencePicker({ value, onValueChange, label = "Повторе
 }) {
   const rule = occurrenceToRule(value)
   return (
-    <fieldset className="grid min-w-0 gap-3 rounded-xl border p-3">
+    <fieldset className={studioFlow.occurrencePicker}>
       <legend className="px-1 text-sm font-medium">{label}</legend>
-      <div className="grid min-w-0 items-start gap-2 sm:grid-cols-2">
+      <div className={studioFlow.occurrenceFields}>
         <NativeSelect value={value.frequency} aria-label="Частота повторения" className="w-full" onChange={(event) => onValueChange({ ...value, frequency: event.currentTarget.value as OccurrenceRule["frequency"] })}>
           <NativeSelectOption value="once">Однократно</NativeSelectOption><NativeSelectOption value="daily">По дням</NativeSelectOption><NativeSelectOption value="weekly">По неделям</NativeSelectOption>
         </NativeSelect>
         {value.frequency !== "once" && <NumberInput aria-label="Интервал повторения" value={value.interval || null} min={1} max={52} onChange={(interval) => onValueChange({ ...value, interval: interval ?? 0 })} />}
       </div>
-      {value.frequency === "weekly" && <ul aria-label="Дни недели" className="flex min-w-0 flex-wrap gap-2">
+      {value.frequency === "weekly" && <ul aria-label="Дни недели" className={layout.chips}>
         {WEEKDAYS.map((day) => <li key={day.id}><label className="flex min-h-8 items-center gap-2 rounded-lg border px-2 text-sm has-checked:bg-selected">
           <Checkbox checked={value.days.includes(day.id)} aria-label={day.label}
             onCheckedChange={(checked) => onValueChange({ ...value, days: checked ? [...value.days, day.id].sort((a, b) => a - b) : value.days.filter((d) => d !== day.id) })} />
@@ -137,7 +140,7 @@ export function TimeBandEditor({ items, onChange, onAdd, label = "Окна ра�
   const errors = timeBandErrors(items)
   const total = errors.size ? null : items.reduce((sum, item) => sum + (minutesAt(item.end) ?? 0) - (minutesAt(item.start) ?? 0), 0)
   return (
-    <fieldset className="grid min-w-0 gap-2 rounded-xl border p-3">
+    <fieldset className={studioFlow.timeBandEditor}>
       <legend className="px-1 text-sm font-medium">{label}</legend>
       <ol className="grid min-w-0 gap-2">
         {items.map((item, index) => {
@@ -161,7 +164,7 @@ export function TimeBandEditor({ items, onChange, onAdd, label = "Окна ра�
           )
         })}
       </ol>
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <div className={layout.toolbar}>
         <Button type="button" size="sm" variant="outline" disabled={items.length >= maximum} onClick={onAdd}><PlusIcon data-icon="inline-start" />Добавить окно</Button>
         <span role="status" className="text-xs tabular-nums text-muted-foreground">{total === null ? "Исправьте ошибки перед расчётом длительности." : `Итого: ${total} мин`}</span>
       </div>
@@ -187,7 +190,7 @@ export function useUndoHistory<T>(initial: T, max = 50) {
 
 export function UndoToolbar({ canUndo, canRedo, onUndo, onRedo, status }: { canUndo: boolean; canRedo: boolean; onUndo: () => void; onRedo: () => void; status?: string }) {
   return (
-    <div role="group" aria-label="История правок" className="flex min-w-0 flex-wrap items-center gap-2">
+    <div role="group" aria-label="История правок" className={layout.toolbar}>
       <Button type="button" variant="outline" size="sm" disabled={!canUndo} onClick={onUndo}><Undo2Icon data-icon="inline-start" />Отменить правку</Button>
       <Button type="button" variant="outline" size="sm" disabled={!canRedo} onClick={onRedo}><Redo2Icon data-icon="inline-start" />Вернуть правку</Button>
       {status && <span role="status" className="text-sm text-muted-foreground">{status}</span>}

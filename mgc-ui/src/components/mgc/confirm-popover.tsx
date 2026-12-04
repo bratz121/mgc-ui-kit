@@ -10,6 +10,9 @@ import { Loader2Icon, TriangleAlertIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "@/components/ui/popover"
 
+import { confirmPopover } from "@/recipes/confirm-popover"
+import { layout } from "@/recipes/layout"
+
 export type ConfirmPopoverProps = {
   /** Кнопка, которую нужно подтвердить: <Button variant="outline">Удалить</Button>. */
   children: React.ReactElement
@@ -54,8 +57,8 @@ export function ConfirmPopover({
       <PopoverTrigger render={children} />
       <PopoverContent side={side} initialFocus={cancelRef} className="w-80" data-slot="confirm-popover">
         <div className="flex gap-2.5">
-          <TriangleAlertIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
-          <div className="flex min-w-0 flex-col gap-1">
+          <TriangleAlertIcon aria-hidden className={confirmPopover.icon} />
+          <div className={layout.stackTight}>
             <PopoverTitle className="text-pretty">{title}</PopoverTitle>
             {description && <PopoverDescription className="text-pretty">{description}</PopoverDescription>}
           </div>

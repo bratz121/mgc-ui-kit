@@ -2,6 +2,8 @@ import * as React from "react"
 import { ArrowDownRightIcon, ArrowUpRightIcon, MinusIcon } from "lucide-react"
 import { cn } from "cn"
 
+import { statCard } from "@/recipes/stat-card"
+
 /*
  * KPI-карточка: подпись → крупное значение → изменение к прошлому периоду → мини-график справа.
  * Спецификация: docs/03-components.md → StatCard.
@@ -177,10 +179,10 @@ function MiniChart({ chart, unit }: { chart: StatCardChart; unit?: string }) {
     const pct = Math.round((chart.value / (chart.max ?? 100)) * 100)
     const summary = `${pct}% шкалы${chart.target !== undefined ? `, цель ${fmt(chart.target)}${u}` : ""}`
     return (
-      <div role="img" aria-label={summary} className="relative h-[60px] w-[120px] shrink-0">
+      <div role="img" aria-label={summary} className={statCard.miniChart}>
         <Meter {...chart} />
         {chart.target !== undefined && (
-          <span className="absolute inset-x-0 bottom-0 text-center text-[11px] leading-none text-(--stat-label)">цель {fmt(chart.target)}</span>
+          <span className={statCard.miniChartLabel}>цель {fmt(chart.target)}</span>
         )}
       </div>
     )
@@ -327,7 +329,7 @@ function ShareBar({ value, total, of }: { value: number; total: number; of?: str
         aria-valuemax={total}
         aria-valuenow={value}
         aria-label={`Доля: ${pctText}%, ${fmt(value)} из ${fmt(total)}${of ? ` ${of}` : ""}`}
-        className="h-1.5 overflow-hidden rounded-full bg-[color-mix(in_oklch,var(--stat-accent)_16%,transparent)]"
+        className={statCard.shareBar}
       >
         <div className="h-full rounded-full bg-(--stat-accent)" style={{ width: `${Math.max(pct, 2)}%` }} />
       </div>

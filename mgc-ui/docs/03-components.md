@@ -32,7 +32,10 @@ export const buttonVariants = cva("…", { variants: { variant: {…}, size: {�
   и `@mgc/ui-vue2`. Простой объект строк изоляция не увидит.
 - Атрибуты примитивов различаются — в рецепте оба селектора: «меню открыто» — `aria-expanded:…` (Base UI) и `data-[state=open]:…` (Reka).
 - Одна и та же строка классов в React и Vue — ошибка `npm run test:parity` ([07-testing.md](07-testing.md) → «Копии классов»).
-  Продуктовые компоненты `mgc/` переводятся постепенно, начиная с файлов, где копий больше всего.
+  Все компоненты (`ui/`, `platform/`, `mgc/`, `brand/`, `mobile/`) уже на рецептах — копий 0.
+- Рецепт продуктовых компонентов — по файлу React: `stepper`, `timeline`, `studioFlow` (`studio-flow.tsx`).
+- Раскладка, общая для разных компонентов (`flex flex-wrap items-center gap-2`, рамка таблицы с прокруткой, пустое состояние), —
+  в `layout`: `layout.wrapRow`, `layout.tableRegion`, `layout.empty`. Классы одного компонента в `layout` не класть.
 
 ---
 

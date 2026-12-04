@@ -5,6 +5,9 @@ import { cn } from "cn"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 
+import { labOperations } from "@/recipes/lab-operations"
+import { layout } from "@/recipes/layout"
+
 export type AvailabilityState = "free" | "busy" | "closed"
 export type AvailabilityColumn = { id: string; label: string }
 export type AvailabilityRow = { id: string; label: string; slots: Readonly<Record<string, AvailabilityState | undefined>> }
@@ -18,8 +21,8 @@ export function AvailabilityGrid({ columns, rows, value, onValueChange }: {
   onValueChange: (slot: { rowId: string; columnId: string }) => void
 }) {
   return (
-    <div role="region" tabIndex={0} aria-label="Доступность по слотам" className="w-full min-w-0 overflow-x-auto rounded-xl border outline-none focus-visible:ring-2 focus-visible:ring-ring">
-      <table className="w-full min-w-80 text-left text-sm">
+    <div role="region" tabIndex={0} aria-label="Доступность по слотам" className={layout.tableRegion}>
+      <table className={layout.table}>
         <caption className="sr-only">Доступность по слотам</caption>
         <thead className="border-b bg-muted">
           <tr><th scope="col" className="p-2.5">Ресурс</th>{columns.map((column) => <th scope="col" key={column.id} className="p-2.5">{column.label}</th>)}</tr>
@@ -168,9 +171,9 @@ export type ViewMode = (typeof MODES)[number]["id"]
 export function ViewModeSwitcher({ value, onValueChange, label = "Вид данных" }: { value: ViewMode; onValueChange: (mode: ViewMode) => void; label?: string }) {
   const name = useId()
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex w-fit max-w-full flex-wrap gap-1 rounded-lg border bg-muted p-1">
+    <div role="radiogroup" aria-label={label} className={labOperations.viewModes}>
       {MODES.map(({ id, label, Icon }) => (
-        <label key={id} className={cn("relative flex min-h-8 items-center gap-1.5 rounded-md px-2 text-sm font-medium pointer-coarse:min-h-11 hover:bg-background has-focus-visible:ring-2 has-focus-visible:ring-ring", value === id ? "bg-background shadow-2xs" : "text-muted-foreground")}>
+        <label key={id} className={cn(labOperations.viewMode, value === id ? "bg-background shadow-2xs" : "text-muted-foreground")}>
           <input type="radio" name={name} className="sr-only" checked={value === id} onChange={() => onValueChange(id)} aria-label={label} />
           <Icon aria-hidden="true" className="size-4" />{label}
         </label>

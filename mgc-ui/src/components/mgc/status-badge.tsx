@@ -11,6 +11,8 @@ import { cn } from "cn"
 
 import { Badge } from "@/components/ui/badge"
 
+import { statusBadge } from "@/recipes/status-badge"
+
 /*
  * Единый словарь статусов для внутренних систем.
  * У каждого статуса своя ФОРМА значка + цвет + текст: статусы различимы без цвета
@@ -43,7 +45,7 @@ const STATUS: Record<Status, StatusDef> = {
     label: "Отменена",
     variant: "outline",
     icon: CircleSlashIcon,
-    className: "border-dashed border-border bg-transparent text-muted-foreground line-through decoration-muted-foreground/60",
+    className: statusBadge.cancelled,
   },
 }
 

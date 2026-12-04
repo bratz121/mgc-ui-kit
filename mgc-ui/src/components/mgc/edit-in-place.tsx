@@ -7,6 +7,9 @@ import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 
+import { editInPlace } from "@/recipes/edit-in-place"
+import { layout } from "@/recipes/layout"
+
 /*
  * Правка одного значения на месте. Сохраняется только кнопкой или Enter (в многострочном поле — Ctrl + Enter):
  * уход из поля ничего не сохраняет. Ошибка сервера остаётся рядом с полем, введённый текст не пропадает.
@@ -82,7 +85,7 @@ export function EditInPlace({
           setEditing(true)
         }}
         className={cn(
-          "group/edit -mx-2 inline-flex min-h-8 max-w-full items-center gap-2 rounded-md px-2 py-1 text-left text-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none pointer-coarse:min-h-11",
+          editInPlace.trigger,
           className
         )}
       >
@@ -119,7 +122,7 @@ export function EditInPlace({
     },
   }
   return (
-    <div data-slot="edit-in-place" aria-busy={pending || undefined} className={cn("flex w-full min-w-0 flex-col gap-1.5", className)}>
+    <div data-slot="edit-in-place" aria-busy={pending || undefined} className={cn(layout.field, className)}>
       <div className="flex items-start gap-1">
         {multiline ? <Textarea {...common} /> : <Input {...common} />}
         <Button size="icon" aria-label="Сохранить" disabled={pending} onClick={() => void save()}>{pending ? <Spinner /> : <CheckIcon />}</Button>

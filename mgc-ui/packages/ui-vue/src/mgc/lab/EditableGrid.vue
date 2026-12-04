@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { layout } from "@kit/recipes/layout"
 import { nextTick, ref } from "vue"
 
 import Button from "@/components/button/Button.vue"
@@ -42,7 +43,7 @@ function onKeydown(event: KeyboardEvent) {
 </script>
 
 <template>
-  <div ref="viewport" role="region" :aria-label="props.label" tabindex="0" data-slot="editable-grid" class="w-full min-w-0 overflow-x-auto rounded-xl border outline-none focus-visible:ring-2 focus-visible:ring-ring">
+  <div ref="viewport" role="region" :aria-label="props.label" tabindex="0" data-slot="editable-grid" :class="layout.tableRegion">
     <table class="w-full min-w-96 text-left text-sm">
       <caption class="sr-only">{{ props.label }}</caption>
       <thead class="border-b bg-muted">

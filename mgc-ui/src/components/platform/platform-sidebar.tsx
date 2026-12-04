@@ -51,6 +51,8 @@ import { VersionBadge, type VersionInfo } from "./version-badge"
 
 import { platformSidebar } from "@/recipes/platform-sidebar"
 
+import { layout } from "@/recipes/layout"
+
 /*
  * Боковое меню платформы «Производственный контур».
  * Структура — как в SideBar.vue текущих проектов:
@@ -129,7 +131,7 @@ export function ModuleTile({
   return (
     <span
       className={cn(
-        "flex size-8 shrink-0 items-center justify-center",
+        layout.iconBox,
         className
       )}
     >

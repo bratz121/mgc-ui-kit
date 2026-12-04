@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { inspectionViews } from "@kit/recipes/inspection-views"
 import { ChevronDownIcon, ChevronRightIcon } from "@lucide/vue"
 import { computed, ref } from "vue"
 
@@ -25,8 +26,8 @@ function toggle(path: string) {
 <template>
   <section :aria-label="props.label" data-slot="json-inspector" class="grid min-w-0 gap-2">
     <SearchField v-model="query" label="Поиск по пути JSON" placeholder="Например: equipment" />
-    <ul class="divide-y divide-border rounded-xl border bg-card" aria-label="Узлы JSON">
-      <li v-for="row in view.rows" :key="row.path" class="flex min-w-0 flex-wrap items-center gap-1 p-1.5" :style="{ paddingInlineStart: `${6 + Math.min(row.depth, 6) * 14}px` }">
+    <ul :class="inspectionViews.jsonList" aria-label="Узлы JSON">
+      <li v-for="row in view.rows" :key="row.path" :class="inspectionViews.jsonRow" :style="{ paddingInlineStart: `${6 + Math.min(row.depth, 6) * 14}px` }">
         <Button
           v-if="row.count > 0 && !needle"
           variant="ghost"

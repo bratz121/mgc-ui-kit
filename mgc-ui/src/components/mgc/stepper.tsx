@@ -3,6 +3,8 @@ import { cn } from "cn"
 
 import { resolveSteps, STEP_STATUS_LABEL, type StepperStep } from "./time-scale"
 
+import { stepper as stepperClasses } from "@/recipes/stepper"
+
 export type { StepperStep, StepStatus } from "./time-scale"
 
 /*
@@ -43,17 +45,17 @@ export function Stepper({
               <span
                 aria-hidden
                 className={cn(
-                  "flex size-8 shrink-0 items-center justify-center rounded-full border text-sm font-semibold tabular-nums [&_svg]:size-4",
+                  stepperClasses.marker,
                   step.status === "done" && "border-primary bg-primary text-primary-foreground",
-                  step.status === "current" && "border-2 border-primary bg-background text-foreground",
+                  step.status === "current" && stepperClasses.markerCurrent,
                   step.status === "upcoming" && "border-input bg-background text-muted-foreground",
-                  step.status === "skipped" && "border-dashed border-muted-foreground bg-background text-muted-foreground",
+                  step.status === "skipped" && stepperClasses.markerSkipped,
                   step.status === "problem" && "border-warning bg-warning-soft text-warning"
                 )}
               >
                 {step.status === "done" ? <CheckIcon /> : step.status === "skipped" ? <MinusIcon /> : step.status === "problem" ? <TriangleAlertIcon /> : step.number}
               </span>
-              <span className="flex min-w-0 flex-col gap-0.5 pt-1.5 text-left">
+              <span className={stepperClasses.text}>
                 <span className={cn("text-sm leading-5 break-words", step.isCurrent ? "font-semibold" : "font-medium", !step.isCurrent && step.status !== "done" && step.status !== "problem" && "text-muted-foreground")}>
                   {step.title}
                   <span className="sr-only">, {STEP_STATUS_LABEL[step.status]}</span>
@@ -68,13 +70,13 @@ export function Stepper({
               key={step.id}
               data-status={step.status}
               aria-current={step.isCurrent ? "step" : undefined}
-              className={cn("group/step relative min-w-0 pb-5 last:pb-0", row && "@2xl:flex-1 @2xl:pr-4 @2xl:pb-0 @2xl:last:pr-0")}
+              className={cn(stepperClasses.step, row && stepperClasses.stepRow)}
             >
               <span
                 aria-hidden
                 className={cn(
-                  "absolute top-9 bottom-1 left-4 w-px -translate-x-1/2 group-last/step:hidden",
-                  row && "@2xl:top-4 @2xl:right-2 @2xl:bottom-auto @2xl:left-10 @2xl:h-px @2xl:w-auto @2xl:translate-x-0",
+                  stepperClasses.connector,
+                  row && stepperClasses.connectorRow,
                   passed ? "bg-primary" : "bg-border"
                 )}
               />
@@ -82,7 +84,7 @@ export function Stepper({
                 <button
                   type="button"
                   onClick={() => onStepClick(step.id)}
-                  className={cn(layout, "rounded-md outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50")}
+                  className={cn(layout, stepperClasses.link)}
                 >
                   {body}
                 </button>

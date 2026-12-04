@@ -5,6 +5,8 @@ import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
 
+import { mobile as mobileClasses } from "@/recipes/mobile"
+
 /*
  * Мобильные компоненты кита. Для телефонов и планшетов мастеров/наладчиков
  * и для сенсорных терминалов в цехе.
@@ -33,7 +35,7 @@ export function MobileHeader({
     <header
       data-slot="mobile-header"
       className={cn(
-        "sticky top-0 z-10 flex min-h-14 shrink-0 items-center gap-1 border-b bg-background/95 px-1 pt-[env(safe-area-inset-top)] backdrop-blur",
+        mobileClasses.header,
         !onBack && "pl-4",
         className
       )}
@@ -44,8 +46,8 @@ export function MobileHeader({
           <span className="sr-only">Назад</span>
         </Button>
       )}
-      <div className="flex min-w-0 flex-1 flex-col py-2">
-        <h1 className="truncate text-base leading-tight font-semibold">{title}</h1>
+      <div className={mobileClasses.headerText}>
+        <h1 className={mobileClasses.headerTitle}>{title}</h1>
         {subtitle && <p className="truncate text-xs text-muted-foreground">{subtitle}</p>}
       </div>
       {actions && <div className="flex items-center">{actions}</div>}
@@ -73,7 +75,7 @@ export function BottomNav({
       data-slot="bottom-nav"
       aria-label="Основная навигация"
       className={cn(
-        "sticky bottom-0 z-10 grid shrink-0 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur",
+        mobileClasses.bottomNav,
         className
       )}
       style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { dispatchMonitoring } from "@kit/recipes/dispatch-monitoring"
+import { layout } from "@kit/recipes/layout"
 import { computed, useId } from "vue"
 import { BellRingIcon } from "@lucide/vue"
 import Input from "@/components/input/Input.vue"
@@ -27,7 +29,7 @@ function update(value: string | number | undefined) {
 <template>
   <fieldset class="grid min-w-0 gap-3">
     <legend class="sr-only">Условие тревоги</legend>
-    <div class="grid min-w-0 gap-2 sm:grid-cols-2">
+    <div :class="layout.twoColumns">
       <label class="grid gap-1.5 text-sm">Сравнение
         <NativeSelect :model-value="model.operator" class="w-full" @update:model-value="model = { ...model, operator: $event as DispatchRule['operator'] }">
           <option v-for="(text, key) in OPERATORS" :key="key" :value="key">{{ text }}</option>
@@ -38,6 +40,6 @@ function update(value: string | number | undefined) {
           :aria-describedby="id" @update:model-value="update" />
       </label>
     </div>
-    <p :id="id" role="status" class="flex items-center gap-2 rounded-lg border bg-muted/40 p-2.5 text-sm"><BellRingIcon aria-hidden="true" class="size-4 shrink-0" />{{ hint }}</p>
+    <p :id="id" role="status" :class="dispatchMonitoring.ruleHint"><BellRingIcon aria-hidden="true" class="size-4 shrink-0" />{{ hint }}</p>
   </fieldset>
 </template>

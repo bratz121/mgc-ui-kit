@@ -70,6 +70,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatRange, rangePresets } from "@/components/mgc/date-picker"
 import { ru } from "react-day-picker/locale"
 import type { DateRange } from "react-day-picker"
+import { layout } from "@/recipes/layout"
 
 /*
  * DataTable — таблица данных кита MGC (TanStack Table v8).
@@ -907,7 +908,7 @@ export function DataTable<TData>({
       {bulkActions && selected.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 border-b bg-selected px-4 py-2 animate-in fade-in duration-150">
           <span className="text-sm font-medium tabular-nums">Выбрано: {selected.length}</span>
-          <div className="flex flex-wrap items-center gap-2">{bulkActions(selected, () => table.resetRowSelection())}</div>
+          <div className={layout.wrapRow}>{bulkActions(selected, () => table.resetRowSelection())}</div>
           <Button variant="ghost" size="sm" className="ml-auto" onClick={() => table.resetRowSelection()}>
             Снять выделение
           </Button>

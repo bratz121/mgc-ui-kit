@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Textarea } from "@/components/ui/textarea"
 
+import { workflowRecords } from "@/recipes/workflow-records"
+
 export function CharacterCountField({ value, onValueChange, label, maxLength, className, "aria-describedby": describedBy, ...props }: Omit<ComponentProps<typeof Textarea>, "value" | "onChange" | "maxLength"> & {
   value: string
   onValueChange: (value: string) => void
@@ -14,9 +16,9 @@ export function CharacterCountField({ value, onValueChange, label, maxLength, cl
 }) {
   const counterId = useId()
   return (
-    <div data-slot="character-count-field" className={cn("grid w-full min-w-0 gap-1.5", className)}>
+    <div data-slot="character-count-field" className={cn(workflowRecords.characterCountField, className)}>
       <Textarea {...props} value={value} maxLength={maxLength} aria-label={label} aria-describedby={[describedBy, counterId].filter(Boolean).join(" ")} onChange={(event) => onValueChange(event.currentTarget.value)} />
-      <p id={counterId} className="text-right text-xs tabular-nums text-muted-foreground">
+      <p id={counterId} className={workflowRecords.counter}>
         <span className="sr-only">Длина текста: </span>{value.length} / {maxLength}
       </p>
     </div>
@@ -36,7 +38,7 @@ export function ChoiceCardGroup({ options, value, onValueChange, label, name, di
 }) {
   const id = useId()
   return (
-    <div role="radiogroup" aria-label={label} data-slot="choice-card-group" className={cn("grid w-full min-w-0 gap-3 sm:grid-cols-2", className)}>
+    <div role="radiogroup" aria-label={label} data-slot="choice-card-group" className={cn(workflowRecords.choiceCardGroup, className)}>
       {options.map((option, index) => {
         const labelId = `${id}-label-${index}`
         const descriptionId = `${id}-description-${index}`

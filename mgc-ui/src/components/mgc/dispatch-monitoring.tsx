@@ -5,6 +5,9 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 
+import { dispatchMonitoring } from "@/recipes/dispatch-monitoring"
+import { layout } from "@/recipes/layout"
+
 const SELECT = "h-9 max-w-full rounded-md border border-input bg-background px-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring"
 const SCROLL = "max-h-72 overflow-auto"
 const dateTime = new Intl.DateTimeFormat("ru-RU", { timeStyle: "short", timeZone: "UTC" })
@@ -33,21 +36,21 @@ export function AlarmQueue({ alarms, onAcknowledge, onResolve }: {
   const [showResolved, setShowResolved] = useState(false)
   const filtered = alarms.filter((alarm) => (filter === "all" || filter === alarm.priority) && (showResolved || alarm.state !== "resolved"))
   return <div className="grid min-w-0 gap-3">
-    <div className="flex flex-wrap items-center gap-2">
+    <div className={layout.wrapRow}>
       <select className={SELECT} aria-label="Приоритет тревог" value={filter} onChange={(event) => setFilter(event.target.value as typeof filter)}>
         <option value="all">Все приоритеты</option>
         {Object.entries(PRIORITY).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select>
       <Button type="button" variant="outline" size="sm" aria-pressed={showResolved} onClick={() => setShowResolved(!showResolved)}>Показать закрытые</Button>
-      <span className="ml-auto text-xs tabular-nums text-muted-foreground" role="status">В очереди: {filtered.length}</span>
+      <span className={dispatchMonitoring.queueCount} role="status">В очереди: {filtered.length}</span>
     </div>
     {filtered.length ? <ul aria-label="Очередь тревог" className={SCROLL + " divide-y rounded-lg border"}>
-      {filtered.map((alarm) => <li key={alarm.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
+      {filtered.map((alarm) => <li key={alarm.id} className={dispatchMonitoring.alarmRow}>
         <div className="min-w-0">
           <p className="break-words text-sm font-medium">{alarm.title}</p>
           <p className="break-words text-xs text-muted-foreground">{alarm.source} · {dateTime.format(alarm.at)} UTC · {STATE[alarm.state]}</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className={layout.wrapRow}>
           <Badge variant="secondary" className={PRIORITY_TONE[alarm.priority]}>{PRIORITY[alarm.priority]}</Badge>
           {alarm.state !== "resolved" && <Button type="button" size="sm" variant="outline"
             aria-label={`${alarm.state === "new" ? "Принять" : "Закрыть"}: ${alarm.title}`}
@@ -56,7 +59,7 @@ export function AlarmQueue({ alarms, onAcknowledge, onResolve }: {
           </Button>}
         </div>
       </li>)}
-    </ul> : <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">Подходящих тревог нет. Попробуйте изменить фильтр.</p>}
+    </ul> : <p className={layout.empty}>Подходящих тревог нет. Попробуйте изменить фильтр.</p>}
   </div>
 }
 
@@ -82,7 +85,7 @@ export function LiveEventFeed({ events, limit = 20 }: { events: readonly Dispatc
         <span className="tabular-nums text-muted-foreground">{dateTime.format(event.at)}</span>
         <span className="min-w-0 break-words"><strong className="font-medium">{event.source}</strong> · {event.message} <span className="sr-only">({PRIORITY[event.priority]})</span></span>
       </li>)}
-    </ol> : <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">В этом диапазоне пока нет событий.</p>}
+    </ol> : <p className={layout.empty}>В этом диапазоне пока нет событий.</p>}
   </div>
 }
 
@@ -94,7 +97,7 @@ export function LogViewer({ entries }: { entries: readonly DispatchLog[] }) {
   const entriesShown = entries.filter((entry) => (priority === "all" || entry.priority === priority)
     && [entry.source, entry.message, entry.detail].some((value) => value?.toLocaleLowerCase("ru").includes(needle)))
   return <div className="grid min-w-0 gap-3">
-    <div className="flex flex-wrap items-center gap-2">
+    <div className={layout.wrapRow}>
       <div className="relative min-w-40 flex-1">
         <Search aria-hidden="true" className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
         <Input type="search" aria-label="Поиск по журналу" className="pl-9" placeholder="Источник, сообщение или код" value={query} onChange={(event) => setQuery(event.target.value)} />
@@ -115,7 +118,7 @@ export function LogViewer({ entries }: { entries: readonly DispatchLog[] }) {
           <pre className="mt-1 break-all whitespace-pre-wrap">{entry.detail}</pre>
         </details>}
       </li>)}
-    </ul> : <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">Записей по этому запросу нет.</p>}
+    </ul> : <p className={layout.empty}>Записей по этому запросу нет.</p>}
   </div>
 }
 
@@ -207,7 +210,7 @@ export function AlertRuleEditor({ value, onValueChange, reading, unit = "мс" }
     : operator === "lt" ? reading < threshold : reading <= threshold)
   return <fieldset className="grid min-w-0 gap-3">
     <legend className="sr-only">Условие тревоги</legend>
-    <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+    <div className={layout.twoColumns}>
       <label className="grid gap-1.5 text-sm">Сравнение
         <select className={SELECT} value={operator} onChange={(event) => onValueChange({ ...value, operator: event.target.value as DispatchRule["operator"] })}>
           {Object.entries(OPERATORS).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
@@ -218,7 +221,7 @@ export function AlertRuleEditor({ value, onValueChange, reading, unit = "мс" }
           onChange={(event) => onValueChange({ ...value, threshold: Number.isFinite(event.target.valueAsNumber) ? event.target.valueAsNumber : null })} />
       </label>
     </div>
-    <p id={hintId} role="status" className="flex items-center gap-2 rounded-lg border bg-muted/40 p-2.5 text-sm">
+    <p id={hintId} role="status" className={dispatchMonitoring.ruleHint}>
       <BellRing aria-hidden="true" className="size-4 shrink-0" />
       {!valid ? "Введите числовой порог." : !hasReading ? "Нет измерения для проверки." : `Замер ${reading} ${unit} · ${match ? "условие выполнено" : "условие не выполнено"}`}
     </p>
@@ -235,7 +238,7 @@ export function MonitorTimeRange({ value, onValueChange, now, presets = DEFAULT_
 }) {
   const end = value.frozenAt ?? now
   const periods = [...new Set([...presets, value.minutes])].filter((minutes) => Number.isFinite(minutes) && minutes > 0).sort((a, b) => a - b)
-  return <div className="flex min-w-0 flex-wrap items-center gap-2">
+  return <div className={layout.toolbar}>
     <select className={SELECT} aria-label="Диапазон мониторинга" value={value.minutes} onChange={(event) => onValueChange({ ...value, minutes: Number(event.target.value) })}>
       {periods.map((minutes) => <option key={minutes} value={minutes}>Последние {minutes} мин</option>)}
     </select>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { okNok } from "@kit/recipes/ok-nok"
 import { CheckIcon, MinusIcon, XIcon } from "@lucide/vue"
 import { computed, ref } from "vue"
 
@@ -53,8 +54,8 @@ function onKey(e: KeyboardEvent, i: number) {
       :tabindex="model === o.value || (model === null && i === 0) ? 0 : -1"
       :class="
         cn(
-          'inline-flex items-center justify-center gap-1.5 rounded-lg border bg-card font-semibold transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50',
-          props.size === 'lg' ? 'h-14 min-w-24 px-4 text-base' : 'h-8 min-w-16 px-2.5 text-xs pointer-coarse:h-11',
+          okNok.root,
+          props.size === 'lg' ? okNok.sizeLg : okNok.sizeSm,
           model === o.value ? o.on : 'text-muted-foreground hover:bg-muted hover:text-foreground'
         )
       "

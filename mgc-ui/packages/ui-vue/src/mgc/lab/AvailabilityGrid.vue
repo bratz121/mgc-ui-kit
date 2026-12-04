@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { layout } from "@kit/recipes/layout"
 import Badge from "@/components/badge/Badge.vue"
 import Button from "@/components/button/Button.vue"
 import type { AvailabilityColumn, AvailabilityRow, AvailabilitySlot, AvailabilityState } from "./types"
@@ -12,8 +13,8 @@ const isSelected = (row: AvailabilityRow, columnId: string) => model.value?.rowI
 </script>
 
 <template>
-  <div role="region" tabindex="0" aria-label="Доступность по слотам" data-slot="availability-grid" class="w-full min-w-0 overflow-x-auto rounded-xl border outline-none focus-visible:ring-2 focus-visible:ring-ring">
-    <table class="w-full min-w-80 text-left text-sm">
+  <div role="region" tabindex="0" aria-label="Доступность по слотам" data-slot="availability-grid" :class="layout.tableRegion">
+    <table :class="layout.table">
       <caption class="sr-only">Доступность по слотам</caption>
       <thead class="border-b bg-muted">
         <tr>

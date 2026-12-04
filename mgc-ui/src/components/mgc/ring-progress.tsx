@@ -8,6 +8,8 @@ import * as React from "react"
 
 import { cn } from "@/lib/utils"
 
+import { ringProgress } from "@/recipes/ring-progress"
+
 const TONE = {
   default: "stroke-module-accent",
   success: "stroke-success",
@@ -54,7 +56,7 @@ export function RingProgress({ value, max = 100, size = 112, thickness = 10, ton
       aria-valuemax={max}
       aria-valuenow={value}
       aria-valuetext={`${percent}%${target !== undefined ? `, план ${Math.round((targetRatio ?? 0) * 100)}%` : ""}`}
-      className={cn("relative inline-grid shrink-0 place-items-center", className)}
+      className={cn(ringProgress.root, className)}
       style={{ width: size, height: size }}
     >
       <svg aria-hidden width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">

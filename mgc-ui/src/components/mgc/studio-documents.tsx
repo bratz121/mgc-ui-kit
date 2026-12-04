@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Progress } from "@/components/ui/progress"
+import { layout } from "@/recipes/layout"
 
 export type AnnotationPoint = { x: number; y: number }
 export type SceneAnnotation = AnnotationPoint & { id: string; label: string; color?: string }
@@ -114,7 +115,7 @@ export function DocumentPager({ sheets, value, onValueChange, label = "Прос�
   return (
     <section aria-label={label} className="grid min-w-0 gap-2 rounded-xl border bg-card p-3">
       {sheet ? <>
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <div className={layout.toolbar}>
           <Button type="button" variant="ghost" size="icon-sm" aria-label="Предыдущая страница" disabled={index === 0} onClick={() => move(-1)}><ArrowLeftIcon /></Button>
           <NativeSelect aria-label="Страница документа" className="max-w-full" value={sheet.id} onChange={(event) => onValueChange(event.currentTarget.value)}>
             {sheets.map((item, i) => <NativeSelectOption value={item.id} key={item.id}>{i + 1}. {item.label}</NativeSelectOption>)}

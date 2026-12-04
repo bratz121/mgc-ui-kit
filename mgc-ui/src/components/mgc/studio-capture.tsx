@@ -5,6 +5,7 @@ import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
+import { layout } from "@/recipes/layout"
 
 const digits = (value: string) => value.replace(/\D/g, "")
 
@@ -170,7 +171,7 @@ export function SignaturePad({ value, onValueChange, label = "Подпись", d
           ? <circle key={index} cx={stroke[0][0]} cy={stroke[0][1]} r="1.4" fill="currentColor" />
           : <polyline key={index} points={stroke.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ")} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />)}
       </svg>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className={layout.wrapRow}>
         <Button type="button" size="sm" variant="outline" disabled={disabled || !value.strokes.length}
           onClick={() => onValueChange({ ...value, strokes: value.strokes.slice(0, -1) })}>Убрать последний штрих</Button>
         <Button type="button" size="sm" variant="ghost" disabled={disabled || !(value.strokes.length || value.typed)}
@@ -208,7 +209,7 @@ export function ColorPicker({ value, onValueChange, swatches = [], label = "Цв
   return (
     <fieldset disabled={disabled} className="grid min-w-0 gap-2">
       <legend className="mb-2 text-sm font-medium">{label}</legend>
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <div className={layout.toolbar}>
         <input type="color" value={current} aria-label={`Выбрать цвет: ${label}`} disabled={disabled}
           className="size-10 rounded-md border bg-card p-1 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
           onChange={(event) => set(event.currentTarget.value)} />

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { layout } from "@kit/recipes/layout"
 import { PlusIcon, XIcon } from "@lucide/vue"
 
 import Button from "@/components/button/Button.vue"
@@ -21,7 +22,7 @@ function update(id: string, next: Partial<QueryCondition>) {
 </script>
 
 <template>
-  <fieldset data-slot="query-builder" class="min-w-0 rounded-xl border p-3">
+  <fieldset data-slot="query-builder" :class="layout.panel">
     <legend class="px-1 text-sm font-medium">Конструктор условий</legend>
     <NativeSelect aria-label="Связь условий" :model-value="mode" @update:model-value="mode = $event === 'any' ? 'any' : 'all'">
       <NativeSelectOption value="all">Выполнены все условия</NativeSelectOption>

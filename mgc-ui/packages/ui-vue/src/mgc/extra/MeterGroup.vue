@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { layout } from "@kit/recipes/layout"
+import { meterGroup } from "@kit/recipes/meter-group"
 import { computed, type HTMLAttributes } from "vue"
 
 import { cn } from "@/lib/utils"
@@ -20,8 +22,8 @@ const filled = computed(() => parts.value.filter((p) => p.share > 0))
 </script>
 
 <template>
-  <div data-slot="meter-group" role="group" :aria-label="props.label" :class="cn('flex w-full min-w-0 flex-col gap-3', props.class)">
-    <div aria-hidden="true" class="flex h-3 w-full gap-0.5 overflow-hidden rounded-full bg-muted">
+  <div data-slot="meter-group" role="group" :aria-label="props.label" :class="cn(layout.stack, props.class)">
+    <div aria-hidden="true" :class="meterGroup.bar">
       <span v-for="p in filled" :key="p.id" class="h-full min-w-1" :style="{ width: `${p.share}%`, background: p.color }" />
     </div>
     <ul class="flex flex-wrap gap-x-6 gap-y-2 text-sm">

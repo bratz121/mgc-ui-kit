@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { layout } from "@kit/recipes/layout"
 import { computed, ref } from "vue"
 import { ArrowLeftIcon, ArrowRightIcon, MinusIcon, PlusIcon } from "@lucide/vue"
 import Button from "@/components/button/Button.vue"
@@ -27,7 +28,7 @@ function navigate(event: KeyboardEvent) {
 <template>
   <section :aria-label="props.label" class="grid min-w-0 gap-2 rounded-xl border bg-card p-3">
     <template v-if="sheet">
-      <div class="flex min-w-0 flex-wrap items-center gap-2">
+      <div :class="layout.toolbar">
         <Button type="button" variant="ghost" size="icon-sm" aria-label="Предыдущая страница" :disabled="!index" @click="move(-1)"><ArrowLeftIcon aria-hidden="true" /></Button>
         <NativeSelect aria-label="Страница документа" class="max-w-full" :model-value="sheet.id" @update:model-value="model = $event ?? ''">
           <option v-for="(item, i) in props.sheets" :key="item.id" :value="item.id">{{ i + 1 }}. {{ item.label }}</option>

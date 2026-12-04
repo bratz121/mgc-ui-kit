@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { inspectionExchange } from "@kit/recipes/inspection-exchange"
+import { layout } from "@kit/recipes/layout"
 import { computed } from "vue"
 
 import { NativeSelect, NativeSelectOption } from "@/components/form"
@@ -13,10 +15,10 @@ const taken = (target: MappingTarget, column: string) => props.targets.some((ite
 </script>
 
 <template>
-  <fieldset data-slot="field-mapping" class="min-w-0 rounded-xl border p-3">
+  <fieldset data-slot="field-mapping" :class="layout.panel">
     <legend class="px-1 text-sm font-medium">Сопоставление полей</legend>
     <ul class="grid gap-2">
-      <li v-for="target in props.targets" :key="target.id" class="grid items-center gap-1 sm:grid-cols-2">
+      <li v-for="target in props.targets" :key="target.id" :class="inspectionExchange.mappingRow">
         <span class="text-sm">{{ target.label }}<small v-if="target.required" class="ml-1 text-muted-foreground">обязательно</small></span>
         <NativeSelect
           class="w-full"

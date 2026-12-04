@@ -5,6 +5,9 @@ import { cn } from "cn"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { addFiles, fileKey, formatBytes, type FileRules } from "./logic"
 
+import { fileUpload } from "@/recipes/file-upload"
+import { layout } from "@/recipes/layout"
+
 /** Миниатюра фото. Ссылка на файл живёт, пока миниатюра на экране. */
 function Thumb({ file }: { file: File }) {
   const ref = React.useRef<HTMLImageElement>(null)
@@ -13,7 +16,7 @@ function Thumb({ file }: { file: File }) {
     if (ref.current) ref.current.src = url
     return () => URL.revokeObjectURL(url)
   }, [file])
-  return <img ref={ref} alt="" className="size-10 shrink-0 rounded-md border object-cover" />
+  return <img ref={ref} alt="" className={fileUpload.thumb} />
 }
 
 /*
@@ -64,7 +67,7 @@ export function FileUpload({
   }
 
   return (
-    <div data-slot="file-upload" className={cn("flex w-full min-w-0 flex-col gap-3", className)}>
+    <div data-slot="file-upload" className={cn(layout.stack, className)}>
       <div
         data-over={over || undefined}
         onDragOver={(e) => {
@@ -80,7 +83,7 @@ export function FileUpload({
           add(e.dataTransfer.files)
         }}
         className={cn(
-          "flex flex-col items-center gap-2 rounded-lg border border-dashed border-input px-4 py-6 text-center transition-colors has-aria-invalid:border-warning data-over:border-primary data-over:bg-muted",
+          fileUpload.dropzone,
           disabled && "opacity-50"
         )}
       >
@@ -103,7 +106,7 @@ export function FileUpload({
         />
         <label
           htmlFor={inputId}
-          className={cn(buttonVariants({ variant: "outline" }), "cursor-pointer peer-focus-visible:border-ring peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50 peer-disabled:pointer-events-none")}
+          className={cn(buttonVariants({ variant: "outline" }), fileUpload.pickButton)}
         >
           {label}
         </label>
@@ -111,13 +114,13 @@ export function FileUpload({
       </div>
 
       {errors.length > 0 && (
-        <ul role="alert" className="flex flex-col gap-1 text-sm break-words text-warning">
+        <ul role="alert" className={fileUpload.errors}>
           {errors.map((e, i) => <li key={i}>{e}</li>)}
         </ul>
       )}
 
       {value.length > 0 && (
-        <ul aria-label="Выбранные файлы" className="flex flex-col rounded-lg border">
+        <ul aria-label="Выбранные файлы" className={fileUpload.list}>
           {value.map((file, i) => (
             <li key={`${fileKey(file)}/${i}`} className="flex items-center gap-3 border-b p-2 last:border-b-0">
               {file.type.startsWith("image/") ? (

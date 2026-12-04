@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { layout } from "@kit/recipes/layout"
+import { statisticsCharts } from "@kit/recipes/statistics-charts"
 import { useId } from "vue"
 import { format, type ChartRow } from "./model"
 
@@ -15,9 +17,9 @@ const id = useId()
     <template v-if="props.rows.length">
       <div aria-hidden="true"><slot /></div>
       <details class="min-w-0 rounded-md border">
-        <summary class="cursor-pointer px-3 py-2 text-sm font-medium">Данные графика</summary>
+        <summary :class="statisticsCharts.dataSummary">Данные графика</summary>
         <div class="max-h-64 overflow-auto border-t">
-          <table class="w-full min-w-52 text-left text-xs tabular-nums">
+          <table :class="statisticsCharts.dataTable">
             <caption class="sr-only">{{ props.label }}</caption>
             <thead class="sticky top-0 bg-muted"><tr><th v-for="column in props.columns" :key="column" scope="col" class="px-3 py-2">{{ column }}</th></tr></thead>
             <tbody class="divide-y">
@@ -30,6 +32,6 @@ const id = useId()
         </div>
       </details>
     </template>
-    <p v-else class="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">Недостаточно данных для графика.</p>
+    <p v-else :class="layout.empty">Недостаточно данных для графика.</p>
   </figure>
 </template>

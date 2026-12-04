@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { layout } from "@kit/recipes/layout"
 import { computed } from "vue"
 
 import NumberInput from "@/mgc/extra/NumberInput.vue"
@@ -14,7 +15,7 @@ function update(h: number | null, m: number | null) {
 </script>
 
 <template>
-  <fieldset data-slot="duration-input" class="grid min-w-0 gap-2 sm:grid-cols-2">
+  <fieldset data-slot="duration-input" :class="layout.twoColumns">
     <legend class="mb-2 text-sm font-medium">{{ props.label }}</legend>
     <NumberInput :aria-label="`${props.label}, часы`" :model-value="hours" :min="0" unit="ч" :disabled="props.disabled" @update:model-value="update($event ?? null, minutes)" />
     <NumberInput :aria-label="`${props.label}, минуты`" :model-value="minutes" :min="0" unit="мин" :disabled="props.disabled" @update:model-value="update(hours, $event ?? null)" />

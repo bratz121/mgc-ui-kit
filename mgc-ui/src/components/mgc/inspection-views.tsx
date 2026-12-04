@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button"
 
 import { diffLines, jsonRows, jsonSummary, type JsonValue } from "./data-text"
 
+import { inspectionViews } from "@/recipes/inspection-views"
+
 export type { JsonValue } from "./data-text"
 
 export function TextDiff({ before, after, changesOnly = false, label = "Сравнение текста" }: { before: string; after: string; changesOnly?: boolean; label?: string }) {
@@ -16,11 +18,11 @@ export function TextDiff({ before, after, changesOnly = false, label = "Срав
   const removed = rows.filter((row) => row.kind === "removed").length
   const visible = changesOnly ? rows.filter((row) => row.kind !== "same") : rows
   return (
-    <section aria-label={label} className="min-w-0 overflow-hidden rounded-xl border bg-card">
-      <p className="border-b px-3 py-2 text-sm text-muted-foreground">Добавлено: {added} · Удалено: {removed}{limited && " · Сравнение по номерам строк"}</p>
+    <section aria-label={label} className={inspectionViews.diff}>
+      <p className={inspectionViews.diffSummary}>Добавлено: {added} · Удалено: {removed}{limited && " · Сравнение по номерам строк"}</p>
       <ul aria-label="Изменения строк" className="divide-y divide-border">
         {visible.map((row, index) => (
-          <li key={index} className={cn("grid grid-cols-[2ch_2ch_1ch_minmax(0,1fr)] gap-2 px-3 py-1.5 font-mono text-xs sm:grid-cols-[3ch_3ch_1ch_minmax(0,1fr)]", row.kind === "added" && "bg-success-soft", row.kind === "removed" && "bg-warning-soft")}>
+          <li key={index} className={cn(inspectionViews.diffLine, row.kind === "added" && "bg-success-soft", row.kind === "removed" && "bg-warning-soft")}>
             <span className="text-muted-foreground">{row.old}</span><span className="text-muted-foreground">{row.next}</span>
             <span aria-hidden="true">{row.kind === "added" ? "+" : row.kind === "removed" ? "−" : ""}</span>
             <code className="min-w-0 break-words whitespace-pre-wrap"><span className="sr-only">{row.kind === "added" ? "Добавлено: " : row.kind === "removed" ? "Удалено: " : "Без изменений: "}</span>{row.text || " "}</code>
@@ -40,12 +42,12 @@ export function JsonInspector({ value, label = "Структура JSON" }: { va
   return (
     <section aria-label={label} className="grid min-w-0 gap-2">
       <SearchField label="Поиск по пути JSON" value={query} onValueChange={setQuery} placeholder="Например: equipment" />
-      <ul className="divide-y divide-border rounded-xl border bg-card" aria-label="Узлы JSON">
+      <ul className={inspectionViews.jsonList} aria-label="Узлы JSON">
         {rows.map((row) => {
           const open = expanded.has(row.path)
           const summary = jsonSummary(row)
           return (
-            <li key={row.path} className="flex min-w-0 flex-wrap items-center gap-1 p-1.5" style={{ paddingInlineStart: 6 + Math.min(row.depth, 6) * 14 }}>
+            <li key={row.path} className={inspectionViews.jsonRow} style={{ paddingInlineStart: 6 + Math.min(row.depth, 6) * 14 }}>
               {row.count > 0 && !needle && <Button variant="ghost" size="icon-xs" aria-label={`${open ? "Свернуть" : "Развернуть"} ${row.path}`} aria-expanded={open} onClick={() => setExpanded((old) => {
                 const next = new Set(old)
                 if (next.has(row.path)) next.delete(row.path)

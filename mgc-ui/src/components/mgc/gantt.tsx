@@ -3,6 +3,8 @@ import { cn } from "cn"
 
 import { buildGantt, TONES, type GanttScale, type GanttTask, type TimeValue } from "./time-scale"
 
+import { gantt as ganttClasses } from "@/recipes/gantt"
+
 export type { GanttScale, GanttTask } from "./time-scale"
 
 /*
@@ -36,7 +38,7 @@ export function Gantt({
   const id = React.useId()
   const { columns, groups, todayLeft, width } = buildGantt(tasks, scale, today, from, to)
   if (!tasks.length) {
-    return <p data-slot="gantt" className={cn("w-full rounded-lg border px-4 py-8 text-center text-sm text-muted-foreground", className)}>{emptyText}</p>
+    return <p data-slot="gantt" className={cn(ganttClasses.empty, className)}>{emptyText}</p>
   }
   return (
     <div
@@ -44,7 +46,7 @@ export function Gantt({
       role="region"
       aria-label={label}
       tabIndex={0}
-      className={cn("w-full min-w-0 overflow-x-auto rounded-lg border bg-card text-card-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [--gantt-title:9rem] sm:[--gantt-title:15rem]", className)}
+      className={cn(ganttClasses.root, className)}
     >
       <div className="relative min-w-full" style={{ width: `calc(var(--gantt-title) + ${width}px)` }}>
         {/* сетка и линия «сегодня» — одним слоем под строками */}

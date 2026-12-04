@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { layout } from "@kit/recipes/layout"
 import { computed, shallowRef } from "vue"
 import { PauseIcon, PlayIcon, RadioIcon } from "@lucide/vue"
 import Button from "@/components/button/Button.vue"
@@ -36,6 +37,6 @@ function pause() {
         <span class="min-w-0 break-words"><strong class="font-medium">{{ event.source }}</strong> · {{ event.message }} <span class="sr-only">({{ PRIORITY[event.priority] }})</span></span>
       </li>
     </ol>
-    <p v-else class="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">В этом диапазоне пока нет событий.</p>
+    <p v-else :class="layout.empty">В этом диапазоне пока нет событий.</p>
   </div>
 </template>

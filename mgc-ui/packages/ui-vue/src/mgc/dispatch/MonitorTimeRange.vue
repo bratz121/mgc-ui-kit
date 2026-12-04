@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { layout } from "@kit/recipes/layout"
 import { computed } from "vue"
 import Button from "@/components/button/Button.vue"
 import NativeSelect from "@/components/form/NativeSelect.vue"
@@ -13,7 +14,7 @@ const periods = computed(() => [...new Set([...props.presets, model.value.minute
 </script>
 
 <template>
-  <div class="flex min-w-0 flex-wrap items-center gap-2">
+  <div :class="layout.toolbar">
     <NativeSelect aria-label="Диапазон мониторинга" :model-value="String(model.minutes)" @update:model-value="model = { ...model, minutes: Number($event) }">
       <option v-for="minutes in periods" :key="minutes" :value="String(minutes)">Последние {{ minutes }} мин</option>
     </NativeSelect>

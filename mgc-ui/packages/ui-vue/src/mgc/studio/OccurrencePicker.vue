@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { layout } from "@kit/recipes/layout"
+import { studioFlow } from "@kit/recipes/studio-flow"
 import { computed } from "vue"
 import NativeSelect from "@/components/form/NativeSelect.vue"
 import Checkbox from "@/components/checkbox/Checkbox.vue"
@@ -16,9 +18,9 @@ function toggle(id: number, enabled: boolean) {
 </script>
 
 <template>
-  <fieldset class="grid min-w-0 gap-3 rounded-xl border p-3">
+  <fieldset :class="studioFlow.occurrencePicker">
     <legend class="px-1 text-sm font-medium">{{ props.label }}</legend>
-    <div class="grid min-w-0 items-start gap-2 sm:grid-cols-2">
+    <div :class="studioFlow.occurrenceFields">
       <NativeSelect :model-value="model.frequency" aria-label="Частота повторения" class="w-full"
         @update:model-value="model = { ...model, frequency: $event as OccurrenceRule['frequency'] }">
         <option value="once">Однократно</option><option value="daily">По дням</option><option value="weekly">По неделям</option>
@@ -26,7 +28,7 @@ function toggle(id: number, enabled: boolean) {
       <NumberInput v-if="model.frequency !== 'once'" aria-label="Интервал повторения" :model-value="model.interval || null" :min="1" :max="52"
         @update:model-value="model = { ...model, interval: $event ?? 0 }" />
     </div>
-    <ul v-if="model.frequency === 'weekly'" aria-label="Дни недели" class="flex min-w-0 flex-wrap gap-2">
+    <ul v-if="model.frequency === 'weekly'" aria-label="Дни недели" :class="layout.chips">
       <li v-for="day in WEEKDAYS" :key="day.id">
         <label class="flex min-h-8 items-center gap-2 rounded-lg border px-2 text-sm" :class="{ 'bg-selected': model.days.includes(day.id) }">
           <Checkbox :model-value="model.days.includes(day.id)" :aria-label="day.label" @update:model-value="toggle(day.id, $event === true)" />{{ day.label }}

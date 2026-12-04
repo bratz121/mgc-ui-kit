@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { gantt as ganttClasses } from "@kit/recipes/gantt"
 import { computed, useId, type HTMLAttributes } from "vue"
 
 import { cn } from "@/lib/utils"
@@ -30,7 +31,7 @@ const plan = computed(() => buildGantt(props.tasks, props.scale, props.today, pr
 </script>
 
 <template>
-  <p v-if="!props.tasks.length" data-slot="gantt" :class="cn('w-full rounded-lg border px-4 py-8 text-center text-sm text-muted-foreground', props.class)">
+  <p v-if="!props.tasks.length" data-slot="gantt" :class="cn(ganttClasses.empty, props.class)">
     {{ props.emptyText }}
   </p>
   <div
@@ -41,7 +42,7 @@ const plan = computed(() => buildGantt(props.tasks, props.scale, props.today, pr
     tabindex="0"
     :class="
       cn(
-        'w-full min-w-0 overflow-x-auto rounded-lg border bg-card text-card-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [--gantt-title:9rem] sm:[--gantt-title:15rem]',
+        ganttClasses.root,
         props.class
       )
     "

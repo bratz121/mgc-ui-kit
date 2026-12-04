@@ -7,6 +7,9 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 
+import { labData } from "@/recipes/lab-data"
+import { layout } from "@/recipes/layout"
+
 export type SavedView = { id: string; label: string; protected?: boolean }
 
 export function SavedViews({ views, value, onValueChange, onSave, onRemove }: {
@@ -24,7 +27,7 @@ export function SavedViews({ views, value, onValueChange, onSave, onRemove }: {
     <section aria-label="Сохранённые виды" className="grid min-w-0 gap-3">
       <ul className="flex flex-wrap gap-2" aria-label="Виды реестра">
         {views.map((view) => (
-          <li key={view.id} className="inline-flex min-w-0 items-center gap-1">
+          <li key={view.id} className={labData.savedView}>
             <Button size="sm" variant={value === view.id ? "secondary" : "outline"} className="max-w-56 min-w-0" aria-pressed={value === view.id} onClick={() => onValueChange(view.id)}><span className="truncate">{view.label}</span></Button>
             {onRemove && !view.protected && <Button size="icon-sm" variant="ghost" aria-label={`Удалить вид «${view.label}»`} onClick={() => onRemove(view.id)}><XIcon /></Button>}
           </li>
@@ -54,7 +57,7 @@ export function ColumnChooser({ columns, value, onValueChange, minimum = 1 }: {
 }) {
   const visible = columns.filter((column) => column.locked || value.includes(column.id))
   return (
-    <fieldset className="min-w-0 rounded-xl border p-3">
+    <fieldset className={layout.panel}>
       <legend className="px-1 text-sm font-medium">Колонки реестра</legend>
       <ul className="grid gap-1">
         {columns.map((column) => {
@@ -95,7 +98,7 @@ export function SortBuilder({ fields, value, onValueChange }: {
     onValueChange(next)
   }
   return (
-    <fieldset className="min-w-0 rounded-xl border p-3">
+    <fieldset className={layout.panel}>
       <legend className="px-1 text-sm font-medium">Приоритеты сортировки</legend>
       <ol className="grid gap-2">
         {value.map((criterion, index) => (
@@ -127,7 +130,7 @@ export function QueryBuilder({ fields, conditions, mode, onModeChange, onChange,
   onAdd: () => void
 }) {
   return (
-    <fieldset className="min-w-0 rounded-xl border p-3">
+    <fieldset className={layout.panel}>
       <legend className="px-1 text-sm font-medium">Конструктор условий</legend>
       <NativeSelect aria-label="Связь условий" value={mode} onChange={(event) => onModeChange(event.currentTarget.value === "any" ? "any" : "all")}>
         <NativeSelectOption value="all">Выполнены все условия</NativeSelectOption><NativeSelectOption value="any">Выполнено любое условие</NativeSelectOption>
@@ -177,7 +180,7 @@ export function EditableGrid({ columns, rows, onCellChange, label = "Редак�
     })
   }
   return (
-    <div ref={viewport} role="region" aria-label={label} tabIndex={0} className="w-full min-w-0 overflow-x-auto rounded-xl border outline-none focus-visible:ring-2 focus-visible:ring-ring">
+    <div ref={viewport} role="region" aria-label={label} tabIndex={0} className={layout.tableRegion}>
       <table className="w-full min-w-96 text-left text-sm">
         <caption className="sr-only">{label}</caption>
         <thead className="border-b bg-muted"><tr>
@@ -227,8 +230,8 @@ export function CompareRecords({ fields, records, differencesOnly = false, empty
   const currentFields = differencesOnly ? fields.filter((field) =>
     new Set(records.map((record) => record.values[field.id] || null)).size > 1) : fields
   return (
-    <div role="region" aria-label="Сравнение записей" tabIndex={0} className="w-full min-w-0 overflow-x-auto rounded-xl border outline-none focus-visible:ring-2 focus-visible:ring-ring">
-      <table className="w-full min-w-80 text-left text-sm">
+    <div role="region" aria-label="Сравнение записей" tabIndex={0} className={layout.tableRegion}>
+      <table className={layout.table}>
         <caption className="sr-only">Сравнение записей по полям</caption>
         <thead className="border-b bg-muted"><tr>
           <th scope="col" className="p-2.5">Поле</th>

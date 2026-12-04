@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { labOperations } from "@kit/recipes/lab-operations"
 import { CalendarDaysIcon, LayoutGridIcon, ListIcon } from "@lucide/vue"
 import { useId } from "vue"
 
@@ -17,11 +18,11 @@ const MODES = [
 </script>
 
 <template>
-  <div role="radiogroup" :aria-label="props.label" data-slot="view-mode-switcher" class="inline-flex w-fit max-w-full flex-wrap gap-1 rounded-lg border bg-muted p-1">
+  <div role="radiogroup" :aria-label="props.label" data-slot="view-mode-switcher" :class="labOperations.viewModes">
     <label
       v-for="mode in MODES"
       :key="mode.id"
-      :class="cn('relative flex min-h-8 items-center gap-1.5 rounded-md px-2 text-sm font-medium pointer-coarse:min-h-11 hover:bg-background has-focus-visible:ring-2 has-focus-visible:ring-ring', model === mode.id ? 'bg-background shadow-2xs' : 'text-muted-foreground')"
+      :class="cn(labOperations.viewMode, model === mode.id ? 'bg-background shadow-2xs' : 'text-muted-foreground')"
     >
       <input type="radio" :name="name" class="sr-only" :checked="model === mode.id" :aria-label="mode.label" @change="model = mode.id" />
       <component :is="mode.icon" aria-hidden="true" class="size-4" />{{ mode.label }}

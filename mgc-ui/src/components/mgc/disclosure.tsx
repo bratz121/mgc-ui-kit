@@ -4,6 +4,8 @@ import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
 
+import { disclosure } from "@/recipes/disclosure"
+
 /*
  * «Под кат» — постепенное раскрытие. Спецификация: docs/03-components.md → ShowMoreList / ExpandableText.
  */
@@ -72,7 +74,7 @@ export function ExpandableText({
     return () => ro.disconnect()
   }, [])
   return (
-    <div className={cn("flex flex-col items-start gap-1", className)}>
+    <div className={cn(disclosure.root, className)}>
       <p
         ref={ref}
         className="text-sm text-pretty"
@@ -85,7 +87,7 @@ export function ExpandableText({
           type="button"
           aria-expanded={open}
           onClick={() => setOpen((o) => !o)}
-          className="rounded-sm text-sm font-medium text-foreground underline decoration-foreground/30 underline-offset-4 hover:decoration-foreground outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+          className={disclosure.toggle}
         >
           {open ? "Свернуть" : "Читать полностью"}
         </button>

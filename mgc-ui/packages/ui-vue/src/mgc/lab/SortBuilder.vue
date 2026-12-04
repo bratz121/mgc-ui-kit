@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { layout } from "@kit/recipes/layout"
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon, XIcon } from "@lucide/vue"
 import { computed } from "vue"
 
@@ -28,7 +29,7 @@ function add() {
 </script>
 
 <template>
-  <fieldset data-slot="sort-builder" class="min-w-0 rounded-xl border p-3">
+  <fieldset data-slot="sort-builder" :class="layout.panel">
     <legend class="px-1 text-sm font-medium">Приоритеты сортировки</legend>
     <ol class="grid gap-2">
       <li v-for="(criterion, index) in model" :key="criterion.field" class="flex min-w-0 flex-wrap items-center gap-1.5 rounded-md bg-muted/50 p-2">

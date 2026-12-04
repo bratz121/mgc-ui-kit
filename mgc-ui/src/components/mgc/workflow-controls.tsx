@@ -5,6 +5,9 @@ import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
 
+import { layout } from "@/recipes/layout"
+import { workflowControls } from "@/recipes/workflow-controls"
+
 interface SearchFieldProps extends Omit<ComponentProps<typeof InputGroupInput>, "value" | "onChange" | "type"> {
   value: string
   onValueChange: (value: string) => void
@@ -83,10 +86,10 @@ export function FilterBar({ filters, onRemove, onClear, label = "Активны�
 }) {
   if (!filters.length) return null
   return (
-    <section aria-label={label} data-slot="filter-bar" className={cn("flex min-w-0 flex-wrap items-center gap-2", className)}>
-      <ul className="flex min-w-0 flex-wrap gap-2" aria-label={label}>
+    <section aria-label={label} data-slot="filter-bar" className={cn(layout.toolbar, className)}>
+      <ul className={layout.chips} aria-label={label}>
         {filters.map((filter) => (
-          <li key={filter.id} className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-full border bg-muted py-0.5 pr-0.5 pl-2.5 text-sm">
+          <li key={filter.id} className={workflowControls.filterChip}>
             <span className="min-w-0 break-words"><span className="text-muted-foreground">{filter.label}:</span> {filter.value}</span>
             <Button
               variant="ghost"
@@ -117,7 +120,7 @@ export function BulkActionBar({ count, onClear, children, className }: { count: 
         Выбрано: {Math.max(0, count).toLocaleString("ru-RU")}
       </span>
       {count > 0 && <>
-        <div className="flex min-w-0 flex-wrap items-center gap-2">{children}</div>
+        <div className={layout.toolbar}>{children}</div>
         <Button className="ml-auto" variant="ghost" size="sm" onClick={onClear}>Снять выбор</Button>
       </>}
     </div>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { layout } from "@kit/recipes/layout"
 import { platformSidebar } from "@kit/recipes/platform-sidebar"
 import { computed, type HTMLAttributes } from "vue"
 
@@ -18,7 +19,7 @@ const m = computed(() => PLATFORM_MODULES[props.moduleKey])
   >
     <svg viewBox="0 0 16 16" class="size-4"><path d="M10 2h4L6 14H2z" :fill="m.accent" /></svg>
   </span>
-  <span v-else :class="cn('flex size-8 shrink-0 items-center justify-center', props.class)">
+  <span v-else :class="cn(layout.iconBox, props.class)">
     <img :src="m.icon" alt="" class="size-8 dark:hidden" />
     <img :src="m.iconDark" alt="" class="hidden size-8 dark:block" />
   </span>

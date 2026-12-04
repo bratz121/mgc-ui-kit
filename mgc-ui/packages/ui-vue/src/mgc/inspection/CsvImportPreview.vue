@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { inspectionExchange } from "@kit/recipes/inspection-exchange"
+import { layout } from "@kit/recipes/layout"
 import { computed, ref } from "vue"
 
 import Button from "@/components/button/Button.vue"
@@ -42,7 +44,7 @@ function onText(value: string | undefined) {
 
 <template>
   <section aria-label="Импорт CSV" data-slot="csv-import-preview" class="grid min-w-0 gap-3">
-    <div class="grid items-end gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+    <div :class="inspectionExchange.importRow">
       <div class="grid gap-1">
         <span class="text-sm font-medium">Файл или текст</span>
         <Input type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values" aria-label="Файл для импорта" @change="onFile" />
@@ -56,7 +58,7 @@ function onText(value: string | undefined) {
     <Textarea aria-label="Текст CSV" :model-value="text" :maxlength="250_000" :rows="4" :aria-invalid="Boolean(result.error) || undefined" @update:model-value="onText" />
     <p v-if="result.error || fileError" role="status" class="text-sm text-warning">{{ fileError || result.error }}</p>
     <PreviewTable v-if="result.headers.length" :headers="result.headers" :rows="result.rows.slice(0, 8)" label="Предпросмотр CSV" />
-    <div class="flex flex-wrap items-center gap-2">
+    <div :class="layout.wrapRow">
       <Button size="sm" :disabled="Boolean(fileError) || !result.rows.length" @click="props.onImport(result)">Принять данные</Button>
       <span role="status" class="text-sm text-muted-foreground">Готово записей: {{ result.rows.length }}</span>
     </div>

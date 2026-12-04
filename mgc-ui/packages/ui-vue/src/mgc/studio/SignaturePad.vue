@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { layout } from "@kit/recipes/layout"
 import { computed, shallowRef, useId } from "vue"
 import Button from "@/components/button/Button.vue"
 import Input from "@/components/input/Input.vue"
@@ -50,7 +51,7 @@ const toSvg = (points: readonly SignaturePoint[]) => points.map(([x, y]) => x.to
         <polyline v-else :points="toSvg(points)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
       </g>
     </svg>
-    <div class="flex flex-wrap items-center gap-2">
+    <div :class="layout.wrapRow">
       <Button type="button" size="sm" variant="outline" :disabled="props.disabled || !model.strokes.length"
         @click="model = { ...model, strokes: model.strokes.slice(0, -1) }">Убрать последний штрих</Button>
       <Button type="button" size="sm" variant="ghost" :disabled="props.disabled || !(model.strokes.length || model.typed)"

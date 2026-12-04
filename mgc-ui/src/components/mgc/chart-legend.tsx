@@ -1,6 +1,8 @@
 import * as React from "react"
 import { cn } from "cn"
 
+import { chartLegend } from "@/recipes/chart-legend"
+
 /*
  * Интерактивная легенда (dataviz: легенда обязательна при 2+ сериях, маркер повторяет метку).
  * Клик — скрыть/показать серию; наведение — подсветить; двойной клик — «только эта».
@@ -50,7 +52,7 @@ export function InteractiveLegend({
 }) {
   const list = layout === "list"
   return (
-    <div className={cn("flex gap-x-1 gap-y-1 text-sm", list ? "flex-col items-stretch" : "flex-wrap items-center", className)} role="group" aria-label="Легенда: нажмите, чтобы скрыть или показать серию">
+    <div className={cn(chartLegend.root, list ? "flex-col items-stretch" : "flex-wrap items-center", className)} role="group" aria-label="Легенда: нажмите, чтобы скрыть или показать серию">
       {items.map((it) => {
         const off = hidden.has(it.key)
         return (
@@ -66,7 +68,7 @@ export function InteractiveLegend({
             onBlur={() => onHover?.(null)}
             title="Клик — скрыть/показать · двойной клик — только эта"
             className={cn(
-              "inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 text-left transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
+              chartLegend.item,
               off && "text-muted-foreground line-through decoration-1"
             )}
           >

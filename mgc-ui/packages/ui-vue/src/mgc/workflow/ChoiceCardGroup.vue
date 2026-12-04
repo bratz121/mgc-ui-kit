@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { workflowRecords } from "@kit/recipes/workflow-records"
 import { useId, type HTMLAttributes } from "vue"
 
 import { cn } from "@/lib/utils"
@@ -11,7 +12,7 @@ const id = useId()
 </script>
 
 <template>
-  <div role="radiogroup" :aria-label="props.label" data-slot="choice-card-group" :class="cn('grid w-full min-w-0 gap-3 sm:grid-cols-2', props.class)">
+  <div role="radiogroup" :aria-label="props.label" data-slot="choice-card-group" :class="cn(workflowRecords.choiceCardGroup, props.class)">
     <label v-for="(option, index) in props.options" :key="option.id" class="relative grid min-w-0 gap-1 rounded-xl border bg-card p-3 hover:bg-muted/50 has-focus-visible:ring-2 has-focus-visible:ring-ring has-checked:border-foreground/50 has-checked:bg-selected has-disabled:opacity-50">
       <input
         type="radio"

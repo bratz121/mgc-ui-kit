@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { statCard } from "@kit/recipes/stat-card"
 import { ArrowDownRightIcon, ArrowUpRightIcon, MinusIcon } from "@lucide/vue"
 import { computed, type HTMLAttributes } from "vue"
 
@@ -123,7 +124,7 @@ const pctText = computed(() => (pct.value! < 1 && pct.value! > 0 ? "<1" : Math.r
         :aria-valuemax="props.share.total"
         :aria-valuenow="props.share.value"
         :aria-label="`Доля: ${pctText}%, ${fmt(props.share.value)} из ${fmt(props.share.total)}${props.share.of ? ` ${props.share.of}` : ''}`"
-        class="h-1.5 overflow-hidden rounded-full bg-[color-mix(in_oklch,var(--stat-accent)_16%,transparent)]"
+        :class="statCard.shareBar"
       >
         <div class="h-full rounded-full bg-(--stat-accent)" :style="{ width: `${Math.max(pct, 2)}%` }" />
       </div>

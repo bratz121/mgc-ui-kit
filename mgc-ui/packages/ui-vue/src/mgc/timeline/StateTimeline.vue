@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { layout } from "@kit/recipes/layout"
 import { ChevronLeftIcon, ChevronRightIcon } from "@lucide/vue"
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, type HTMLAttributes } from "vue"
 
@@ -101,7 +102,7 @@ function onClick(segment: StateSegment, row: StateRow) {
 </script>
 
 <template>
-  <div data-slot="state-timeline" role="group" :aria-label="props.label" :class="cn('flex w-full min-w-0 flex-col gap-3', props.class)">
+  <div data-slot="state-timeline" role="group" :aria-label="props.label" :class="cn(layout.stack, props.class)">
     <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <ul aria-label="Обозначения" class="flex flex-wrap gap-x-4 gap-y-1 text-xs">
         <li v-for="s in legend" :key="s.key" class="flex items-center gap-1.5">

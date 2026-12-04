@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { fileUpload } from "@kit/recipes/file-upload"
+import { layout } from "@kit/recipes/layout"
 import { FileIcon, Trash2Icon, UploadIcon } from "@lucide/vue"
 import { computed, ref, useId, useTemplateRef, type HTMLAttributes } from "vue"
 
@@ -66,12 +68,12 @@ function remove(i: number) {
 </script>
 
 <template>
-  <div data-slot="file-upload" :class="cn('flex w-full min-w-0 flex-col gap-3', props.class)">
+  <div data-slot="file-upload" :class="cn(layout.stack, props.class)">
     <div
       :data-over="over || undefined"
       :class="
         cn(
-          'flex flex-col items-center gap-2 rounded-lg border border-dashed border-input px-4 py-6 text-center transition-colors has-aria-invalid:border-warning data-over:border-primary data-over:bg-muted',
+          fileUpload.dropzone,
           props.disabled && 'opacity-50'
         )
       "
@@ -97,7 +99,7 @@ function remove(i: number) {
         :class="
           cn(
             buttonVariants({ variant: 'outline' }),
-            'cursor-pointer peer-focus-visible:border-ring peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50 peer-disabled:pointer-events-none'
+            fileUpload.pickButton
           )
         "
         >{{ props.label ?? (props.multiple ? "Выбрать файлы" : "Выбрать файл") }}</label
@@ -105,11 +107,11 @@ function remove(i: number) {
       <p class="text-xs text-muted-foreground">{{ props.hint ?? "Или перетащите сюда" }}</p>
     </div>
 
-    <ul v-if="errors.length" role="alert" class="flex flex-col gap-1 text-sm break-words text-warning">
+    <ul v-if="errors.length" role="alert" :class="fileUpload.errors">
       <li v-for="(e, i) in errors" :key="i">{{ e }}</li>
     </ul>
 
-    <ul v-if="model.length" aria-label="Выбранные файлы" class="flex flex-col rounded-lg border">
+    <ul v-if="model.length" aria-label="Выбранные файлы" :class="fileUpload.list">
       <li v-for="(file, i) in model" :key="`${fileKey(file)}/${i}`" class="flex items-center gap-3 border-b p-2 last:border-b-0">
         <FileThumb v-if="file.type.startsWith('image/')" :file="file" />
         <span v-else aria-hidden="true" class="flex size-10 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">

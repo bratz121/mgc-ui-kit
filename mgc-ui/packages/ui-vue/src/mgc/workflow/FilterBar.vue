@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { layout } from "@kit/recipes/layout"
+import { workflowControls } from "@kit/recipes/workflow-controls"
 import { XIcon } from "@lucide/vue"
 import type { HTMLAttributes } from "vue"
 
@@ -27,9 +29,9 @@ function remove(event: MouseEvent, filter: ActiveFilter) {
 </script>
 
 <template>
-  <section v-if="props.filters.length" :aria-label="props.label" data-slot="filter-bar" :class="cn('flex min-w-0 flex-wrap items-center gap-2', props.class)">
-    <ul class="flex min-w-0 flex-wrap gap-2" :aria-label="props.label">
-      <li v-for="filter in props.filters" :key="filter.id" class="inline-flex min-w-0 max-w-full items-center gap-1 rounded-full border bg-muted py-0.5 pr-0.5 pl-2.5 text-sm">
+  <section v-if="props.filters.length" :aria-label="props.label" data-slot="filter-bar" :class="cn(layout.toolbar, props.class)">
+    <ul :class="layout.chips" :aria-label="props.label">
+      <li v-for="filter in props.filters" :key="filter.id" :class="workflowControls.filterChip">
         <span class="min-w-0 break-words"><span class="text-muted-foreground">{{ filter.label }}:</span> {{ filter.value }}</span>
         <Button variant="ghost" size="icon-xs" class="rounded-full" :aria-label="`Убрать фильтр «${filter.label}: ${filter.value}»`" @click="remove($event, filter)"><XIcon /></Button>
       </li>

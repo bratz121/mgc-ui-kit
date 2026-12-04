@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { layout } from "@kit/recipes/layout"
+import { timeline as timelineClasses } from "@kit/recipes/timeline"
 import type { HTMLAttributes } from "vue"
 
 import { cn } from "@/lib/utils"
@@ -30,15 +32,15 @@ const props = withDefaults(
     data-slot="timeline-item"
     :data-current="props.current || undefined"
     :aria-current="props.current ? 'step' : undefined"
-    :class="cn('group/item relative flex min-w-0 gap-3 pb-6 last:pb-0', props.class)"
+    :class="cn(timelineClasses.item, props.class)"
   >
-    <span aria-hidden="true" class="absolute top-9 bottom-1 left-4 w-px -translate-x-1/2 bg-border group-last/item:hidden" />
-    <span aria-hidden="true" :style="TONES[props.tone]" class="flex size-8 shrink-0 items-center justify-center">
+    <span aria-hidden="true" :class="timelineClasses.connector" />
+    <span aria-hidden="true" :style="TONES[props.tone]" :class="layout.iconBox">
       <span
         v-if="$slots.icon"
         :class="
           cn(
-            'flex size-8 items-center justify-center rounded-full [&_svg]:size-4',
+            timelineClasses.dot,
             props.current ? 'bg-(--tone) text-background' : 'bg-(--tone-soft) text-(--tone)'
           )
         "
@@ -47,16 +49,16 @@ const props = withDefaults(
       </span>
       <span v-else :class="cn('size-2.5 rounded-full bg-(--tone)', props.current && 'ring-4 ring-(--tone-soft)')" />
     </span>
-    <div class="flex min-w-0 flex-1 flex-col gap-1 pt-1.5">
-      <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <p class="min-w-0 text-sm leading-5 font-medium break-words"><slot name="title">{{ props.title }}</slot></p>
+    <div :class="timelineClasses.body">
+      <div :class="timelineClasses.heading">
+        <p :class="timelineClasses.title"><slot name="title">{{ props.title }}</slot></p>
         <slot name="status" />
       </div>
-      <p v-if="props.time || props.author || $slots.author" class="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+      <p v-if="props.time || props.author || $slots.author" :class="timelineClasses.meta">
         <time v-if="props.time" :datetime="props.dateTime" class="tabular-nums">{{ props.time }}</time>
         <span v-if="props.author || $slots.author" class="min-w-0 break-words"><slot name="author">{{ props.author }}</slot></span>
       </p>
-      <div v-if="$slots.default" class="mt-1 min-w-0 text-sm text-pretty break-words"><slot /></div>
+      <div v-if="$slots.default" :class="timelineClasses.content"><slot /></div>
     </div>
   </li>
 </template>

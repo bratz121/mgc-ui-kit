@@ -1,4 +1,5 @@
 <script setup lang="ts" generic="TData">
+import { layout } from "@kit/recipes/layout"
 import { platformHeader } from "@kit/recipes/platform-header"
 import {
   ChevronLeftIcon,
@@ -419,7 +420,7 @@ function openOnKey(e: KeyboardEvent, row: TData) {
       class="flex animate-in flex-wrap items-center gap-2 border-b bg-selected px-4 py-2 duration-150 fade-in"
     >
       <span class="text-sm font-medium tabular-nums">Выбрано: {{ selected.length }}</span>
-      <div class="flex flex-wrap items-center gap-2"><slot name="bulk-actions" :rows="selected" :clear="clearSelection" /></div>
+      <div :class="layout.wrapRow"><slot name="bulk-actions" :rows="selected" :clear="clearSelection" /></div>
       <Button variant="ghost" size="sm" class="ml-auto" @click="clearSelection">Снять выделение</Button>
     </div>
 

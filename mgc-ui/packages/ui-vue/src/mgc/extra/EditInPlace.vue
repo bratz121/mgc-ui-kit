@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { editInPlace } from "@kit/recipes/edit-in-place"
+import { layout } from "@kit/recipes/layout"
 import { CheckIcon, PencilIcon, XIcon } from "@lucide/vue"
 import { nextTick, ref, useId, useTemplateRef, type HTMLAttributes } from "vue"
 
@@ -91,7 +93,7 @@ function onKeydown(e: KeyboardEvent) {
     :disabled="props.disabled"
     :class="
       cn(
-        'group/edit -mx-2 inline-flex min-h-8 max-w-full items-center gap-2 rounded-md px-2 py-1 text-left text-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none pointer-coarse:min-h-11',
+        editInPlace.trigger,
         props.class
       )
     "
@@ -102,7 +104,7 @@ function onKeydown(e: KeyboardEvent) {
     <PencilIcon v-if="!props.disabled" aria-hidden="true" class="size-3.5 shrink-0 text-muted-foreground" />
     <span v-if="!props.disabled" class="sr-only">, изменить</span>
   </button>
-  <div v-else data-slot="edit-in-place" :aria-busy="pending || undefined" :class="cn('flex w-full min-w-0 flex-col gap-1.5', props.class)">
+  <div v-else data-slot="edit-in-place" :aria-busy="pending || undefined" :class="cn(layout.field, props.class)">
     <div class="flex items-start gap-1">
       <component
         :is="props.multiline ? 'textarea' : 'input'"

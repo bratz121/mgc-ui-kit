@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { layout } from "@kit/recipes/layout"
 import { computed } from "vue"
 
 import Checkbox from "@/components/checkbox/Checkbox.vue"
@@ -16,7 +17,7 @@ function toggle(column: ColumnChoice, next: boolean | "indeterminate" | undefine
 </script>
 
 <template>
-  <fieldset data-slot="column-chooser" class="min-w-0 rounded-xl border p-3">
+  <fieldset data-slot="column-chooser" :class="layout.panel">
     <legend class="px-1 text-sm font-medium">Колонки реестра</legend>
     <ul class="grid gap-1">
       <li v-for="column in props.columns" :key="column.id">

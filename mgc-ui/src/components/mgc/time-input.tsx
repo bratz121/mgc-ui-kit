@@ -5,6 +5,8 @@ import { cn } from "cn"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
 import { cleanTime, finishedTime, normalizeTime, stepTime, TIME_ERROR } from "./logic"
 
+import { layout } from "@/recipes/layout"
+
 /*
  * Ввод времени «ЧЧ:ММ», 24 часа. «805» и «8:05» превращаются в «08:05» после выхода из поля.
  * Пока ввод не закончен, значение пустое. ↑ ↓ — шаг step минут. Системного type="time" нет.
@@ -29,7 +31,7 @@ export function TimeInput({
   const [draft, setDraft] = React.useState<string | null>(null)
   const [invalid, setInvalid] = React.useState(false)
   return (
-    <div data-slot="time-input" className={cn("flex w-full min-w-0 flex-col gap-1.5", className)}>
+    <div data-slot="time-input" className={cn(layout.field, className)}>
       <InputGroup>
         <InputGroupAddon><ClockIcon aria-hidden /></InputGroupAddon>
         <InputGroupInput

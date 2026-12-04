@@ -5,6 +5,8 @@ import { cn } from "cn"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupText } from "@/components/ui/input-group"
 import { cleanNumber, formatNumber, numberDraft, parseNumber, rangeError, stepNumber } from "./logic"
 
+import { layout } from "@/recipes/layout"
+
 /*
  * Ввод числа с кнопками «−» и «+». Принимает запятую и точку, показывает разряды и единицу измерения.
  * Значение вне min…max не подменяется: поле показывает ошибку, а сохранять ли его, решает форма.
@@ -51,7 +53,7 @@ export function NumberInput({
   }
 
   return (
-    <div data-slot="number-input" className={cn("flex w-full min-w-0 flex-col gap-1.5", className)}>
+    <div data-slot="number-input" className={cn(layout.field, className)}>
       {/* недоступная кнопка на границе не должна гасить всё поле */}
       <InputGroup className={cn(lg && "h-14", !disabled && "has-disabled:bg-transparent has-disabled:opacity-100 dark:has-disabled:bg-input/30")}>
         <InputGroupAddon>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { statCard } from "@kit/recipes/stat-card"
 import { computed, ref, useId } from "vue"
 
 import { cn } from "@/lib/utils"
@@ -85,7 +86,7 @@ const meter = computed(() => {
 </script>
 
 <template>
-  <div v-if="meter" role="img" :aria-label="summary" class="relative h-[60px] w-[120px] shrink-0">
+  <div v-if="meter" role="img" :aria-label="summary" :class="statCard.miniChart">
     <svg viewBox="0 0 120 60" class="h-full w-full overflow-visible">
       <path :d="arc(CX + R, CY)" fill="none" stroke="var(--stat-track)" stroke-width="9" stroke-linecap="round" />
       <path :d="arc(meter.end[0], meter.end[1])" fill="none" stroke="var(--stat-accent)" stroke-width="9" stroke-linecap="round" />
@@ -101,7 +102,7 @@ const meter = computed(() => {
       />
       <circle :cx="meter.end[0]" :cy="meter.end[1]" r="3" fill="var(--stat-surface)" />
     </svg>
-    <span v-if="meter.target !== undefined" class="absolute inset-x-0 bottom-0 text-center text-[11px] leading-none text-(--stat-label)"
+    <span v-if="meter.target !== undefined" :class="statCard.miniChartLabel"
       >цель {{ fmt(meter.target) }}</span
     >
   </div>

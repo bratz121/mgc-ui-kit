@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { labData } from "@kit/recipes/lab-data"
 import { PlusIcon, XIcon } from "@lucide/vue"
 import { computed, ref, useId } from "vue"
 
@@ -27,7 +28,7 @@ function submit() {
 <template>
   <section aria-label="Сохранённые виды" data-slot="saved-views" class="grid min-w-0 gap-3">
     <ul class="flex flex-wrap gap-2" aria-label="Виды реестра">
-      <li v-for="view in props.views" :key="view.id" class="inline-flex min-w-0 items-center gap-1">
+      <li v-for="view in props.views" :key="view.id" :class="labData.savedView">
         <Button size="sm" :variant="model === view.id ? 'secondary' : 'outline'" class="max-w-56 min-w-0" :aria-pressed="model === view.id" @click="model = view.id"><span class="truncate">{{ view.label }}</span></Button>
         <Button v-if="props.onRemove && !view.protected" size="icon-sm" variant="ghost" :aria-label="`Удалить вид «${view.label}»`" @click="props.onRemove(view.id)"><XIcon /></Button>
       </li>

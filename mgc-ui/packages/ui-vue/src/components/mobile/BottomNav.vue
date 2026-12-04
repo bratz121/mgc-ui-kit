@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { mobile } from "@kit/recipes/mobile"
 import type { HTMLAttributes } from "vue"
 
 import { cn } from "@/lib/utils"
@@ -13,7 +14,7 @@ const model = defineModel<string>({ required: true })
   <nav
     data-slot="bottom-nav"
     aria-label="Основная навигация"
-    :class="cn('sticky bottom-0 z-10 grid shrink-0 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur', props.class)"
+    :class="cn(mobile.bottomNav, props.class)"
     :style="{ gridTemplateColumns: `repeat(${props.items.length}, minmax(0, 1fr))` }"
   >
     <button

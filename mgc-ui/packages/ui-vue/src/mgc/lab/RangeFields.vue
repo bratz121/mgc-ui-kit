@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { layout } from "@kit/recipes/layout"
 import { computed, useId } from "vue"
 
 import NumberInput from "@/mgc/extra/NumberInput.vue"
@@ -12,7 +13,7 @@ const reversed = computed(() => model.value.min !== null && model.value.max !== 
 </script>
 
 <template>
-  <fieldset data-slot="range-fields" class="grid min-w-0 gap-2 sm:grid-cols-2">
+  <fieldset data-slot="range-fields" :class="layout.twoColumns">
     <legend class="mb-2 text-sm font-medium">{{ props.label }}</legend>
     <div v-for="edge in (['min', 'max'] as const)" :key="edge" class="grid min-w-0 gap-1">
       <label :for="`${id}-${edge}`" class="text-xs text-muted-foreground">{{ edge === "min" ? "От" : "До" }}</label>

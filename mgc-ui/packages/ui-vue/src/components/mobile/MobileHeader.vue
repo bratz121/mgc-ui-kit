@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { mobile as mobileClasses } from "@kit/recipes/mobile"
 import { ArrowLeftIcon } from "@lucide/vue"
 import type { HTMLAttributes } from "vue"
 
@@ -19,7 +20,7 @@ const emit = defineEmits<{ back: [] }>()
     data-slot="mobile-header"
     :class="
       cn(
-        'sticky top-0 z-10 flex min-h-14 shrink-0 items-center gap-1 border-b bg-background/95 px-1 pt-[env(safe-area-inset-top)] backdrop-blur',
+        mobileClasses.header,
         !props.showBack && 'pl-4',
         props.class
       )
@@ -29,8 +30,8 @@ const emit = defineEmits<{ back: [] }>()
       <ArrowLeftIcon />
       <span class="sr-only">Назад</span>
     </Button>
-    <div class="flex min-w-0 flex-1 flex-col py-2">
-      <h1 class="truncate text-base leading-tight font-semibold"><slot name="title">{{ props.title }}</slot></h1>
+    <div :class="mobileClasses.headerText">
+      <h1 :class="mobileClasses.headerTitle"><slot name="title">{{ props.title }}</slot></h1>
       <p v-if="props.subtitle || $slots.subtitle" class="truncate text-xs text-muted-foreground"><slot name="subtitle">{{ props.subtitle }}</slot></p>
     </div>
     <div v-if="$slots.actions" class="flex items-center"><slot name="actions" /></div>

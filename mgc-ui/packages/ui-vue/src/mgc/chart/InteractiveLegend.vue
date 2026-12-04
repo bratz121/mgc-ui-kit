@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { chartLegend } from "@kit/recipes/chart-legend"
 import type { HTMLAttributes } from "vue"
 
 import { cn } from "@/lib/utils"
@@ -20,7 +21,7 @@ const MARK = { rect: "size-2.5 rounded-[2px]", line: "h-0.5 w-3.5 rounded-full",
   <div
     role="group"
     aria-label="Легенда: нажмите, чтобы скрыть или показать серию"
-    :class="cn('flex gap-x-1 gap-y-1 text-sm', props.layout === 'list' ? 'flex-col items-stretch' : 'flex-wrap items-center', props.class)"
+    :class="cn(chartLegend.root, props.layout === 'list' ? 'flex-col items-stretch' : 'flex-wrap items-center', props.class)"
   >
     <button
       v-for="it in props.items"
@@ -30,7 +31,7 @@ const MARK = { rect: "size-2.5 rounded-[2px]", line: "h-0.5 w-3.5 rounded-full",
       title="Клик — скрыть/показать · двойной клик — только эта"
       :class="
         cn(
-          'inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 text-left transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50',
+          chartLegend.item,
           props.hidden.has(it.key) && 'text-muted-foreground line-through decoration-1'
         )
       "

@@ -9,6 +9,8 @@ import { Loader2Icon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 
+import { loadingOverlay } from "@/recipes/loading-overlay"
+
 export type LoadingOverlayProps = {
   loading: boolean
   /** Что происходит: «Сохраняем…». Читается скринридером. */
@@ -22,8 +24,8 @@ export function LoadingOverlay({ loading, label = "Загрузка…", childre
     <div data-slot="loading-overlay" aria-busy={loading} className={cn("relative", className)}>
       <div inert={loading} className={cn("transition-opacity", loading && "opacity-60")}>{children}</div>
       {loading && (
-        <div role="status" className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 rounded-[inherit] bg-background/50 backdrop-blur-[1px]">
-          <Loader2Icon aria-hidden className="size-6 animate-spin text-muted-foreground motion-reduce:animate-none" />
+        <div role="status" className={loadingOverlay.root}>
+          <Loader2Icon aria-hidden className={loadingOverlay.spinner} />
           <span className="text-sm font-medium">{label}</span>
         </div>
       )}

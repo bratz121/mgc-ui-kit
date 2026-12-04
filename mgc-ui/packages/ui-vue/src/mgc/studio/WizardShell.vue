@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { layout } from "@kit/recipes/layout"
+import { studioFlow } from "@kit/recipes/studio-flow"
 import { computed, ref, watch } from "vue"
 import { CheckIcon } from "@lucide/vue"
 import Button from "@/components/button/Button.vue"
@@ -29,11 +31,10 @@ function next() {
 </script>
 
 <template>
-  <section v-if="active" :aria-label="props.label" :aria-busy="props.busy || undefined" class="grid min-w-0 gap-4 rounded-xl border bg-card p-3 md:p-4">
-    <ol aria-label="Этапы формы" class="flex min-w-0 flex-wrap gap-2">
+  <section v-if="active" :aria-label="props.label" :aria-busy="props.busy || undefined" :class="studioFlow.wizard">
+    <ol aria-label="Этапы формы" :class="layout.chips">
       <li v-for="(step, position) in props.steps" :key="step.id" :aria-current="position === index ? 'step' : undefined"
-        class="flex min-w-0 items-center gap-1.5 rounded-md border px-2 py-1 text-xs"
-        :class="position === index ? 'border-foreground/45 bg-selected font-semibold' : 'text-muted-foreground'">
+        :class="[studioFlow.wizardStep, position === index ? 'border-foreground/45 bg-selected font-semibold' : 'text-muted-foreground']">
         <CheckIcon v-if="position < index" aria-hidden="true" class="size-3.5" />
         <span v-else class="tabular-nums">{{ position + 1 }}.</span>{{ step.label }}
       </li>
@@ -42,8 +43,8 @@ function next() {
       <h3 ref="heading" tabindex="-1" class="text-base font-semibold outline-none">{{ active.label }}</h3>
       <slot :step="active" :index="index" />
     </div>
-    <p v-if="error?.step === active.id" role="alert" class="rounded-lg bg-warning-soft p-2 text-sm text-warning">{{ error.message }}</p>
-    <div class="flex min-w-0 flex-wrap items-center justify-between gap-2 border-t pt-3">
+    <p v-if="error?.step === active.id" role="alert" :class="studioFlow.wizardError">{{ error.message }}</p>
+    <div :class="studioFlow.wizardFooter">
       <Button type="button" variant="outline" :disabled="!index || props.busy" @click="back">Назад</Button>
       <Button type="button" :disabled="props.busy" @click="next">{{ props.busy ? "Подождите…" : last ? "Завершить" : "Далее" }}</Button>
     </div>

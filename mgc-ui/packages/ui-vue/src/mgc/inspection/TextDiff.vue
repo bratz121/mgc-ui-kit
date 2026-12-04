@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { inspectionViews } from "@kit/recipes/inspection-views"
 import { computed } from "vue"
 
 import { cn } from "@/lib/utils"
@@ -13,13 +14,13 @@ const visible = computed(() => (props.changesOnly ? diff.value.rows.filter((row)
 </script>
 
 <template>
-  <section :aria-label="props.label" data-slot="text-diff" class="min-w-0 overflow-hidden rounded-xl border bg-card">
-    <p class="border-b px-3 py-2 text-sm text-muted-foreground">Добавлено: {{ added }} · Удалено: {{ removed }}<template v-if="diff.limited"> · Сравнение по номерам строк</template></p>
+  <section :aria-label="props.label" data-slot="text-diff" :class="inspectionViews.diff">
+    <p :class="inspectionViews.diffSummary">Добавлено: {{ added }} · Удалено: {{ removed }}<template v-if="diff.limited"> · Сравнение по номерам строк</template></p>
     <ul aria-label="Изменения строк" class="divide-y divide-border">
       <li
         v-for="(row, index) in visible"
         :key="index"
-        :class="cn('grid grid-cols-[2ch_2ch_1ch_minmax(0,1fr)] gap-2 px-3 py-1.5 font-mono text-xs sm:grid-cols-[3ch_3ch_1ch_minmax(0,1fr)]', row.kind === 'added' && 'bg-success-soft', row.kind === 'removed' && 'bg-warning-soft')"
+        :class="cn(inspectionViews.diffLine, row.kind === 'added' && 'bg-success-soft', row.kind === 'removed' && 'bg-warning-soft')"
       >
         <span class="text-muted-foreground">{{ row.old }}</span><span class="text-muted-foreground">{{ row.next }}</span>
         <span aria-hidden="true">{{ row.kind === "added" ? "+" : row.kind === "removed" ? "−" : "" }}</span>

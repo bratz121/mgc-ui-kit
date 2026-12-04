@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { ZOOM, zoomTo, type GalleryImage } from "./logic"
 
+import { imageViewer } from "@/recipes/image-viewer"
+
 export type { GalleryImage } from "./logic"
 
 function Broken({ className }: { className?: string }) {
@@ -28,7 +30,7 @@ function ViewerBody({ images, index, onIndexChange }: { images: GalleryImage[]; 
   }
   return (
     <div
-      className="flex min-h-0 flex-1 flex-col"
+      className={imageViewer.body}
       onKeyDown={(e) => {
         // при увеличении стрелки прокручивают фото
         if (e.key === "ArrowLeft" && zoom === 1) go(-1)
@@ -40,7 +42,7 @@ function ViewerBody({ images, index, onIndexChange }: { images: GalleryImage[]; 
         e.preventDefault()
       }}
     >
-      <div className="flex flex-col gap-0.5 border-b border-sidebar-border px-4 py-3 pr-12">
+      <div className={imageViewer.header}>
         <DialogTitle className="leading-5 break-words">{image.alt}</DialogTitle>
         <DialogDescription>{image.caption ?? `Фото ${index + 1} из ${images.length}`}</DialogDescription>
       </div>

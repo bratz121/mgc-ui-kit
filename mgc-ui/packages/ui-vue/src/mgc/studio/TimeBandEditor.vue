@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { layout } from "@kit/recipes/layout"
+import { studioFlow } from "@kit/recipes/studio-flow"
 import { computed, useId } from "vue"
 import { PlusIcon, XIcon } from "@lucide/vue"
 import Button from "@/components/button/Button.vue"
@@ -17,7 +19,7 @@ function patch(id: string, field: "label" | "start" | "end", value: string | num
 </script>
 
 <template>
-  <fieldset class="grid min-w-0 gap-2 rounded-xl border p-3">
+  <fieldset :class="studioFlow.timeBandEditor">
     <legend class="px-1 text-sm font-medium">{{ props.label }}</legend>
     <ol class="grid min-w-0 gap-2">
       <li v-for="(item, index) in model" :key="item.id" class="grid min-w-0 items-end gap-2 rounded-lg bg-muted/45 p-2 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
@@ -35,7 +37,7 @@ function patch(id: string, field: "label" | "start" | "end", value: string | num
         <p v-if="errors.has(item.id)" :id="base + '-' + index" class="text-sm text-warning sm:col-span-4">{{ errors.get(item.id) }}</p>
       </li>
     </ol>
-    <div class="flex min-w-0 flex-wrap items-center gap-2">
+    <div :class="layout.toolbar">
       <Button type="button" size="sm" variant="outline" :disabled="model.length >= props.maximum" @click="emit('add')"><PlusIcon data-icon="inline-start" aria-hidden="true" />Добавить окно</Button>
       <span role="status" class="text-xs tabular-nums text-muted-foreground">{{ total === null ? "Исправьте ошибки перед расчётом длительности." : "Итого: " + total + " мин" }}</span>
     </div>

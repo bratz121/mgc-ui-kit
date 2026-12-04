@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { layout } from "@kit/recipes/layout"
 import { computed, ref } from "vue"
 import { SearchIcon } from "@lucide/vue"
 import Input from "@/components/input/Input.vue"
@@ -18,7 +19,7 @@ const rows = computed(() => {
 
 <template>
   <div class="grid min-w-0 gap-3">
-    <div class="flex flex-wrap items-center gap-2">
+    <div :class="layout.wrapRow">
       <div class="relative min-w-40 flex-1">
         <SearchIcon aria-hidden="true" class="pointer-events-none absolute top-2 left-2.5 size-4 text-muted-foreground" />
         <Input type="search" aria-label="Поиск по журналу" class="pl-9" placeholder="Источник, сообщение или код" v-model="query" />
@@ -40,6 +41,6 @@ const rows = computed(() => {
         </details>
       </li>
     </ul>
-    <p v-else class="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">Записей по этому запросу нет.</p>
+    <p v-else :class="layout.empty">Записей по этому запросу нет.</p>
   </div>
 </template>

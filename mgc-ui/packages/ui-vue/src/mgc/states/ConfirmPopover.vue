@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { confirmPopover } from "@kit/recipes/confirm-popover"
+import { layout } from "@kit/recipes/layout"
 import { Loader2Icon, TriangleAlertIcon } from "@lucide/vue"
 import { ref, useId } from "vue"
 
@@ -52,8 +54,8 @@ async function confirm() {
     <PopoverTrigger as-child><slot /></PopoverTrigger>
     <PopoverContent :side="props.side" class="w-80" data-slot="confirm-popover" :aria-labelledby="`${id}-title`" @open-auto-focus="focusCancel">
       <div class="flex gap-2.5">
-        <TriangleAlertIcon aria-hidden="true" class="mt-0.5 size-4 shrink-0 text-warning" />
-        <div class="flex min-w-0 flex-col gap-1">
+        <TriangleAlertIcon aria-hidden="true" :class="confirmPopover.icon" />
+        <div :class="layout.stackTight">
           <p :id="`${id}-title`" class="font-medium text-pretty">{{ props.title }}</p>
           <p v-if="props.description" class="text-pretty text-muted-foreground">{{ props.description }}</p>
         </div>

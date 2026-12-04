@@ -4,6 +4,8 @@ import { cn } from "cn"
 
 import { treeKey, treeRows, type TreeNode } from "./logic"
 
+import { treeView } from "@/recipes/tree-view"
+
 export type { TreeNode } from "./logic"
 
 /*
@@ -47,14 +49,14 @@ export function TreeView({
       return next
     })
 
-  if (!rows.length) return <p data-slot="tree-view" className={cn("px-2 py-3 text-sm text-muted-foreground", className)}>{emptyText}</p>
+  if (!rows.length) return <p data-slot="tree-view" className={cn(treeView.empty, className)}>{emptyText}</p>
   return (
     <div
       ref={root}
       data-slot="tree-view"
       role="tree"
       aria-label={label}
-      className={cn("flex w-full min-w-0 flex-col gap-0.5", className)}
+      className={cn(treeView.root, className)}
       onKeyDown={(e) => {
         const id = (e.target as HTMLElement).dataset.id
         if (!id || e.ctrlKey || e.metaKey || e.altKey) return

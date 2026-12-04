@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { timeline as timelineClasses } from "@kit/recipes/timeline"
 import { useId, type HTMLAttributes } from "vue"
 
 import { cn } from "@/lib/utils"
@@ -10,7 +11,7 @@ const id = useId()
 
 <template>
   <li data-slot="timeline-group" :class="cn('min-w-0 pb-6 last:pb-0', props.class)">
-    <p :id="id" class="mb-3 text-xs font-semibold text-muted-foreground">{{ props.title }}</p>
+    <p :id="id" :class="timelineClasses.group">{{ props.title }}</p>
     <ol :aria-labelledby="id" class="flex flex-col"><slot /></ol>
   </li>
 </template>

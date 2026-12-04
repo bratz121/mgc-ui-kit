@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { workflowRecords } from "@kit/recipes/workflow-records"
 import { useAttrs, useId, type HTMLAttributes } from "vue"
 
 import Textarea from "@/components/form/Textarea.vue"
@@ -13,7 +14,7 @@ const counterId = useId()
 </script>
 
 <template>
-  <div data-slot="character-count-field" :class="cn('grid w-full min-w-0 gap-1.5', props.class)">
+  <div data-slot="character-count-field" :class="cn(workflowRecords.characterCountField, props.class)">
     <Textarea
       v-bind="attrs"
       v-model="model"
@@ -21,6 +22,6 @@ const counterId = useId()
       :aria-label="props.label"
       :aria-describedby="[attrs['aria-describedby'], counterId].filter(Boolean).join(' ')"
     />
-    <p :id="counterId" class="text-right text-xs tabular-nums text-muted-foreground"><span class="sr-only">Длина текста: </span>{{ model.length }} / {{ props.maxLength }}</p>
+    <p :id="counterId" :class="workflowRecords.counter"><span class="sr-only">Длина текста: </span>{{ model.length }} / {{ props.maxLength }}</p>
   </div>
 </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { layout } from "@kit/recipes/layout"
 import { MinusIcon, PlusIcon } from "@lucide/vue"
 import { computed, ref, useAttrs, useId, type HTMLAttributes } from "vue"
 
@@ -64,7 +65,7 @@ function onKeydown(e: KeyboardEvent) {
 </script>
 
 <template>
-  <div data-slot="number-input" :class="cn('flex w-full min-w-0 flex-col gap-1.5', props.class)">
+  <div data-slot="number-input" :class="cn(layout.field, props.class)">
     <!-- недоступная кнопка на границе не должна гасить всё поле -->
     <InputGroup :class="cn(lg && 'h-14', !props.disabled && 'has-disabled:bg-transparent has-disabled:opacity-100 dark:has-disabled:bg-input/30')">
       <InputGroupAddon>

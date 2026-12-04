@@ -5,6 +5,8 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
+import { chartCard } from "@/recipes/chart-card"
+
 /*
  * ChartCard — карточка графика с переключателем «График / Таблица».
  * Табличный вид обязателен (dataviz: доступность — данные не только цветом и формой).
@@ -62,7 +64,7 @@ export function ChartCard<T extends Record<string, unknown>>({
         {view === "chart" ? (
           children
         ) : (
-          <div className="max-h-72 overflow-auto rounded-lg border">
+          <div className={chartCard.root}>
             <Table data-density="compact">
               <TableHeader className="sticky top-0">
                 <TableRow className="hover:bg-transparent">

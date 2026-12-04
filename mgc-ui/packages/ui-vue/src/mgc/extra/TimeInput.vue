@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { layout } from "@kit/recipes/layout"
 import { ClockIcon } from "@lucide/vue"
 import { computed, ref, useAttrs, useId, type HTMLAttributes } from "vue"
 
@@ -47,7 +48,7 @@ function onKeydown(e: KeyboardEvent) {
 </script>
 
 <template>
-  <div data-slot="time-input" :class="cn('flex w-full min-w-0 flex-col gap-1.5', props.class)">
+  <div data-slot="time-input" :class="cn(layout.field, props.class)">
     <InputGroup>
       <InputGroupAddon><ClockIcon aria-hidden="true" /></InputGroupAddon>
       <input
