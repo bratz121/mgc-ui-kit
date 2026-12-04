@@ -7,6 +7,8 @@ import useEmblaCarousel, {
 import { Button } from "@/components/ui/button"
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 
+import { carousel as carouselClasses } from "@/recipes/carousel"
+
 type CarouselApi = UseEmblaCarouselType[1]
 type UseCarouselParameters = Parameters<typeof useEmblaCarousel>
 type CarouselOptions = UseCarouselParameters[0]
@@ -162,7 +164,7 @@ function CarouselItem({ className, ...props }: React.ComponentProps<"div">) {
       aria-roledescription="slide"
       data-slot="carousel-item"
       className={cn(
-        "min-w-0 shrink-0 grow-0 basis-full",
+        carouselClasses.item,
         orientation === "horizontal" ? "pl-4" : "pt-4",
         className
       )}
@@ -188,7 +190,7 @@ function CarouselPrevious({
         "absolute touch-manipulation rounded-full",
         orientation === "horizontal"
           ? "inset-y-0 -left-12 my-auto"
-          : "-top-12 left-1/2 -translate-x-1/2 rotate-90",
+          : carouselClasses.previous,
         className
       )}
       disabled={!canScrollPrev}
@@ -218,7 +220,7 @@ function CarouselNext({
         "absolute touch-manipulation rounded-full",
         orientation === "horizontal"
           ? "inset-y-0 -right-12 my-auto"
-          : "-bottom-12 left-1/2 -translate-x-1/2 rotate-90",
+          : carouselClasses.next,
         className
       )}
       disabled={!canScrollNext}

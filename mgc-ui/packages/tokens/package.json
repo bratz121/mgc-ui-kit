@@ -1,0 +1,32 @@
+{
+  "name": "@mgc/tokens",
+  "version": "0.1.0",
+  "description": "Дизайн-токены MGC GROUP: CSS-переменные, шрифты IBM Plex, тема Tailwind v4, пресет Tailwind v3, темы Vuetify, токены Figma. Без зависимостей",
+  "type": "module",
+  "license": "UNLICENSED",
+  "files": [
+    "dist",
+    "ai",
+    "AGENTS.md",
+    "README.md"
+  ],
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    "./tokens.css": "./dist/tokens.css",
+    "./theme.css": "./dist/theme.css",
+    "./fonts.css": "./dist/fonts.css",
+    "./vuetify": {
+      "types": "./dist/vuetify.d.ts",
+      "import": "./dist/vuetify.js"
+    },
+    "./tailwind-preset": {
+      "types": "./dist/tailwind-preset.d.ts",
+      "require": "./dist/tailwind-preset.cjs",
+      "default": "./dist/tailwind-preset.cjs"
+    },
+    "./figma-tokens.json": "./dist/figma-tokens.json",
+    "./package.json": "./package.json"
+  }
+}

@@ -1,0 +1,22 @@
+/* Расчёты и типы таймлайнов — тот же код, что в React-ките: Vite берёт его из исходников кита при сборке. */
+export {
+  buildGantt,
+  formatClock,
+  hourTicks,
+  placeMoment,
+  placeSegments,
+  resolveSteps,
+  scaleHours,
+  stateColor,
+  STEP_STATUS_LABEL,
+  TONES,
+  type GanttScale,
+  type GanttTask,
+  type StateRow,
+  type StateSegment,
+  type StepperStep,
+  type StepStatus,
+  type TimelineState,
+  type TimelineTone,
+  type TimeValue,
+} from "@kit/components/mgc/time-scale"

@@ -3,6 +3,7 @@ import {
   flexRender,
   getCoreRowModel,
   getFacetedRowModel,
+  getFacetedMinMaxValues,
   getFacetedUniqueValues,
   getFilteredRowModel,
   getPaginationRowModel,
@@ -21,6 +22,7 @@ import {
   ArrowDownIcon,
   ArrowUpIcon,
   CheckIcon,
+  FilterIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   ChevronsLeftIcon,
@@ -35,7 +37,9 @@ import { cn } from "cn"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Calendar } from "@/components/ui/calendar"
 import { Checkbox } from "@/components/ui/checkbox"
+import { Input } from "@/components/ui/input"
 import {
   Command,
   CommandEmpty,
@@ -63,14 +67,21 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Separator } from "@/components/ui/separator"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { formatRange, rangePresets } from "@/components/mgc/date-picker"
+import { ru } from "react-day-picker/locale"
+import type { DateRange } from "react-day-picker"
+import { layout } from "@/recipes/layout"
 
 /*
  * DataTable — таблица данных кита MGC (TanStack Table v8).
  * Спецификация: docs/03-components.md → DataTable.
  *
- * Широкий контейнер — таблица; узкий (< 640px, container query) — карточки.
+ * Без горизонтальной прокрутки: если колонки не помещаются, таблица сама скрывает
+ * второстепенные (meta.priority: больше — скрывается раньше; hideBelow — то же, для совместимости).
+ * Скрытые видны в меню «Вид» и в карточке записи. Карточки вместо таблицы — только когда
+ * не помещаются даже обязательные колонки или контейнер уже 520px.
  * Мета колонки (columnDef.meta): label — подпись в меню колонок и карточках,
- * align: "right" — числа, mobile: "title" | "badge" | "hidden" — роль в карточке.
+ * align: "right" — числа, mobile: "title" | "subtitle" | "badge" | "hidden" — роль в карточке.
  */
 
 declare module "@tanstack/react-table" {
@@ -79,8 +90,22 @@ declare module "@tanstack/react-table" {
     label?: string
     align?: "left" | "right"
     mobile?: "title" | "subtitle" | "badge" | "hidden"
-    /** Скрывать колонку, когда контейнер таблицы уже порога: "md" < 768px, "lg" < 896px, "xl" < 1024px. */
+    /** Порядок автоскрытия, когда колонки не помещаются: больше — скрывается раньше. 0 / нет — не скрывать. */
+    priority?: number
+    /** Колонка забирает остаток ширины и сжимается первой: длинный текст обрезается «…» (полностью — в карточке записи). */
+    grow?: boolean
+    /** Устаревшее (до 0.7): то же, что priority — xl = 3, lg = 2, md = 1. */
     hideBelow?: "md" | "lg" | "xl"
+    /**
+     * Фильтр в шапке колонки (воронка рядом с названием):
+     * select — список значений с поиском и счётчиками; text — «содержит»;
+     * range — число от–до; date — период (значение колонки — время в мс).
+     */
+    filter?: "select" | "text" | "range" | "date"
+    /** Варианты для filter: "select" (иначе — уникальные значения колонки). */
+    filterOptions?: { value: string; label: string; icon?: React.ReactNode }[]
+    /** Единица для filter: "range" — в подписях («мин»). */
+    unit?: string
   }
 }
 
@@ -107,11 +132,263 @@ type DataTableProps<TData> = {
   pageSizeOptions?: number[]
   initialPageSize?: number
   initialDensity?: Density
-  /** Высота области прокрутки — включает закреплённую шапку. */
+  /**
+   * Закреплённая шапка: прилипает к верху страницы при прокрутке.
+   * Число — отступ сверху в px (высота шапки приложения, обычно 64).
+   */
+  stickyHeader?: boolean | number
+  /** Своя область прокрутки фиксированной высоты — только для панелей и экранов без прокрутки страницы. */
   maxHeight?: string
+  /** Название таблицы для скринридера (caption). */
+  caption?: string
+  /** «Сегодня» для периодов в фильтрах по дате (по умолчанию — текущая дата). */
+  today?: Date
   emptyTitle?: string
   emptyDescription?: string
   className?: string
+}
+
+/* ── Фильтр в шапке колонки ── */
+
+type FilterKind = NonNullable<NonNullable<ColumnDef<unknown, unknown>["meta"]>["filter"]>
+
+/** «Сегодня» для периодов в фильтрах по дате — задаётся у DataTable (для демо и тестов). */
+const FilterTodayContext = React.createContext<Date | undefined>(undefined)
+
+const numberRangeFn = (row: Row<unknown>, id: string, [min, max]: [number | undefined, number | undefined]) => {
+  const v = Number(row.getValue(id))
+  return (min === undefined || v >= min) && (max === undefined || v <= max)
+}
+const dateRangeFn = (row: Row<unknown>, id: string, [from, to]: [number, number]) => {
+  const v = Number(row.getValue(id))
+  return v >= from && v <= to
+}
+const textFn = (row: Row<unknown>, id: string, q: string) =>
+  String(row.getValue(id) ?? "").toLowerCase().includes(q.trim().toLowerCase())
+
+/** filterFn по типу фильтра колонки. */
+const HEADER_FILTER_FNS = { select: facetFilterFnImpl, text: textFn, range: numberRangeFn, date: dateRangeFn }
+
+function facetFilterFnImpl(row: Row<unknown>, id: string, value: string[]) {
+  return value.includes(String(row.getValue(id)))
+}
+
+const fmtNum = (n: number) => n.toLocaleString("ru-RU")
+const fmtDay = (ms: number) => new Date(ms).toLocaleDateString("ru-RU")
+
+/** Человеческое описание значения фильтра — для плашки над таблицей. */
+function describeFilter(kind: FilterKind | undefined, value: unknown, options?: { value: string; label: string }[], unit?: string) {
+  if (kind === "range") {
+    const [min, max] = value as [number | undefined, number | undefined]
+    const u = unit ? ` ${unit}` : ""
+    if (min !== undefined && max !== undefined) return `${fmtNum(min)}–${fmtNum(max)}${u}`
+    if (min !== undefined) return `от ${fmtNum(min)}${u}`
+    return `до ${fmtNum(max!)}${u}`
+  }
+  if (kind === "date") {
+    const [from, to] = value as [number, number]
+    return fmtDay(from) === fmtDay(to) ? fmtDay(from) : `${fmtDay(from)} — ${fmtDay(to)}`
+  }
+  if (kind === "text") return `«${value as string}»`
+  const values = value as string[]
+  const labels = values.map((v) => options?.find((o) => o.value === v)?.label ?? v)
+  return labels.length > 2 ? `${labels.slice(0, 2).join(", ")} и ещё ${labels.length - 2}` : labels.join(", ")
+}
+
+function HeaderFilter<TData, TValue>({ column, title }: { column: Column<TData, TValue>; title: string }) {
+  const meta = column.columnDef.meta
+  const kind = meta?.filter
+  const value = column.getFilterValue()
+  const active = value !== undefined
+  const [open, setOpen] = React.useState(false)
+  if (!kind) return null
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={
+          <button
+            type="button"
+            aria-label={`Фильтр: ${title}${active ? " (включён)" : ""}`}
+            className={cn(
+              "relative inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground/70 transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted data-popup-open:text-foreground",
+              active && "bg-selected text-foreground hover:bg-selected hover:text-foreground"
+            )}
+          />
+        }
+      >
+        <FilterIcon className="size-3.5" />
+        {active && <span aria-hidden className="absolute top-1 right-1 size-1.5 rounded-full bg-primary" />}
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-auto min-w-64 gap-0 p-0">
+        <div className="flex items-center justify-between gap-3 border-b px-3 py-2">
+          <span className="text-sm font-medium">{title}</span>
+          {active && (
+            <Button variant="ghost" size="xs" onClick={() => column.setFilterValue(undefined)}>
+              Сбросить
+            </Button>
+          )}
+        </div>
+        {kind === "select" && <SelectFilter column={column} title={title} />}
+        {kind === "text" && <TextFilter column={column} onDone={() => setOpen(false)} />}
+        {kind === "range" && <RangeFilter column={column} />}
+        {kind === "date" && <DateFilter column={column} />}
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+function SelectFilter<TData, TValue>({ column, title }: { column: Column<TData, TValue>; title: string }) {
+  const counts = column.getFacetedUniqueValues()
+  const options =
+    column.columnDef.meta?.filterOptions ??
+    Array.from(counts.keys())
+      .map(String)
+      .sort((a, b) => a.localeCompare(b, "ru"))
+      .map((v) => ({ value: v, label: v, icon: undefined as React.ReactNode }))
+  const selected = new Set((column.getFilterValue() as string[] | undefined) ?? [])
+  const set = (next: Set<string>) => column.setFilterValue(next.size ? Array.from(next) : undefined)
+  return (
+    <Command>
+      {options.length > 6 && <CommandInput placeholder={`Найти: ${title.toLowerCase()}`} />}
+      <CommandList>
+        <CommandEmpty>Ничего не найдено</CommandEmpty>
+        <CommandGroup>
+          {options.map((o) => {
+            const on = selected.has(o.value)
+            return (
+              <CommandItem
+                key={o.value}
+                value={o.label}
+                onSelect={() => {
+                  const next = new Set(selected)
+                  if (on) next.delete(o.value)
+                  else next.add(o.value)
+                  set(next)
+                }}
+              >
+                <span className={cn("flex size-4 items-center justify-center rounded-[4px] border border-input", on && "border-primary bg-primary text-primary-foreground")}>
+                  {on && <CheckIcon className="size-3" />}
+                </span>
+                {o.icon}
+                <span className="flex-1">{o.label}</span>
+                <span className="text-xs text-muted-foreground tabular-nums">{counts.get(o.value) ?? 0}</span>
+              </CommandItem>
+            )
+          })}
+        </CommandGroup>
+      </CommandList>
+    </Command>
+  )
+}
+
+function TextFilter<TData, TValue>({ column, onDone }: { column: Column<TData, TValue>; onDone: () => void }) {
+  const value = (column.getFilterValue() as string | undefined) ?? ""
+  return (
+    <div className="p-3">
+      <Input
+        autoFocus
+        aria-label="Содержит"
+        placeholder="Содержит…"
+        value={value}
+        onChange={(e) => column.setFilterValue(e.target.value.trim() ? e.target.value : undefined)}
+        onKeyDown={(e) => e.key === "Enter" && onDone()}
+      />
+    </div>
+  )
+}
+
+function RangeFilter<TData, TValue>({ column }: { column: Column<TData, TValue> }) {
+  const unit = column.columnDef.meta?.unit
+  const [min, max] = (column.getFilterValue() as [number | undefined, number | undefined] | undefined) ?? [undefined, undefined]
+  const [lo, hi] = column.getFacetedMinMaxValues?.() ?? [undefined, undefined]
+  const set = (a: number | undefined, b: number | undefined) => column.setFilterValue(a === undefined && b === undefined ? undefined : [a, b])
+  const parse = (s: string) => (s.trim() === "" ? undefined : Number(s.replace(",", ".")))
+  const span = lo !== undefined && hi !== undefined ? Number(hi) - Number(lo) : 0
+  const quick = span > 0 ? [0.25, 0.5, 0.75].map((k) => Math.round(Number(lo) + span * k)) : []
+  return (
+    <div className="flex flex-col gap-3 p-3">
+      <div className="flex items-center gap-2">
+        <Input type="number" inputMode="decimal" aria-label={`От${unit ? `, ${unit}` : ""}`} placeholder={lo !== undefined ? `от ${fmtNum(Number(lo))}` : "от"} value={min ?? ""} onChange={(e) => set(parse(e.target.value), max)} className="w-28" />
+        <span className="text-muted-foreground">—</span>
+        <Input type="number" inputMode="decimal" aria-label={`До${unit ? `, ${unit}` : ""}`} placeholder={hi !== undefined ? `до ${fmtNum(Number(hi))}` : "до"} value={max ?? ""} onChange={(e) => set(min, parse(e.target.value))} className="w-28" />
+        {unit && <span className="text-sm text-muted-foreground">{unit}</span>}
+      </div>
+      {quick.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {quick.map((q) => (
+            <Button key={q} variant="outline" size="xs" onClick={() => set(q, undefined)}>
+              больше {fmtNum(q)}
+              {unit ? ` ${unit}` : ""}
+            </Button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function DateFilter<TData, TValue>({ column }: { column: Column<TData, TValue> }) {
+  const today = React.useContext(FilterTodayContext)
+  const value = column.getFilterValue() as [number, number] | undefined
+  const selected: DateRange | undefined = value ? { from: new Date(value[0]), to: new Date(value[1]) } : undefined
+  const apply = (r: DateRange | undefined) => {
+    if (!r?.from) return column.setFilterValue(undefined)
+    const to = r.to ?? r.from
+    column.setFilterValue([
+      new Date(r.from.getFullYear(), r.from.getMonth(), r.from.getDate()).getTime(),
+      new Date(to.getFullYear(), to.getMonth(), to.getDate(), 23, 59, 59, 999).getTime(),
+    ])
+  }
+  return (
+    <div className="flex max-sm:flex-col">
+      <div className="flex gap-1 overflow-x-auto border-b p-2 sm:w-36 sm:flex-col sm:border-r sm:border-b-0">
+        {rangePresets(today).map((p) => (
+          <Button key={p.label} variant="ghost" size="sm" className="shrink-0 justify-start" onClick={() => apply(p.range)}>
+            {p.label}
+          </Button>
+        ))}
+      </div>
+      <div className="flex flex-col">
+        <Calendar mode="range" locale={ru} numberOfMonths={1} selected={selected} onSelect={apply} defaultMonth={selected?.from ?? today} />
+        {selected && <span className="px-3 pb-3 text-sm text-muted-foreground tabular-nums">{formatRange(selected)}</span>}
+      </div>
+    </div>
+  )
+}
+
+/** Плашки активных фильтров над таблицей: «Статус: Остановка ✕» и «Сбросить все». */
+function ActiveFilters<TData>({ table, facets }: { table: TanTable<TData>; facets: FacetFilter[] }) {
+  const filters = table.getState().columnFilters
+  if (!filters.length) return null
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 border-b px-3 py-2" aria-label="Включённые фильтры" role="group">
+      {filters.map((f) => {
+        const column = table.getColumn(f.id)
+        const meta = column?.columnDef.meta
+        const facet = facets.find((x) => x.columnId === f.id)
+        const kind: FilterKind | undefined = meta?.filter ?? (facet ? "select" : undefined)
+        const label = meta?.label ?? facet?.title ?? f.id
+        const text = describeFilter(kind, f.value, meta?.filterOptions ?? facet?.options, meta?.unit)
+        return (
+          <span key={f.id} className="inline-flex h-7 items-center gap-1 rounded-md bg-selected pr-0.5 pl-2.5 text-[13px]">
+            <span className="text-muted-foreground">{label}:</span>
+            <span className="max-w-64 truncate font-medium">{text}</span>
+            <button
+              type="button"
+              onClick={() => column?.setFilterValue(undefined)}
+              aria-label={`Убрать фильтр «${label}»`}
+              className="inline-flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-background/70 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              <XIcon className="size-3.5" />
+            </button>
+          </span>
+        )
+      })}
+      <Button variant="ghost" size="sm" onClick={() => table.resetColumnFilters()}>
+        Сбросить все
+      </Button>
+    </div>
+  )
 }
 
 /* ── Шапка колонки с сортировкой ── */
@@ -126,12 +403,20 @@ export function DataTableColumnHeader<TData, TValue>({
   className?: string
 }) {
   const right = column.columnDef.meta?.align === "right"
+  const filter = column.columnDef.meta?.filter ? <HeaderFilter column={column} title={title} /> : null
   if (!column.getCanSort()) {
-    return <span className={cn(right && "block text-right", className)}>{title}</span>
+    return filter ? (
+      <span className={cn("inline-flex items-center gap-0.5", right && "flex w-full justify-end", className)}>
+        {title}
+        {filter}
+      </span>
+    ) : (
+      <span className={cn(right && "block text-right", className)}>{title}</span>
+    )
   }
   const sorted = column.getIsSorted()
   const Icon = sorted === "asc" ? ArrowUpIcon : sorted === "desc" ? ArrowDownIcon : ChevronsUpDownIcon
-  return (
+  const sortButton = (
     <button
       type="button"
       onClick={column.getToggleSortingHandler()}
@@ -146,6 +431,14 @@ export function DataTableColumnHeader<TData, TValue>({
       {title}
       <Icon className={cn("size-3.5", !sorted && "opacity-50")} />
     </button>
+  )
+  if (!filter) return sortButton
+  return (
+    // воронка всегда справа от названия; у чисел вся группа прижата вправо
+    <span className={cn("inline-flex items-center gap-0.5", right && "flex w-full justify-end")}>
+      {sortButton}
+      {filter}
+    </span>
   )
 }
 
@@ -255,10 +548,7 @@ function FacetedFilter<TData>({ table, facet }: { table: TanTable<TData>; facet:
   )
 }
 
-const HIDE_BELOW = { md: "@max-3xl/dt:hidden", lg: "@max-4xl/dt:hidden", xl: "@max-5xl/dt:hidden" } as const
-
-const facetFilterFn = (row: Row<unknown>, id: string, value: string[]) =>
-  value.includes(String(row.getValue(id)))
+const facetFilterFn = facetFilterFnImpl
 
 /* ── Настройки вида ── */
 
@@ -266,16 +556,25 @@ function ViewOptions<TData>({
   table,
   density,
   setDensity,
+  autoHidden,
+  onShowColumn,
 }: {
   table: TanTable<TData>
   density: Density
   setDensity: (d: Density) => void
+  autoHidden: string[]
+  onShowColumn: (id: string, show: boolean) => void
 }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="outline" />}>
         <Settings2Icon data-icon="inline-start" />
         <span className="max-sm:sr-only">Вид</span>
+        {autoHidden.length > 0 && (
+          <Badge variant="secondary" className="tabular-nums" aria-label={`Скрыто колонок: ${autoHidden.length}`}>
+            +{autoHidden.length}
+          </Badge>
+        )}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
         <DropdownMenuGroup>
@@ -287,9 +586,10 @@ function ViewOptions<TData>({
               <DropdownMenuCheckboxItem
                 key={c.id}
                 checked={c.getIsVisible()}
-                onCheckedChange={(v) => c.toggleVisibility(!!v)}
+                onCheckedChange={(v) => onShowColumn(c.id, !!v)}
               >
-                {c.columnDef.meta?.label ?? c.id}
+                <span className="flex-1">{c.columnDef.meta?.label ?? c.id}</span>
+                {autoHidden.includes(c.id) && <span className="text-xs text-muted-foreground">не помещается</span>}
               </DropdownMenuCheckboxItem>
             ))}
         </DropdownMenuGroup>
@@ -354,6 +654,22 @@ function Pager<TData>({ table, pageSizeOptions }: { table: TanTable<TData>; page
   )
 }
 
+/** Enter / пробел на строке или карточке открывают запись — но не когда фокус на чекбоксе или кнопке внутри. */
+function openOnKey(e: React.KeyboardEvent, open: () => void) {
+  if (e.target !== e.currentTarget) return
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault()
+    open()
+  }
+}
+
+const PRIORITY_OF = { xl: 3, lg: 2, md: 1 } as const
+const priorityOf = (c: Column<unknown, unknown>) =>
+  c.columnDef.meta?.priority ?? (c.columnDef.meta?.hideBelow ? PRIORITY_OF[c.columnDef.meta.hideBelow] : 0)
+
+/** Ширина, на которой таблица стала карточками: ниже неё — всегда карточки. */
+const CARDS_BELOW = 520
+
 /* ── Карточка строки для узкого контейнера ── */
 
 function MobileCard<TData>({ row, onClick }: { row: Row<TData>; onClick?: () => void }) {
@@ -367,12 +683,15 @@ function MobileCard<TData>({ row, onClick }: { row: Row<TData>; onClick?: () => 
   const actions = row.getVisibleCells().find((c) => c.column.id === "actions")
   return (
     <div
+      role="listitem"
       data-state={row.getIsSelected() ? "selected" : undefined}
       className={cn(
-        "flex flex-col gap-3 border-b px-4 py-3.5 last:border-b-0 data-[state=selected]:bg-module-soft",
-        onClick && "cursor-pointer active:bg-muted/60"
+        "flex flex-col gap-3 border-b px-4 py-3.5 last:border-b-0 data-[state=selected]:bg-selected",
+        onClick && "cursor-pointer outline-none focus-visible:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-muted/60"
       )}
       onClick={onClick}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={onClick ? (e) => openOnKey(e, onClick) : undefined}
     >
       <div className="flex items-start gap-3">
         {select && <div className="pt-0.5">{flexRender(select.column.columnDef.cell, select.getContext())}</div>}
@@ -415,8 +734,11 @@ export function DataTable<TData>({
   loading,
   pageSizeOptions = [10, 20, 50, 100],
   initialPageSize = 10,
-  initialDensity = "default",
+  initialDensity = "comfortable",
+  stickyHeader,
   maxHeight,
+  caption,
+  today,
   emptyTitle = "Ничего не найдено",
   emptyDescription = "Измените условия поиска или сбросьте фильтры.",
   className,
@@ -428,9 +750,23 @@ export function DataTable<TData>({
   const [globalFilter, setGlobalFilter] = React.useState("")
   const [density, setDensity] = React.useState<Density>(initialDensity)
 
+  // ── Подгонка под ширину: автоскрытие колонок по приоритету, карточки — последний шаг ──
+  const boxRef = React.useRef<HTMLDivElement>(null)
+  // стек скрытых колонок: ширина, которой не хватило, — вернуть колонку, когда контейнер станет шире
+  const [fit, setFit] = React.useState<{ hidden: { id: string; need: number }[]; cards: number | null }>({ hidden: [], cards: null })
+  const [pinned, setPinned] = React.useState<Set<string>>(new Set())
+  const autoHidden = fit.hidden.map((h) => h.id)
+  // перерисовка при сужении контейнера — чтобы проверка «помещается ли» запустилась снова
+  const [, recheck] = React.useReducer((x: number) => x + 1, 0)
+
   const facetIds = React.useMemo(() => new Set(facets.map((f) => f.columnId)), [facets])
   const cols = React.useMemo(
-    () => columns.map((c) => (c.id && facetIds.has(c.id) ? { ...c, filterFn: facetFilterFn as never } : c)),
+    () =>
+      columns.map((c) => {
+        const kind = c.meta?.filter
+        if (kind) return { ...c, filterFn: HEADER_FILTER_FNS[kind] as never }
+        return c.id && facetIds.has(c.id) ? { ...c, filterFn: facetFilterFn as never } : c
+      }),
     [columns, facetIds]
   )
 
@@ -439,7 +775,14 @@ export function DataTable<TData>({
     data,
     columns: cols,
     getRowId,
-    state: { sorting, columnFilters, columnVisibility, rowSelection, globalFilter },
+    state: {
+      sorting,
+      columnFilters,
+      // в карточках автоскрытые колонки снова видны — в карточке им места хватает
+      columnVisibility: fit.cards !== null ? columnVisibility : { ...columnVisibility, ...Object.fromEntries(autoHidden.map((id) => [id, false])) },
+      rowSelection,
+      globalFilter,
+    },
     initialState: { pagination: { pageSize: initialPageSize } },
     enableRowSelection: true,
     onSortingChange: setSorting,
@@ -454,6 +797,7 @@ export function DataTable<TData>({
     getPaginationRowModel: getPaginationRowModel(),
     getFacetedRowModel: getFacetedRowModel(),
     getFacetedUniqueValues: getFacetedUniqueValues(),
+    getFacetedMinMaxValues: getFacetedMinMaxValues(),
   })
 
   const filtered = columnFilters.length > 0 || globalFilter !== ""
@@ -465,8 +809,69 @@ export function DataTable<TData>({
     setGlobalFilter("")
   }
 
+  const cardsMode = fit.cards !== null
+
+  // После каждой отрисовки: таблица шире контейнера → скрыть следующую колонку или перейти к карточкам.
+  // Без списка зависимостей намеренно: ширину меняют данные, колонки, плотность. Сходится за N шагов (N — число колонок).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  React.useLayoutEffect(() => {
+    const box = boxRef.current
+    if (!box || cardsMode || loading) return
+    const width = box.clientWidth
+    if (width < CARDS_BELOW) {
+      setFit((f) => ({ ...f, cards: CARDS_BELOW }))
+      return
+    }
+    const tableEl = box.querySelector("table")
+    if (!tableEl || tableEl.scrollWidth <= width + 1) return
+    const candidate = table
+      .getAllLeafColumns()
+      .filter((c) => c.getIsVisible() && !pinned.has(c.id) && priorityOf(c as Column<unknown, unknown>) > 0)
+      .sort((a, b) => priorityOf(b as Column<unknown, unknown>) - priorityOf(a as Column<unknown, unknown>))[0]
+    // проверка на повтор: в режиме разработки React запускает эффект дважды
+    if (candidate)
+      setFit((f) => (f.hidden.some((h) => h.id === candidate.id) ? f : { ...f, hidden: [...f.hidden, { id: candidate.id, need: tableEl.scrollWidth }] }))
+    else setFit((f) => ({ ...f, cards: tableEl.scrollWidth }))
+  })
+
+  // Контейнер стал шире → вернуть карточки в таблицу, затем скрытые колонки (в обратном порядке)
+  React.useEffect(() => {
+    const box = boxRef.current
+    if (!box) return
+    const ro = new ResizeObserver(() => {
+      const width = box.clientWidth
+      recheck()
+      setFit((f) => {
+        if (f.cards !== null) return width >= f.cards ? { ...f, cards: null } : f
+        const last = f.hidden[f.hidden.length - 1]
+        return last && width >= last.need ? { ...f, hidden: f.hidden.slice(0, -1) } : f
+      })
+    })
+    ro.observe(box)
+    return () => ro.disconnect()
+  }, [])
+
+  // Пользователь включил колонку в «Вид» — больше не скрываем её автоматически
+  const showColumn = (id: string, show: boolean) => {
+    setPinned((p) => {
+      const n = new Set(p)
+      if (show) n.add(id)
+      else n.delete(id)
+      return n
+    })
+    setFit((f) => ({ ...f, hidden: f.hidden.filter((h) => h.id !== id) }))
+    table.getColumn(id)?.toggleVisibility(show)
+  }
+
+  const stickyTop = stickyHeader === true ? 0 : typeof stickyHeader === "number" ? stickyHeader : null
+
   return (
-    <div className={cn("@container/dt overflow-hidden rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10", className)}>
+    <FilterTodayContext.Provider value={today}>
+    <div
+      ref={boxRef}
+      // overflow-clip, а не hidden: не создаёт область прокрутки, и закреплённая шапка прилипает к странице
+      className={cn("@container/dt overflow-clip rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10", className)}
+    >
       {/* Тулбар */}
       <div className="flex flex-wrap items-center gap-2 border-b p-3">
         <InputGroup className="w-full @2xl/dt:w-72">
@@ -492,92 +897,114 @@ export function DataTable<TData>({
           </Button>
         )}
         <div className="ml-auto flex items-center gap-2">
-          <ViewOptions table={table} density={density} setDensity={setDensity} />
+          <ViewOptions table={table} density={density} setDensity={setDensity} autoHidden={autoHidden} onShowColumn={showColumn} />
           {toolbarActions}
         </div>
       </div>
 
+      <ActiveFilters table={table} facets={facets} />
+
       {/* Панель массовых действий */}
       {bulkActions && selected.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 border-b bg-module-soft px-4 py-2 animate-in fade-in duration-150">
+        <div className="flex flex-wrap items-center gap-2 border-b bg-selected px-4 py-2 animate-in fade-in duration-150">
           <span className="text-sm font-medium tabular-nums">Выбрано: {selected.length}</span>
-          <div className="flex flex-wrap items-center gap-2">{bulkActions(selected, () => table.resetRowSelection())}</div>
+          <div className={layout.wrapRow}>{bulkActions(selected, () => table.resetRowSelection())}</div>
           <Button variant="ghost" size="sm" className="ml-auto" onClick={() => table.resetRowSelection()}>
             Снять выделение
           </Button>
         </div>
       )}
 
-      {/* Таблица — широкий контейнер */}
-      <div
-        className={cn("@max-xl/dt:hidden", maxHeight && "overflow-auto overscroll-contain")}
-        style={maxHeight ? { maxHeight } : undefined}
-      >
-        <Table data-density={density} containerClassName={cn(maxHeight && "overflow-visible")}>
-          <TableHeader className={cn(maxHeight && "sticky top-0 z-[1] [&_th]:bg-muted")}>
-            {table.getHeaderGroups().map((hg) => (
-              <TableRow key={hg.id} className="hover:bg-transparent">
-                {hg.headers.map((h) => {
-                  const sorted = h.column.getIsSorted()
-                  return (
-                    <TableHead
-                      key={h.id}
-                      aria-sort={sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : undefined}
-                      className={cn(
-                        h.column.columnDef.meta?.align === "right" && "text-right",
-                        h.column.columnDef.meta?.hideBelow && HIDE_BELOW[h.column.columnDef.meta.hideBelow]
-                      )}
-                    >
-                      {h.isPlaceholder ? null : flexRender(h.column.columnDef.header, h.getContext())}
-                    </TableHead>
-                  )
-                })}
-              </TableRow>
-            ))}
-          </TableHeader>
-          <TableBody>
-            {loading
-              ? Array.from({ length: 6 }, (_, i) => (
-                  <TableRow key={i} className="hover:bg-transparent">
-                    {Array.from({ length: visibleCount }, (_, j) => (
-                      <TableCell key={j}><Skeleton className="h-4 w-full max-w-32" /></TableCell>
-                    ))}
-                  </TableRow>
-                ))
-              : rows.map((row) => (
-                  <TableRow
-                    key={row.id}
-                    data-state={row.getIsSelected() ? "selected" : undefined}
-                    className={cn(onRowClick && "cursor-pointer")}
-                    onClick={onRowClick ? () => onRowClick(row.original) : undefined}
-                  >
-                    {row.getVisibleCells().map((cell) => (
-                      <TableCell
-                        key={cell.id}
-                        className={cn(
-                          cell.column.columnDef.meta?.align === "right" && "text-right tabular-nums",
-                          cell.column.columnDef.meta?.hideBelow && HIDE_BELOW[cell.column.columnDef.meta.hideBelow]
-                        )}
+      {/* Таблица — пока колонки помещаются */}
+      {!cardsMode && (
+        <div
+          className={cn(maxHeight && "overflow-auto")}
+          style={maxHeight ? { maxHeight } : undefined}
+        >
+          <Table
+            data-density={density}
+            // без горизонтальной прокрутки: лишние колонки скрываются (см. подгонку выше)
+            containerClassName={cn("overflow-x-clip", maxHeight && "overflow-visible")}
+          >
+            {caption && <caption className="sr-only">{caption}</caption>}
+            <TableHeader
+              className={cn(
+                (maxHeight || stickyTop !== null) && "sticky z-[2] [&_th]:bg-muted [&_th]:shadow-[inset_0_-1px_0_var(--border)]"
+              )}
+              style={maxHeight ? { top: 0 } : stickyTop !== null ? { top: stickyTop } : undefined}
+            >
+              {table.getHeaderGroups().map((hg) => (
+                <TableRow key={hg.id} className="hover:bg-transparent">
+                  {hg.headers.map((h) => {
+                    const sorted = h.column.getIsSorted()
+                    return (
+                      <TableHead
+                        key={h.id}
+                        aria-sort={
+                          !h.column.getCanSort() ? undefined : sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : "none"
+                        }
+                        className={cn(h.column.columnDef.meta?.align === "right" && "text-right", h.column.columnDef.meta?.grow && "w-full min-w-44")}
                       >
-                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                      </TableCell>
-                    ))}
-                  </TableRow>
-                ))}
-          </TableBody>
-        </Table>
-      </div>
+                        {h.isPlaceholder ? null : flexRender(h.column.columnDef.header, h.getContext())}
+                      </TableHead>
+                    )
+                  })}
+                </TableRow>
+              ))}
+            </TableHeader>
+            <TableBody>
+              {loading
+                ? Array.from({ length: 6 }, (_, i) => (
+                    <TableRow key={i} className="hover:bg-transparent">
+                      {Array.from({ length: visibleCount }, (_, j) => (
+                        <TableCell key={j}><Skeleton className="h-4 w-full max-w-32" /></TableCell>
+                      ))}
+                    </TableRow>
+                  ))
+                : rows.map((row) => (
+                    <TableRow
+                      key={row.id}
+                      data-state={row.getIsSelected() ? "selected" : undefined}
+                      className={cn(
+                        onRowClick &&
+                          "cursor-pointer outline-none focus-visible:bg-muted/60 focus-visible:shadow-[inset_3px_0_0_var(--ring)]"
+                      )}
+                      // строка открывается и с клавиатуры: Tab до строки, Enter или пробел
+                      tabIndex={onRowClick ? 0 : undefined}
+                      onClick={onRowClick ? () => onRowClick(row.original) : undefined}
+                      onKeyDown={onRowClick ? (e) => openOnKey(e, () => onRowClick(row.original)) : undefined}
+                    >
+                      {row.getVisibleCells().map((cell) => (
+                        <TableCell
+                          key={cell.id}
+                          className={cn(
+                            cell.column.columnDef.meta?.align === "right" && "text-right tabular-nums",
+                            // max-w-0 + w-full: колонка занимает остаток и сжимается, текст обрезается внутри
+                            cell.column.columnDef.meta?.grow && "w-full max-w-0"
+                          )}
+                        >
+                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
 
-      {/* Карточки — узкий контейнер */}
-      <div className="@xl/dt:hidden">
-        {loading
-          ? Array.from({ length: 4 }, (_, i) => (
-              <div key={i} className="flex flex-col gap-2 border-b px-4 py-4"><Skeleton className="h-3 w-24" /><Skeleton className="h-4 w-48" /><Skeleton className="h-3 w-32" /></div>
-            ))
-          : rows.map((row) => (
-              <MobileCard key={row.id} row={row} onClick={onRowClick ? () => onRowClick(row.original) : undefined} />
-            ))}
-      </div>
+      {/* Карточки — когда не помещаются даже обязательные колонки */}
+      {cardsMode && (
+        <div role="list" aria-label={caption}>
+          {loading
+            ? Array.from({ length: 4 }, (_, i) => (
+                <div key={i} role="listitem" className="flex flex-col gap-2 border-b px-4 py-4"><Skeleton className="h-3 w-24" /><Skeleton className="h-4 w-48" /><Skeleton className="h-3 w-32" /></div>
+              ))
+            : rows.map((row) => (
+                <MobileCard key={row.id} row={row} onClick={onRowClick ? () => onRowClick(row.original) : undefined} />
+              ))}
+        </div>
+      )}
 
       {!loading && rows.length === 0 && (
         <Empty className="border-0 py-12">
@@ -592,7 +1019,8 @@ export function DataTable<TData>({
         </Empty>
       )}
 
-      <Pager table={table} pageSizeOptions={pageSizeOptions} />
+      {(loading || table.getFilteredRowModel().rows.length > 0) && <Pager table={table} pageSizeOptions={pageSizeOptions} />}
     </div>
+    </FilterTodayContext.Provider>
   )
 }

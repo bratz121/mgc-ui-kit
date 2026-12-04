@@ -1,15 +1,16 @@
 "use client"
 
-import { useTheme } from "@/components/theme-provider"
+import { useResolvedTheme } from "@/components/theme-provider"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
 
 const Toaster = ({ ...props }: ToasterProps) => {
-  const { theme = "system" } = useTheme()
+  // MGC: работает и без ThemeProvider — тема берётся с класса .dark на <html>
+  const theme = useResolvedTheme()
 
   return (
     <Sonner
-      theme={theme as ToasterProps["theme"]}
+      theme={theme}
       className="toaster group"
       icons={{
         success: (
@@ -38,9 +39,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--success-bg": "var(--success-soft)",
           "--success-text": "var(--success)",
           "--success-border": "color-mix(in oklch, var(--success) 30%, transparent)",
-          "--error-bg": "var(--destructive-soft)",
-          "--error-text": "var(--destructive)",
-          "--error-border": "color-mix(in oklch, var(--destructive) 30%, transparent)",
+          "--error-bg": "var(--warning-soft)",
+          "--error-text": "var(--warning)",
+          "--error-border": "color-mix(in oklch, var(--warning) 30%, transparent)",
           "--warning-bg": "var(--warning-soft)",
           "--warning-text": "var(--warning)",
           "--warning-border": "color-mix(in oklch, var(--warning) 30%, transparent)",

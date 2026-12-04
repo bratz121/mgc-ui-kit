@@ -1,7 +1,7 @@
 import * as React from "react"
 import type { DateRange, Matcher } from "react-day-picker"
 import { ru } from "react-day-picker/locale"
-import { CalendarIcon, ChevronDownIcon } from "lucide-react"
+import { CalendarIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
@@ -43,6 +43,157 @@ function maskDate(raw: string) {
   if (d.length <= 2) return d
   if (d.length <= 4) return `${d.slice(0, 2)}.${d.slice(2)}`
   return `${d.slice(0, 2)}.${d.slice(2, 4)}.${d.slice(4)}`
+}
+
+/* ─────────────── Выбор месяца и года (вместо системных <select>) ───────────────
+   Системный <select> внутри поповера выглядит по-разному в каждом ОС и закрывает
+   поповер: его список браузер рисует вне страницы, клик по нему — «клик мимо».
+   Поэтому месяц и год выбираются сеткой внутри календаря. */
+
+const MONTHS = Array.from({ length: 12 }, (_, i) =>
+  new Intl.DateTimeFormat("ru-RU", { month: "short" }).format(new Date(2026, i, 1)).replace(".", "")
+)
+
+function PickerGrid({
+  title,
+  onTitle,
+  onPrev,
+  onNext,
+  prevDisabled,
+  nextDisabled,
+  items,
+}: {
+  title: string
+  onTitle?: () => void
+  onPrev: () => void
+  onNext: () => void
+  prevDisabled?: boolean
+  nextDisabled?: boolean
+  items: { key: string; label: string; active?: boolean; current?: boolean; disabled?: boolean; onSelect: () => void }[]
+}) {
+  return (
+    <div className="flex w-[17rem] flex-col gap-2 p-3">
+      <div className="flex items-center justify-between gap-1">
+        <Button variant="ghost" size="icon-sm" onClick={onPrev} disabled={prevDisabled}>
+          <ChevronLeftIcon /><span className="sr-only">Назад</span>
+        </Button>
+        {onTitle ? (
+          <Button variant="ghost" size="sm" onClick={onTitle} className="tabular-nums">
+            {title}<ChevronDownIcon data-icon="inline-end" />
+          </Button>
+        ) : (
+          <span className="text-sm font-medium tabular-nums">{title}</span>
+        )}
+        <Button variant="ghost" size="icon-sm" onClick={onNext} disabled={nextDisabled}>
+          <ChevronRightIcon /><span className="sr-only">Вперёд</span>
+        </Button>
+      </div>
+      <div className="grid grid-cols-3 gap-1">
+        {items.map((it) => (
+          <Button
+            key={it.key}
+            variant={it.active ? "default" : "ghost"}
+            disabled={it.disabled}
+            onClick={it.onSelect}
+            aria-pressed={it.active}
+            className={cn("h-10 capitalize tabular-nums", it.current && !it.active && "ring-1 ring-border")}
+          >
+            {it.label}
+          </Button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Календарь с выбором месяца/года по клику на заголовок. */
+export function MonthYearCalendar({
+  month,
+  onMonthChange,
+  startYear = 2015,
+  endYear = 2035,
+  children,
+}: {
+  month: Date
+  onMonthChange: (d: Date) => void
+  startYear?: number
+  endYear?: number
+  /** Календарь дней; получает CaptionLabel-кнопку для перехода к выбору месяца. */
+  children: (captionLabel: (props: React.ComponentProps<"span">) => React.ReactElement) => React.ReactNode
+}) {
+  const [view, setView] = React.useState<"days" | "months" | "years">("days")
+  const [year, setYear] = React.useState(month.getFullYear())
+  // Страница из 12 лет: выбранный год четвёртым — видно и прошлые, и ближайшие будущие годы
+  const [pageStart, setPageStart] = React.useState(year - 4)
+  const now = new Date()
+  const clampPage = (p: number) => Math.min(Math.max(p, startYear), Math.max(startYear, endYear - 11))
+
+  const CaptionLabel = React.useCallback(
+    ({ children: label }: React.ComponentProps<"span">) => (
+      <button
+        type="button"
+        onClick={() => {
+          setYear(month.getFullYear())
+          setView("months")
+        }}
+        className="relative z-10 inline-flex items-center gap-1 rounded-md px-2 py-1 text-sm font-medium capitalize outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
+        {label}
+        <ChevronDownIcon className="size-3.5 text-muted-foreground" />
+        <span className="sr-only">— выбрать месяц и год</span>
+      </button>
+    ),
+    [month]
+  )
+
+  if (view === "months") {
+    return (
+      <PickerGrid
+        title={String(year)}
+        onTitle={() => {
+          setPageStart(clampPage(year - 4))
+          setView("years")
+        }}
+        onPrev={() => setYear((y) => y - 1)}
+        onNext={() => setYear((y) => y + 1)}
+        prevDisabled={year <= startYear}
+        nextDisabled={year >= endYear}
+        items={MONTHS.map((m, i) => ({
+          key: m,
+          label: m,
+          active: month.getFullYear() === year && month.getMonth() === i,
+          current: now.getFullYear() === year && now.getMonth() === i,
+          onSelect: () => {
+            onMonthChange(new Date(year, i, 1))
+            setView("days")
+          },
+        }))}
+      />
+    )
+  }
+  if (view === "years") {
+    return (
+      <PickerGrid
+        title={`${pageStart} — ${pageStart + 11}`}
+        onPrev={() => setPageStart((p) => clampPage(p - 12))}
+        onNext={() => setPageStart((p) => clampPage(p + 12))}
+        prevDisabled={pageStart <= startYear}
+        nextDisabled={pageStart + 11 >= endYear}
+        items={Array.from({ length: 12 }, (_, i) => pageStart + i).map((y) => ({
+          key: String(y),
+          label: String(y),
+          active: y === year,
+          current: y === now.getFullYear(),
+          disabled: y < startYear || y > endYear,
+          onSelect: () => {
+            setYear(y)
+            setView("months")
+          },
+        }))}
+      />
+    )
+  }
+  return <>{children(CaptionLabel)}</>
 }
 
 /* ─────────────────────────── DatePicker ─────────────────────────── */
@@ -118,22 +269,26 @@ export function DatePicker({
             <span className="sr-only">Открыть календарь</span>
           </PopoverTrigger>
           <PopoverContent className="w-auto p-0" align="end" sideOffset={8}>
-            <Calendar
-              mode="single"
-              locale={ru}
-              selected={value}
-              month={month}
-              onMonthChange={setMonth}
-              captionLayout="dropdown"
-              startMonth={new Date(2015, 0)}
-              endMonth={new Date(2035, 11)}
-              disabled={disabled}
-              onSelect={(d) => {
-                onChange(d)
-                setInvalid(false)
-                setOpen(false)
-              }}
-            />
+            <MonthYearCalendar month={month ?? new Date()} onMonthChange={setMonth}>
+              {(CaptionLabel) => (
+                <Calendar
+                  mode="single"
+                  locale={ru}
+                  selected={value}
+                  month={month}
+                  onMonthChange={setMonth}
+                  startMonth={new Date(2015, 0)}
+                  endMonth={new Date(2035, 11)}
+                  disabled={disabled}
+                  components={{ CaptionLabel }}
+                  onSelect={(d) => {
+                    onChange(d)
+                    setInvalid(false)
+                    setOpen(false)
+                  }}
+                />
+              )}
+            </MonthYearCalendar>
             <Separator />
             <div className="flex justify-between gap-2 p-2">
               <Button variant="ghost" size="sm" onClick={() => { onChange(undefined); setOpen(false) }}>Очистить</Button>

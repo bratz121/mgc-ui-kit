@@ -4,13 +4,15 @@ import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { ChevronLeftIcon, ChevronRightIcon, MoreHorizontalIcon } from "lucide-react"
 
+import { pagination as paginationClasses } from "@/recipes/pagination"
+
 function Pagination({ className, ...props }: React.ComponentProps<"nav">) {
   return (
     <nav
       role="navigation"
       aria-label="pagination"
       data-slot="pagination"
-      className={cn("mx-auto flex w-full justify-center", className)}
+      className={cn(paginationClasses.root, className)}
       {...props}
     />
   )
@@ -69,7 +71,7 @@ function PaginationPrevious({
 }: React.ComponentProps<typeof PaginationLink> & { text?: string }) {
   return (
     <PaginationLink
-      aria-label="Предыдущая страница"
+      aria-label={`${text}: предыдущая страница`} // MGC: имя содержит видимый текст
       size="default"
       className={cn("pl-1.5!", className)}
       {...props}
@@ -87,7 +89,7 @@ function PaginationNext({
 }: React.ComponentProps<typeof PaginationLink> & { text?: string }) {
   return (
     <PaginationLink
-      aria-label="Следующая страница"
+      aria-label={`${text}: следующая страница`}
       size="default"
       className={cn("pr-1.5!", className)}
       {...props}

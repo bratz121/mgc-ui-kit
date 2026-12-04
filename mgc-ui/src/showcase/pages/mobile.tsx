@@ -70,7 +70,7 @@ const NAV: BottomNavItem[] = [
   { id: "home", label: "Сводка", icon: HouseIcon },
   { id: "requests", label: "Заявки", icon: ClipboardListIcon, badge: 12 },
   { id: "plan", label: "План ТО", icon: CalendarClockIcon },
-  { id: "alerts", label: "События", icon: BellIcon, badge: 3 },
+  { id: "alerts", label: "События", icon: BellIcon, badge: 3, badgeTone: "overdue" },
   { id: "me", label: "Профиль", icon: UserIcon },
 ]
 
@@ -106,7 +106,7 @@ function RequestsApp() {
         <div className="flex flex-1 flex-col">
           <div className="flex flex-col gap-3 px-4 py-4">
             <StatusBadge status={open.status} />
-            <h2 className="text-xl font-semibold">{open.equipment}</h2>
+            <h3 className="text-xl font-semibold">{open.equipment}</h3>
             <span className="font-mono text-sm text-muted-foreground">{open.code}</span>
           </div>
           {open.priority === "critical" && (
@@ -204,7 +204,7 @@ function ShiftDashboard() {
             <div key={l as string} className="flex flex-col gap-1 rounded-xl border bg-card p-3">
               <span className="text-xs text-muted-foreground">{l}</span>
               <span className="text-2xl font-semibold tabular-nums">{v}<span className="ml-1 text-xs font-normal text-muted-foreground">{u}</span></span>
-              <span className={cn("text-xs tabular-nums", good ? "text-success" : "text-destructive")}>{d}</span>
+              <span className={cn("text-xs tabular-nums", good ? "text-success" : "text-warning")}>{d}</span>
             </div>
           ))}
         </div>
@@ -284,13 +284,13 @@ function PinLogin() {
       <div className="flex flex-col items-center gap-3 text-center">
         <Logo variant="mark" className="h-10 text-brand" />
         <div className="flex flex-col gap-1">
-          <h2 className="text-xl font-semibold">Терминал участка</h2>
+          <h3 className="text-xl font-semibold">Терминал участка</h3>
           <p className="text-sm text-muted-foreground">Сварочный участок · пост 2</p>
         </div>
       </div>
       <div className="flex flex-col items-center gap-3">
         <span className="text-sm text-muted-foreground">Табельный PIN</span>
-        <div className="flex gap-4" aria-label={`Введено ${pin.length} из 4`}>
+        <div className="flex gap-4" role="img" aria-label={`Введено ${pin.length} из 4`}>
           {[0, 1, 2, 3].map((i) => <span key={i} className={cn("size-4 rounded-full border-2 border-foreground transition-colors", i < pin.length && "bg-foreground")} />)}
         </div>
       </div>
@@ -322,7 +322,7 @@ function Notifications() {
               </div>
               <span className="truncate text-sm text-muted-foreground">{n.text}</span>
             </div>
-            {!read && i < 3 && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-brand" aria-label="Не прочитано" />}
+            {!read && i < 3 && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-primary" role="img" aria-label="Не прочитано" />}
           </div>
         ))}
       </div>

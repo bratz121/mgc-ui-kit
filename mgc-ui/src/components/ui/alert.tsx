@@ -2,22 +2,24 @@ import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 
+import { alert as alertClasses } from "@/recipes/alert"
+
 const alertVariants = cva(
-  "group/alert relative grid w-full gap-0.5 rounded-lg border px-2.5 py-2 text-left text-sm has-data-[slot=alert-action]:relative has-data-[slot=alert-action]:pr-18 has-[>svg]:grid-cols-[auto_1fr] has-[>svg]:gap-x-2 *:[svg]:row-span-2 *:[svg]:translate-y-0.5 *:[svg]:text-current *:[svg:not([class*='size-'])]:size-4",
+  alertClasses.base,
   {
     variants: {
       variant: {
         default: "bg-card text-card-foreground",
         destructive:
-          "bg-card text-destructive *:data-[slot=alert-description]:text-destructive/90 *:[svg]:text-current",
+          alertClasses.variantDestructive,
         // MGC: статусные варианты — мягкая подложка, без рамки.
         success:
-          "border-transparent bg-success-soft text-success *:data-[slot=alert-description]:text-foreground/80",
+          alertClasses.variantSuccess,
         warning:
-          "border-transparent bg-warning-soft text-warning *:data-[slot=alert-description]:text-foreground/80",
-        info: "border-transparent bg-info-soft text-info *:data-[slot=alert-description]:text-foreground/80",
+          alertClasses.variantWarning,
+        info: alertClasses.variantInfo,
         critical:
-          "border-transparent bg-destructive-soft text-destructive *:data-[slot=alert-description]:text-foreground/80",
+          alertClasses.variantCritical,
       },
     },
     defaultVariants: {
@@ -46,7 +48,7 @@ function AlertTitle({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="alert-title"
       className={cn(
-        "font-medium group-has-[>svg]/alert:col-start-2 [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground",
+        alertClasses.title,
         className
       )}
       {...props}
@@ -62,7 +64,7 @@ function AlertDescription({
     <div
       data-slot="alert-description"
       className={cn(
-        "text-sm text-balance text-muted-foreground md:text-pretty [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground [&_p:not(:last-child)]:mb-4",
+        alertClasses.description,
         className
       )}
       {...props}

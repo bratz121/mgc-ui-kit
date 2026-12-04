@@ -1,19 +1,41 @@
 import * as React from "react"
 import { cn } from "cn"
 
+import { table as tableClasses } from "@/recipes/table"
+
 function Table({
   className,
   containerClassName,
   ...props
 }: React.ComponentProps<"table"> & { containerClassName?: string }) {
+  // MGC: прокручиваемую таблицу можно листать с клавиатуры (фокус + стрелки)
+  const ref = React.useRef<HTMLDivElement>(null)
+  const [scrollable, setScrollable] = React.useState(false)
+  React.useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const check = () => setScrollable(el.scrollWidth > el.clientWidth + 1)
+    check()
+    const ro = new ResizeObserver(check)
+    ro.observe(el)
+    if (el.firstElementChild) ro.observe(el.firstElementChild)
+    return () => ro.disconnect()
+  }, [])
   return (
     <div
+      ref={ref}
       data-slot="table-container"
-      className={cn("relative w-full overflow-x-auto", containerClassName)}
+      tabIndex={scrollable ? 0 : undefined}
+      role={scrollable ? "region" : undefined}
+      aria-label={scrollable ? "Таблица, прокрутка по горизонтали" : undefined}
+      className={cn(
+        tableClasses.container,
+        containerClassName
+      )}
     >
       <table
         data-slot="table"
-        className={cn("group/table w-full caption-bottom text-sm", className)}
+        className={cn(tableClasses.root, className)}
         {...props}
       />
     </div>
@@ -45,7 +67,7 @@ function TableFooter({ className, ...props }: React.ComponentProps<"tfoot">) {
     <tfoot
       data-slot="table-footer"
       className={cn(
-        "border-t bg-muted/50 font-medium [&>tr]:last:border-b-0",
+        tableClasses.footer,
         className
       )}
       {...props}
@@ -58,8 +80,8 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
     <tr
       data-slot="table-row"
       className={cn(
-        // MGC: выбранная строка — подложка акцента модуля, ховер — подложка
-        "border-b transition-colors hover:bg-muted/60 has-aria-expanded:bg-muted/60 data-[state=selected]:bg-module-soft data-[state=selected]:hover:bg-module-soft",
+        // MGC: выбранная строка — нейтральная подложка --selected, темнее ховера
+        tableClasses.row,
         className
       )}
       {...props}
@@ -67,13 +89,15 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
   )
 }
 
-function TableHead({ className, ...props }: React.ComponentProps<"th">) {
+function TableHead({ className, scope = "col", ...props }: React.ComponentProps<"th">) {
   return (
     <th
       data-slot="table-head"
+      // MGC: scope="col" по умолчанию — скринридер связывает ячейку с её колонкой
+      scope={scope}
       className={cn(
-        // MGC: шапка — мелкий вторичный текст на подложке, отступы 12px, крайние 16px
-        "h-10 bg-muted/60 px-3 text-left align-middle text-xs font-medium whitespace-nowrap text-muted-foreground first:pl-4 last:pr-4 [&:has([role=checkbox])]:w-10 [&:has([role=checkbox])]:pr-0",
+        // MGC: шапка — 13px обычным регистром (читается в цеху; одинаково в Table и DataTable), отступы 12px, крайние 16px
+        tableClasses.head,
         className
       )}
       {...props}
@@ -86,8 +110,8 @@ function TableCell({ className, ...props }: React.ComponentProps<"td">) {
     <td
       data-slot="table-cell"
       className={cn(
-        // MGC: плотность задаётся data-density на <table>: compact / default / comfortable
-        "px-3 py-2.5 align-middle whitespace-nowrap first:pl-4 last:pr-4 group-data-[density=comfortable]/table:py-3.5 group-data-[density=compact]/table:py-1.5 [&:has([role=checkbox])]:pr-0",
+        // MGC: плотность — data-density на <table>: comfortable (по умолчанию в DataTable, 15px) / default / compact (14px)
+        tableClasses.cell,
         className
       )}
       {...props}

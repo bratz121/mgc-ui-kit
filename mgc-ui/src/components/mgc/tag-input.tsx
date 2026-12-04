@@ -25,6 +25,8 @@ export type TagInputProps = {
   id?: string
   "aria-invalid"?: boolean
   "aria-describedby"?: string
+  /** Имя поля, если нет FieldLabel с htmlFor. */
+  "aria-label"?: string
   onError?: (message: string | null) => void
   className?: string
 }
@@ -97,7 +99,7 @@ export function TagInput({
       className={cn(
         "flex min-h-8 w-full cursor-text flex-wrap items-center gap-1 rounded-lg border border-input bg-transparent px-1.5 py-1 text-sm transition-colors",
         "focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50",
-        "aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20",
+        "aria-invalid:border-warning aria-invalid:ring-3 aria-invalid:ring-warning/20",
         "data-disabled:pointer-events-none data-disabled:opacity-50 dark:bg-input/30",
         className
       )}
@@ -131,6 +133,7 @@ export function TagInput({
         value={draft}
         disabled={disabled || full}
         aria-describedby={aria["aria-describedby"]}
+        aria-label={aria["aria-label"]}
         placeholder={full ? `Максимум ${max}` : value.length ? "" : placeholder}
         onChange={(e) => {
           const v = e.target.value

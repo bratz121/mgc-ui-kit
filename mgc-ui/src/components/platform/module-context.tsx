@@ -3,7 +3,7 @@ import * as React from "react"
 import type { PlatformModuleKey } from "./modules"
 
 /*
- * Активный модуль = акцент интерфейса. Ставит data-module на <html>, поэтому
+ * Активный модуль = акцент логотипа и маркера модуля. Ставит data-module на <html>, поэтому
  * акцент получают и порталы (меню, диалоги, выезжающие панели).
  * В продукте модуль фиксирован (каждое приложение знает, кто оно): <ModuleProvider module="maintenance">.
  */

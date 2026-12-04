@@ -47,19 +47,19 @@ function CheckboxTree() {
         <FieldLabel htmlFor="t-all">Все участки <span className="font-normal text-muted-foreground tabular-nums">{sel.size} из {all.length}</span></FieldLabel>
       </Field>
       <div className="flex flex-col gap-3 pl-6">
-        {Object.entries(SHIFT_AREAS).map(([g, items]) => {
+        {Object.entries(SHIFT_AREAS).map(([g, items], gi) => {
           const st = state(items)
           return (
             <div key={g} className="flex flex-col gap-2.5">
               <Field orientation="horizontal">
-                <Checkbox id={`t-${g}`} checked={st.checked} indeterminate={st.indeterminate} onCheckedChange={(v) => toggle(items, !!v)} />
-                <FieldLabel htmlFor={`t-${g}`}>{g}</FieldLabel>
+                <Checkbox id={`t-g${gi}`} checked={st.checked} indeterminate={st.indeterminate} onCheckedChange={(v) => toggle(items, !!v)} />
+                <FieldLabel htmlFor={`t-g${gi}`}>{g}</FieldLabel>
               </Field>
               <div className="flex flex-col gap-2.5 pl-6">
-                {items.map((i) => (
+                {items.map((i, ii) => (
                   <Field key={i} orientation="horizontal">
-                    <Checkbox id={`t-${i}`} checked={sel.has(i)} onCheckedChange={(v) => toggle([i], !!v)} />
-                    <FieldLabel htmlFor={`t-${i}`} className="font-normal">{i}</FieldLabel>
+                    <Checkbox id={`t-g${gi}-${ii}`} checked={sel.has(i)} onCheckedChange={(v) => toggle([i], !!v)} />
+                    <FieldLabel htmlFor={`t-g${gi}-${ii}`} className="font-normal">{i}</FieldLabel>
                   </Field>
                 ))}
               </div>
@@ -97,7 +97,7 @@ function InspectionChecklist({ terminal }: { terminal?: boolean }) {
         <span className="font-medium">Кузов VIN …4471 · пост ОТК-2</span>
         <span className="flex gap-3 tabular-nums">
           <span className="text-success">ОК {ok}</span>
-          <span className="text-destructive">НОК {nok}</span>
+          <span className="text-warning">НОК {nok}</span>
           <span className="text-muted-foreground">Н/П {na}</span>
           <span className="text-muted-foreground">Не проверено {total - done}</span>
         </span>
@@ -107,7 +107,7 @@ function InspectionChecklist({ terminal }: { terminal?: boolean }) {
         {CHECKPOINTS.map((c, i) => {
           const v = vals[c.id] ?? null
           return (
-            <li key={c.id} className={cn("flex flex-col gap-3 p-3 md:p-4", v === "nok" && "bg-destructive-soft/50")}>
+            <li key={c.id} className={cn("flex flex-col gap-3 p-3 md:p-4", v === "nok" && "bg-warning-soft/50")}>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <span className="w-6 font-mono text-xs text-muted-foreground tabular-nums">{i + 1}.</span>
                 <div className="flex min-w-0 flex-1 flex-col">
@@ -138,7 +138,7 @@ function InspectionChecklist({ terminal }: { terminal?: boolean }) {
         <Alert variant="success"><AlertTitle>Кузов годен</AlertTitle><AlertDescription>Все точки контроля в норме.</AlertDescription></Alert>
       )}
       {nok > 0 && (
-        <Alert variant="critical"><AlertTitle>Несоответствий: {nok}</AlertTitle><AlertDescription>Кузов уйдёт на доработку. {missingNotes ? `Опишите несоответствия (${missingNotes}).` : "Описания заполнены."}</AlertDescription></Alert>
+        <Alert variant="warning"><AlertTitle>Несоответствий: {nok}</AlertTitle><AlertDescription>Кузов уйдёт на доработку. {missingNotes ? `Опишите несоответствия (${missingNotes}).` : "Описания заполнены."}</AlertDescription></Alert>
       )}
       <div className="flex justify-end gap-2">
         <Button variant="outline" onClick={() => { setVals({}); setNotes({}) }}>Сбросить</Button>
@@ -185,11 +185,11 @@ export function ControlsPage() {
   </FieldContent>
 </Field>`}>
             <FieldGroup>
-              {[["Уведомлять об остановках", "Push и e-mail мастеру смены", true], ["Ежедневный отчёт", "В 08:00 на почту", false], ["Только мои заявки", "Скрыть заявки других исполнителей", false]].map(([t, d, c]) => (
+              {[["Уведомлять об остановках", "Push и e-mail мастеру смены", true], ["Ежедневный отчёт", "В 08:00 на почту", false], ["Только мои заявки", "Скрыть заявки других исполнителей", false]].map(([t, d, c], ci) => (
                 <Field key={t as string} orientation="horizontal">
-                  <Checkbox id={`cb-${t}`} defaultChecked={c as boolean} />
+                  <Checkbox id={`cb-${ci}`} defaultChecked={c as boolean} />
                   <FieldContent>
-                    <FieldLabel htmlFor={`cb-${t}`}>{t as string}</FieldLabel>
+                    <FieldLabel htmlFor={`cb-${ci}`}>{t as string}</FieldLabel>
                     <FieldDescription>{d as string}</FieldDescription>
                   </FieldContent>
                 </Field>
@@ -238,7 +238,7 @@ export function ControlsPage() {
                 {[["desktop", "Рабочее место", "Монитор, мышь, клавиатура", MonitorIcon], ["tablet", "Планшет", "Обход оборудования", TabletIcon], ["phone", "Телефон", "Мастер смены на ходу", SmartphoneIcon]].map(([v, t, d, I]) => {
                   const Icon = I as typeof MonitorIcon
                   return (
-                    <FieldLabel key={v as string} htmlFor={`d-${v}`} className="rounded-xl border p-0 has-data-checked:border-module-strong has-data-checked:bg-module-soft">
+                    <FieldLabel key={v as string} htmlFor={`d-${v}`} className="rounded-xl border p-0 has-data-checked:border-primary has-data-checked:bg-selected">
                       <Field orientation="horizontal" className="p-3">
                         <Icon className="size-5 text-muted-foreground" />
                         <FieldContent>
@@ -331,8 +331,12 @@ export function ControlsPage() {
               <TableBody>
                 {REQUESTS.slice(0, 4).map((r) => (
                   <React.Fragment key={r.id}>
-                    <TableRow className="cursor-pointer" onClick={() => setExpanded((x) => (x === r.id ? null : r.id))} aria-expanded={expanded === r.id}>
-                      <TableCell><ChevronRightIcon className={cn("size-4 text-muted-foreground transition-transform", expanded === r.id && "rotate-90")} /></TableCell>
+                    <TableRow className="cursor-pointer" onClick={() => setExpanded((x) => (x === r.id ? null : r.id))}>
+                      <TableCell>
+                        <Button variant="ghost" size="icon-xs" aria-expanded={expanded === r.id} aria-label={`Подробнее: ${r.id}`} onClick={(e) => { e.stopPropagation(); setExpanded((x) => (x === r.id ? null : r.id)) }}>
+                          <ChevronRightIcon className={cn("text-muted-foreground transition-transform", expanded === r.id && "rotate-90")} />
+                        </Button>
+                      </TableCell>
                       <TableCell className="font-mono text-xs">{r.id}</TableCell>
                       <TableCell className="max-w-40 truncate">{r.equipment}</TableCell>
                       <TableCell><StatusBadge status={r.status} /></TableCell>

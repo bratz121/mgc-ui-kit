@@ -23,3 +23,23 @@ dist-ssr
 *.sln
 *.sw?
 .vercel
+
+# Playwright
+test-results/
+playwright-report/
+blob-report/
+dist-pack
+
+# Файлы для скачивания на витрине — собираются npm run pack:lib
+public/download/
+showcase-dist
+.tmp-css-*
+fixture-dist
+# @mgc/ui-vue2: обёртки и типы собирает scripts/build-entry.mjs
+packages/ui-vue2/src/generated/
+packages/ui-vue2/types/
+# Примеры Vue для витрины — npm run build:vue-examples
+public/vue-examples/
+# @mgc/tokens: инструкция для ИИ — копия packages/ui (scripts/build-package.mjs)
+packages/tokens/AGENTS.md
+packages/tokens/ai/

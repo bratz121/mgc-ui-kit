@@ -1,0 +1,1 @@
+module.exports = { transpileDependencies: ["vuetify"], lintOnSave: false, productionSourceMap: false, publicPath: "./" }

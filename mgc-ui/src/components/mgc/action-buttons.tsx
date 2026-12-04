@@ -5,6 +5,8 @@ import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 
+import { actionButtons } from "@/recipes/action-buttons"
+
 /*
  * Кнопки с поведением. Спецификация: docs/03-components.md → AsyncButton / HoldButton.
  */
@@ -122,7 +124,7 @@ export function HoldButton({
     <Button
       {...props}
       variant={variant}
-      className={cn("relative touch-none overflow-hidden select-none", className)}
+      className={cn(actionButtons.holdButton, className)}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId)
         begin()
@@ -142,7 +144,7 @@ export function HoldButton({
     >
       <span
         aria-hidden
-        className="absolute inset-y-0 left-0 bg-current opacity-15"
+        className={actionButtons.holdProgress}
         style={{ width: `${progress * 100}%` }}
       />
       <span className="relative inline-flex items-center gap-1.5">{children}</span>

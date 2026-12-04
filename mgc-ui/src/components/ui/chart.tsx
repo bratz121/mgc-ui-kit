@@ -36,6 +36,59 @@ function useChart() {
   return context
 }
 
+/*
+ * MGC: Recharts заново проигрывает анимацию серий при каждом изменении ширины графика
+ * (свернули меню, повернули планшет) — 20 графиков полторы секунды пересчитываются покадрово.
+ * Пока ширина меняется и ещё немного после — серии рисуются без анимации.
+ * Анимация при появлении графика и при смене данных (проваливание) остаётся.
+ */
+const ANIMATED_SERIES: unknown[] = [
+  RechartsPrimitive.Line,
+  RechartsPrimitive.Area,
+  RechartsPrimitive.Bar,
+  RechartsPrimitive.Pie,
+  RechartsPrimitive.Scatter,
+  RechartsPrimitive.Radar,
+  RechartsPrimitive.RadialBar,
+  RechartsPrimitive.Funnel,
+]
+
+/** Клонирует всегда (и при off = false) — чтобы ключи элементов не менялись и серии не пересоздавались. */
+function seriesAnimation(node: React.ReactNode, off: boolean): React.ReactNode {
+  return React.Children.map(node, (child) => {
+    if (!React.isValidElement<{ children?: React.ReactNode; isAnimationActive?: boolean }>(child)) return child
+    if (ANIMATED_SERIES.includes(child.type))
+      return React.cloneElement(child, { isAnimationActive: off ? false : child.props.isAnimationActive })
+    if (child.props.children === undefined || typeof child.props.children === "function") return child
+    return React.cloneElement(child, undefined, seriesAnimation(child.props.children, off))
+  })
+}
+
+/** true, пока ширина контейнера меняется, и 1 с после — затем анимации снова включены. */
+function useResizing(ref: React.RefObject<HTMLDivElement | null>) {
+  const [resizing, setResizing] = React.useState(false)
+  React.useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    let width = el.getBoundingClientRect().width
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const ro = new ResizeObserver(([entry]) => {
+      const w = entry.contentRect.width
+      if (Math.abs(w - width) < 1) return
+      width = w
+      setResizing(true)
+      clearTimeout(timer)
+      timer = setTimeout(() => setResizing(false), 1000)
+    })
+    ro.observe(el)
+    return () => {
+      ro.disconnect()
+      clearTimeout(timer)
+    }
+  }, [ref])
+  return resizing
+}
+
 function ChartContainer({
   id,
   className,
@@ -55,10 +108,13 @@ function ChartContainer({
 }) {
   const uniqueId = React.useId()
   const chartId = `chart-${id ?? uniqueId.replace(/:/g, "")}`
+  const boxRef = React.useRef<HTMLDivElement>(null)
+  const resizing = useResizing(boxRef)
 
   return (
     <ChartContext.Provider value={{ config }}>
       <div
+        ref={boxRef}
         data-slot="chart"
         data-chart={chartId}
         className={cn(
@@ -70,8 +126,12 @@ function ChartContainer({
         <ChartStyle id={chartId} config={config} />
         <RechartsPrimitive.ResponsiveContainer
           initialDimension={initialDimension}
+          // MGC: при изменении ширины (сворачивание меню, поворот планшета) — одна перерисовка вместо десятков
+          debounce={120}
         >
-          {children}
+          {React.isValidElement<{ children?: React.ReactNode }>(children)
+            ? React.cloneElement(children, undefined, seriesAnimation(children.props.children, resizing))
+            : children}
         </RechartsPrimitive.ResponsiveContainer>
       </div>
     </ChartContext.Provider>

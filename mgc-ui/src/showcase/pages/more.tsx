@@ -7,10 +7,10 @@ import {
   ChevronDownIcon,
   ChevronsUpDownIcon,
   CopyIcon,
+  DownloadIcon,
   FactoryIcon,
   FileTextIcon,
   ImageIcon,
-  MinusIcon,
   PlusIcon,
   RefreshCwIcon,
   UploadIcon,
@@ -18,6 +18,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 
+import { PageTitle, SectionTitle } from "@/components/mgc/page-title"
 import { StatusBadge } from "@/components/mgc/status-badge"
 import { TagInput } from "@/components/mgc/tag-input"
 import { DatePicker, DateRangePicker } from "@/components/mgc/date-picker"
@@ -47,7 +48,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
 import { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from "@/components/ui/input-otp"
 import {
@@ -96,6 +96,7 @@ import { Separator } from "@/components/ui/separator"
 import { Slider } from "@/components/ui/slider"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { DocPage, DocSection, Example, Rules } from "../doc"
+import { DetailSections, NumberSections } from "@/showcase/pages/extra"
 import { REQUESTS } from "../data"
 
 const prevent = (e: React.MouseEvent) => e.preventDefault()
@@ -114,7 +115,7 @@ export function NavigationComponentSections() {
               <BreadcrumbSeparator />
               <BreadcrumbItem>
                 <DropdownMenu>
-                  <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" />}>
+                  <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" aria-label="Скрытые разделы" />}>
                     <BreadcrumbEllipsis />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start">
@@ -301,8 +302,8 @@ function TagInputDemos() {
         {tagErr ? <FieldError>{tagErr}</FieldError> : <FieldDescription>До 5 тегов · {tags.length}/5</FieldDescription>}
       </Field>
       <Field data-disabled>
-        <FieldLabel>Недоступно</FieldLabel>
-        <TagInput value={["только чтение"]} onChange={() => {}} disabled />
+        <FieldLabel htmlFor="ti-ro">Недоступно</FieldLabel>
+        <TagInput id="ti-ro" value={["только чтение"]} onChange={() => {}} disabled />
       </Field>
     </div>
   )
@@ -311,7 +312,6 @@ function TagInputDemos() {
 /* ─────────────────────── Специальный ввод ─────────────────────── */
 
 export function InputsPage() {
-  const [qty, setQty] = React.useState(12)
   const [temp, setTemp] = React.useState([65])
   const [due, setDue] = React.useState<Date | undefined>(new Date(2026, 10, 30))
   const [range, setRange] = React.useState<DateRange | undefined>({
@@ -365,28 +365,21 @@ const [range, setRange] = React.useState<DateRange>()
         </Example>
       </DocSection>
 
-      <DocSection title="Количество и уставки">
-        <Example className="grid gap-8 md:grid-cols-2" code={`<ButtonGroup>\n  <Button variant="outline" size="icon"><MinusIcon /></Button>\n  <Input className="w-20 text-center tabular-nums" value={qty} />\n  <Button variant="outline" size="icon"><PlusIcon /></Button>\n</ButtonGroup>\n\n<Slider value={temp} onValueChange={(v) => setTemp(v as number[])} min={20} max={120} />`}>
-          <Field>
-            <FieldLabel htmlFor="qty">Количество, шт</FieldLabel>
-            <ButtonGroup>
-              <Button variant="outline" size="icon" onClick={() => setQty((q) => Math.max(0, q - 1))}><MinusIcon /><span className="sr-only">Уменьшить</span></Button>
-              <Input id="qty" className="w-20 text-center tabular-nums" inputMode="numeric" value={qty} onChange={(e) => setQty(Number(e.target.value.replace(/\D/g, "")) || 0)} />
-              <Button variant="outline" size="icon" onClick={() => setQty((q) => q + 1)}><PlusIcon /><span className="sr-only">Увеличить</span></Button>
-            </ButtonGroup>
-            <FieldDescription>Степпер на ButtonGroup</FieldDescription>
-          </Field>
+      <NumberSections />
+
+      <DocSection title="Уставки">
+        <Example className="grid gap-8 md:grid-cols-2" code={`<Slider aria-label="Уставка температуры" value={temp} onValueChange={setTemp} min={20} max={120} step={1} />\n<Slider aria-label="Давление" defaultValue={[120, 180]} min={0} max={250} step={5} />`}>
           <Field>
             <div className="flex items-center justify-between">
               <FieldLabel>Уставка температуры</FieldLabel>
               <span className="text-sm tabular-nums">{temp[0]} °C</span>
             </div>
-            <Slider value={temp} onValueChange={(v) => setTemp(v as number[])} min={20} max={120} step={1} />
+            <Slider aria-label="Уставка температуры" value={temp} onValueChange={(v) => setTemp(v as number[])} min={20} max={120} step={1} />
             <FieldDescription>Допуск 60–80 °C</FieldDescription>
           </Field>
           <Field>
             <FieldLabel>Диапазон давления, бар</FieldLabel>
-            <Slider defaultValue={[120, 180]} min={0} max={250} step={5} />
+            <Slider aria-label="Давление" defaultValue={[120, 180]} min={0} max={250} step={5} />
             <FieldDescription>Два бегунка — диапазон</FieldDescription>
           </Field>
         </Example>
@@ -419,8 +412,8 @@ const [error, setError] = React.useState<string | null>(null)
       <DocSection title="Код и PIN" description="InputOTP — посимвольный ввод: PIN-код входа на терминале, код подтверждения.">
         <Example className="grid gap-8 md:grid-cols-2" code={`<InputOTP maxLength={6}>\n  <InputOTPGroup>\n    <InputOTPSlot index={0} />…\n  </InputOTPGroup>\n  <InputOTPSeparator />\n  <InputOTPGroup>…</InputOTPGroup>\n</InputOTP>`}>
           <Field>
-            <FieldLabel>Табельный PIN</FieldLabel>
-            <InputOTP maxLength={4} onComplete={() => toast.success("Вход выполнен")}>
+            <FieldLabel htmlFor="otp-pin">Табельный PIN</FieldLabel>
+            <InputOTP id="otp-pin" maxLength={4} onComplete={() => toast.success("Вход выполнен")}>
               <InputOTPGroup>
                 {[0, 1, 2, 3].map((i) => <InputOTPSlot key={i} index={i} />)}
               </InputOTPGroup>
@@ -428,8 +421,8 @@ const [error, setError] = React.useState<string | null>(null)
             <FieldDescription>4 цифры, вход на терминале участка</FieldDescription>
           </Field>
           <Field>
-            <FieldLabel>Код подтверждения</FieldLabel>
-            <InputOTP maxLength={6}>
+            <FieldLabel htmlFor="otp-code">Код подтверждения</FieldLabel>
+            <InputOTP id="otp-code" maxLength={6}>
               <InputOTPGroup>{[0, 1, 2].map((i) => <InputOTPSlot key={i} index={i} />)}</InputOTPGroup>
               <InputOTPSeparator />
               <InputOTPGroup>{[3, 4, 5].map((i) => <InputOTPSlot key={i} index={i} />)}</InputOTPGroup>
@@ -511,6 +504,51 @@ export function LayoutPage() {
       title="Раскладка и списки"
       lead="Контейнеры для организации контента: раскрывающиеся блоки, списки сущностей, разделённые панели, прокрутка, медиа."
     >
+      <DocSection
+        title="Заголовки страницы и раздела"
+        description="PageTitle — заголовок страницы (h1, один на страницу), SectionTitle — раздела или графика. Плашка графитовая в обеих темах, «слеш» нейтральный. Без плашки — variant=&quot;plain&quot;."
+      >
+        <Example
+          className="flex-col items-stretch gap-6"
+          code={`import { PageTitle, SectionTitle } from "@/components/mgc/page-title"
+
+<PageTitle
+  title="Мониторинг почты"
+  description="Площадка Липецк, обновлено в 10:42"
+  actions={<>
+    <Button variant="outline">Выгрузить</Button>
+    <Button>Создать</Button>
+  </>}
+/>
+
+<SectionTitle title="Выпуск по линиям" value="1 284 шт" level={3}>
+  <Button variant="ghost" size="icon-sm"><DownloadIcon /><span className="sr-only">Выгрузить график</span></Button>
+</SectionTitle>
+
+<PageTitle title="Запрос ЗИ-2026-118" onBack={back} status={<StatusBadge status="in_progress" />} />
+<PageTitle title="Заголовок без плашки" variant="plain" />`}
+        >
+          <PageTitle
+            level={3}
+            title="Мониторинг почты"
+            description="Площадка Липецк, обновлено в 10:42"
+            actions={
+              <>
+                <Button variant="outline"><DownloadIcon data-icon="inline-start" />Выгрузить</Button>
+                <Button><PlusIcon data-icon="inline-start" />Создать</Button>
+              </>
+            }
+          />
+          <SectionTitle title="Выпуск по линиям" value="1 284 шт" level={3}>
+            <Button variant="ghost" size="icon-sm"><DownloadIcon /><span className="sr-only">Выгрузить график</span></Button>
+          </SectionTitle>
+          <PageTitle level={3} title="Запрос ЗИ-2026-118" onBack={() => toast("Возврат к списку заявок")} status={<StatusBadge status="in_progress" />} />
+          <PageTitle level={3} title="Заголовок без плашки" variant="plain" />
+        </Example>
+      </DocSection>
+
+      <DetailSections />
+
       <DocSection title="Accordion" description="Свёрнутые разделы одного уровня: шаги инструкции, FAQ, группы настроек.">
         <Example className="block" code={`<Accordion defaultValue={["step-1"]}>\n  <AccordionItem value="step-1">\n    <AccordionTrigger>…</AccordionTrigger>\n    <AccordionContent>…</AccordionContent>\n  </AccordionItem>\n</Accordion>`}>
           <Accordion defaultValue={["s1"]} className="max-w-2xl">

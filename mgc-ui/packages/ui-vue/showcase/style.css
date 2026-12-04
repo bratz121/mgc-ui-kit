@@ -1,0 +1,11 @@
+/*
+ * Витрина собирается из исходников пакета, поэтому тема подключена так же, как в проекте на Tailwind v4,
+ * только @source смотрит на src/, а не на dist/index.js.
+ */
+@import "tailwindcss";
+@import "@mgc/tokens/theme.css";
+@source "../src";
+/* общие рецепты классов кита (src/recipes) — Vue берёт их через @kit */
+@source "../../../src/recipes";
+@source "./";
+@source "../examples";

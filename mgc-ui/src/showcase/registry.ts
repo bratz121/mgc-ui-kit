@@ -7,5 +7,7 @@ export type ShowcasePage = PlatformPage & {
   summary: string
   /** Названия компонентов и синонимы для поиска. */
   keywords?: string[]
+  /** Новые компоненты пока опубликованы только для React. */
+  reactPreview?: boolean
   render: (go: (id: string) => void) => React.ReactNode
 }

@@ -1,0 +1,24 @@
+{
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "types": ["vite/client"],
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "skipLibCheck": true,
+    "jsx": "preserve",
+    "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "rootDir": "../..",
+    "paths": {
+      "@mgc/ui-vue": ["./src/index.ts"],
+      "@/*": ["./src/*"],
+      "@kit/*": ["../../src/*"]
+    }
+  },
+  "include": ["src/**/*.ts", "src/**/*.vue", "showcase/**/*.ts", "showcase/**/*.vue", "examples/**/*.vue", "env.d.ts"]
+}

@@ -1,17 +1,25 @@
 import * as React from "react"
-import { CheckIcon, CodeIcon, CopyIcon, XIcon } from "lucide-react"
+import { CheckIcon, ChevronDownIcon, CodeIcon, CopyIcon, ListIcon, XIcon } from "lucide-react"
 import { cn } from "cn"
 import { toast } from "sonner"
 
+import { BrandSlash } from "@/components/brand/slash"
 import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 
 /* Строительные блоки страниц документации витрины. */
 
 export const slug = (s: string) =>
   s.toLowerCase().replace(/[^a-zа-яё0-9]+/gi, "-").replace(/^-|-$/g, "")
 
-/** Оглавление страницы со скролл-шпионом — собирается из секций DocSection. */
-function PageToc({ root }: { root: React.RefObject<HTMLElement | null> }) {
+/** Секции страницы (DocSection) и текущая при прокрутке. */
+function useToc(root: React.RefObject<HTMLElement | null>) {
   const [items, setItems] = React.useState<{ id: string; title: string }[]>([])
   const [active, setActive] = React.useState<string>("")
 
@@ -31,7 +39,14 @@ function PageToc({ root }: { root: React.RefObject<HTMLElement | null> }) {
     sections.forEach((s) => io.observe(s))
     return () => io.disconnect()
   }, [root])
+  return { items, active, setActive }
+}
 
+const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })
+
+/** Оглавление колонкой справа — на широких экранах (от 1600px). */
+function PageToc({ toc }: { toc: ReturnType<typeof useToc> }) {
+  const { items, active, setActive } = toc
   if (items.length < 2) return null
   return (
     <nav aria-label="На этой странице" className="sticky top-24 flex max-h-[calc(100svh-7rem)] flex-col gap-1 overflow-y-auto text-sm">
@@ -42,7 +57,7 @@ function PageToc({ root }: { root: React.RefObject<HTMLElement | null> }) {
           href={`#${it.id}`}
           onClick={(e) => {
             e.preventDefault()
-            document.getElementById(it.id)?.scrollIntoView({ behavior: "smooth", block: "start" })
+            jump(it.id)
             setActive(it.id)
           }}
           aria-current={active === it.id ? "location" : undefined}
@@ -55,28 +70,57 @@ function PageToc({ root }: { root: React.RefObject<HTMLElement | null> }) {
   )
 }
 
+/** Оглавление меню у заголовка — когда колонке справа не хватает места (уже 1600px): ширина уходит контенту. */
+function PageTocMenu({ toc }: { toc: ReturnType<typeof useToc> }) {
+  if (toc.items.length < 2) return null
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant="outline" size="sm" className="w-fit min-[100rem]:hidden" />}>
+        <ListIcon data-icon="inline-start" />
+        На этой странице
+        <ChevronDownIcon data-icon="inline-end" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-72">
+        <DropdownMenuGroup>
+          {toc.items.map((it) => (
+            <DropdownMenuItem key={it.id} onClick={() => jump(it.id)}>
+              {it.title}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
 export function DocPage({
   title,
   lead,
   children,
+  showToc = true,
 }: {
   title: string
   lead?: React.ReactNode
   children: React.ReactNode
+  showToc?: boolean
 }) {
   const ref = React.useRef<HTMLElement>(null)
+  const toc = useToc(ref)
   return (
-    <div className="mx-auto flex w-full max-w-7xl gap-10 px-4 py-8 md:px-8 md:py-10">
+    // ширина: контент получает всё место; оглавление справа — только от 1600px
+    <div className="mx-auto flex w-full max-w-[96rem] gap-10 px-4 py-8 md:px-8 md:py-10">
       <article ref={ref} className="flex min-w-0 flex-1 flex-col gap-12">
         <header className="flex max-w-3xl flex-col gap-3">
-          <h2 className="text-3xl font-semibold md:text-4xl">{title}</h2>
+          {/* h1 — заголовок страницы; хлебные крошки в шапке — навигация, не заголовок */}
+          <h1 className="flex items-baseline gap-3 text-3xl font-semibold tracking-tight md:text-4xl"><BrandSlash />{title}</h1>
           {lead && <p className="text-base text-pretty text-muted-foreground">{lead}</p>}
+          {showToc && <PageTocMenu toc={toc} />}
         </header>
         {children}
       </article>
-      <aside className="hidden w-52 shrink-0 xl:block">
-        <PageToc root={ref} />
-      </aside>
+      {showToc && <aside className="hidden w-52 shrink-0 min-[100rem]:block">
+        <PageToc toc={toc} />
+      </aside>}
     </div>
   )
 }
@@ -91,9 +135,14 @@ export function DocSection({
   children: React.ReactNode
 }) {
   return (
-    <section id={slug(title)} data-toc={title} className="flex min-w-0 scroll-mt-24 flex-col gap-5">
+    <section
+      id={slug(title)}
+      data-toc={title}
+      // content-visibility: браузер не рисует секции вне экрана — страница с десятком примеров открывается быстрее
+      className="flex min-w-0 scroll-mt-24 flex-col gap-5 [contain-intrinsic-size:auto_600px] [content-visibility:auto]"
+    >
       <div className="flex max-w-3xl flex-col gap-1.5">
-        <h3 className="text-xl font-semibold">{title}</h3>
+        <h2 className="text-xl font-semibold">{title}</h2>
         {description && (
           <p className="text-sm text-pretty text-muted-foreground">{description}</p>
         )}
@@ -102,6 +151,11 @@ export function DocSection({
     </section>
   )
 }
+
+/** true — выбран Vue, а код примера написан для React: это нужно подписать. */
+const ShowsReactCode = React.createContext(false)
+export const ShowsReactCodeProvider = ShowsReactCode.Provider
+const useShowsReactCode = () => React.useContext(ShowsReactCode)
 
 type Viewport = "auto" | "tablet" | "phone"
 const VIEWPORT_WIDTH: Record<Viewport, string | undefined> = { auto: undefined, tablet: "768px", phone: "375px" }
@@ -112,17 +166,24 @@ export function Example({
   children,
   className,
   viewports,
+  vue,
 }: {
   code?: string
-  children: React.ReactNode
+  /** Пример на Vue — в режиме Vue код остальных примеров подписан «React». */
+  vue?: boolean
+  /** Без children — только код, развёрнут сразу. */
+  children?: React.ReactNode
   className?: string
   viewports?: boolean
 }) {
-  const [showCode, setShowCode] = React.useState(false)
+  const reactCode = useShowsReactCode() && !vue
+  const codeOnly = children === undefined || children === null
+  const [showCode, setShowCode] = React.useState(codeOnly)
   const [vp, setVp] = React.useState<Viewport>("auto")
   const width = VIEWPORT_WIDTH[vp]
   return (
     <div className="min-w-0 overflow-hidden rounded-xl border bg-card">
+      {!codeOnly && (
       <div className={cn("min-w-0", width && "overflow-x-auto bg-muted/40 px-3 py-4")}>
         <div
           className={cn("flex flex-wrap items-center gap-3 p-6", width && "mx-auto rounded-lg border bg-card", className)}
@@ -131,9 +192,10 @@ export function Example({
           {children}
         </div>
       </div>
+      )}
       {(code || viewports) && (
         <>
-          <div className="flex items-center justify-end gap-1 border-t bg-muted/40 px-2 py-1.5">
+          <div className={cn("flex items-center justify-end gap-1 bg-muted/40 px-2 py-1.5", !codeOnly && "border-t")}>
             {viewports && (
               <div className="mr-auto flex items-center gap-0.5" role="radiogroup" aria-label="Ширина превью">
                 {(["auto", "tablet", "phone"] as const).map((v) => (
@@ -150,6 +212,7 @@ export function Example({
                 ))}
               </div>
             )}
+            {code && reactCode && <span className="px-2 text-[13px] text-muted-foreground">Код для React</span>}
             {code && (
               <>
                 <Button variant="ghost" size="sm" onClick={() => setShowCode((v) => !v)}>
@@ -171,7 +234,12 @@ export function Example({
             )}
           </div>
           {showCode && code && (
-            <pre className="max-h-96 overflow-auto border-t bg-muted/40 p-4 font-mono text-xs leading-relaxed">
+            <pre
+              // прокручиваемый код листается и с клавиатуры
+              tabIndex={0}
+              aria-label="Код примера"
+              className={cn("max-h-[32rem] overflow-auto bg-muted/40 p-4 font-mono text-[13px] leading-relaxed outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset", !codeOnly && "border-t")}
+            >
               <code>{code.trim()}</code>
             </pre>
           )}
@@ -199,7 +267,7 @@ export function Rules({ do: dos, dont }: { do: React.ReactNode[]; dont: React.Re
         </ul>
       </div>
       <div className="rounded-xl border bg-card p-5">
-        <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-destructive">
+        <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-warning">
           <XIcon className="size-4" /> Не делайте
         </div>
         <ul className="flex flex-col gap-2 text-sm">

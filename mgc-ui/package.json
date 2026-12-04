@@ -1,7 +1,7 @@
 {
   "name": "mgc-ui",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.14.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,7 +9,22 @@
     "lint": "eslint .",
     "format": "prettier --write \"**/*.{ts,tsx}\"",
     "typecheck": "tsc --noEmit",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:parity": "node scripts/check-parity.mjs",
+    "build:theme": "node scripts/build-theme.mjs",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
+    "test:e2e:report": "playwright show-report",
+    "build:tokens": "node scripts/build-tokens.mjs",
+    "build:lib": "node scripts/build-assets.mjs && node scripts/build-lib-entry.mjs && npm run build:tokens && vite build -c vite.lib.config.ts && node scripts/build-package.mjs",
+    "pack:lib": "npm run build:vue-examples && node scripts/publish-downloads.mjs",
+    "build:vue-examples": "npm run build:lib && npm run build --prefix packages/ui-vue && npm run build --prefix packages/ui-vue2 && node scripts/build-vue-examples.mjs",
+    "build:pages": "npm run pack:lib && tsc -b && vite build --base=/mgc-ui-kit/",
+    "changeset": "changeset",
+    "version-packages": "changeset version",
+    "release": "npm run build:vue-examples && changeset publish"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -18,7 +33,6 @@
     "@dnd-kit/utilities": "^3.2.2",
     "@fontsource-variable/ibm-plex-sans": "^5.3.0",
     "@fontsource/ibm-plex-mono": "^5.3.0",
-    "@tailwindcss/vite": "^4",
     "@tanstack/react-table": "^8.21.3",
     "class-variance-authority": "^0.7.1",
     "cmdk": "^1.1.1",
@@ -32,13 +46,15 @@
     "react-dom": "^19.3.1",
     "react-resizable-panels": "^4.25.0",
     "recharts": "^3.8.0",
-    "shadcn": "^4.23.1",
     "sonner": "^2.0.8",
-    "tailwindcss": "^4",
     "tw-animate-css": "^1.4.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@changesets/cli": "^3.1.0",
     "@eslint/js": "^10",
+    "@playwright/test": "^1.65.1",
+    "@tailwindcss/vite": "^4",
     "@types/node": "^24",
     "@types/react": "^19",
     "@types/react-dom": "^19",
@@ -49,8 +65,12 @@
     "globals": "^17",
     "prettier": "^3.10.1",
     "prettier-plugin-tailwindcss": "^0.8.1",
+    "shadcn": "^4.23.1",
+    "tailwindcss": "^4",
     "typescript": "~6.0.2",
     "typescript-eslint": "^8",
-    "vite": "^8"
+    "vite": "^8",
+    "vite-plugin-dts": "^5.1.2",
+    "vitest": "^5.1.2"
   }
 }

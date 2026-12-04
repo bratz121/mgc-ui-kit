@@ -5,6 +5,8 @@ import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
 
+import { mobile as mobileClasses } from "@/recipes/mobile"
+
 /*
  * Мобильные компоненты кита. Для телефонов и планшетов мастеров/наладчиков
  * и для сенсорных терминалов в цехе.
@@ -33,7 +35,7 @@ export function MobileHeader({
     <header
       data-slot="mobile-header"
       className={cn(
-        "sticky top-0 z-10 flex min-h-14 shrink-0 items-center gap-1 border-b bg-background/95 px-1 pt-[env(safe-area-inset-top)] backdrop-blur",
+        mobileClasses.header,
         !onBack && "pl-4",
         className
       )}
@@ -44,8 +46,8 @@ export function MobileHeader({
           <span className="sr-only">Назад</span>
         </Button>
       )}
-      <div className="flex min-w-0 flex-1 flex-col py-2">
-        <h1 className="truncate text-base leading-tight font-semibold">{title}</h1>
+      <div className={mobileClasses.headerText}>
+        <h1 className={mobileClasses.headerTitle}>{title}</h1>
         {subtitle && <p className="truncate text-xs text-muted-foreground">{subtitle}</p>}
       </div>
       {actions && <div className="flex items-center">{actions}</div>}
@@ -55,7 +57,7 @@ export function MobileHeader({
 
 /* ── Нижняя навигация ── */
 
-export type BottomNavItem = { id: string; label: string; icon: LucideIcon; badge?: number }
+export type BottomNavItem = { id: string; label: string; icon: LucideIcon; badge?: number; badgeTone?: "default" | "overdue" }
 
 export function BottomNav({
   items,
@@ -73,12 +75,12 @@ export function BottomNav({
       data-slot="bottom-nav"
       aria-label="Основная навигация"
       className={cn(
-        "sticky bottom-0 z-10 grid shrink-0 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur",
+        mobileClasses.bottomNav,
         className
       )}
       style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
     >
-      {items.map(({ id, label, icon: Icon, badge }) => {
+      {items.map(({ id, label, icon: Icon, badge, badgeTone }) => {
         const active = id === value
         return (
           <button
@@ -91,12 +93,13 @@ export function BottomNav({
               active && "font-medium text-foreground"
             )}
           >
-            {active && <span aria-hidden className="absolute inset-x-5 top-0 h-0.5 rounded-b-full bg-module-strong" />}
+            {active && <span aria-hidden className="absolute inset-x-5 top-0 h-0.5 rounded-b-full bg-module-accent" />}
             <span className="relative">
               <Icon className="size-[22px]" strokeWidth={active ? 2.2 : 1.8} />
               {badge ? (
-                <span className="absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-semibold text-brand-foreground tabular-nums">
+                <span className={cn("absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold tabular-nums", badgeTone === "overdue" ? "bg-destructive text-destructive-foreground" : "bg-primary text-primary-foreground")}>
                   {badge > 99 ? "99+" : badge}
+                  {badgeTone === "overdue" && <span className="sr-only"> просрочено</span>}
                 </span>
               ) : null}
             </span>

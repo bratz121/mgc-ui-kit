@@ -105,7 +105,7 @@ function useLucide() {
   const [mod, setMod] = React.useState<IconMap | null>(null)
   React.useEffect(() => {
     let alive = true
-    import("lucide-react").then((m) => {
+    import("../lucide-all").then((m) => {
       if (!alive) return
       // Полный словарь + алиасы (Trash2, TriangleAlert и т.п. в v1 — алиасы).
       const all: IconMap = { ...(m.icons as IconMap) }

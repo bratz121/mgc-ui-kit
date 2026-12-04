@@ -1,8 +1,23 @@
+import type * as React from "react"
+import {
+  CircleCheckIcon,
+  CirclePlayIcon,
+  CirclePlusIcon,
+  CircleStopIcon,
+  CircleSlashIcon,
+  HourglassIcon,
+} from "lucide-react"
+import { cn } from "cn"
+
 import { Badge } from "@/components/ui/badge"
+
+import { statusBadge } from "@/recipes/status-badge"
 
 /*
  * Единый словарь статусов для внутренних систем.
- * Статус всегда = точка + текст, цвет никогда не единственный носитель смысла.
+ * У каждого статуса своя ФОРМА значка + цвет + текст: статусы различимы без цвета
+ * (дальтонизм, засвеченный монитор в цеху, чёрно-белая печать).
+ * «Отменена» — приглушённая: без заливки, пунктир, текст зачёркнут — уже не требует внимания.
  * Спецификация: docs/03-components.md → StatusBadge.
  */
 export type Status =
@@ -13,23 +28,33 @@ export type Status =
   | "stopped"
   | "cancelled"
 
-const STATUS: Record<
-  Status,
-  { label: string; variant: "info" | "warning" | "success" | "destructive" | "secondary" }
-> = {
-  new: { label: "Новая", variant: "info" },
-  in_progress: { label: "В работе", variant: "warning" },
-  waiting: { label: "Ожидание", variant: "secondary" },
-  done: { label: "Выполнена", variant: "success" },
-  stopped: { label: "Остановка", variant: "destructive" },
-  cancelled: { label: "Отменена", variant: "secondary" },
+type StatusDef = {
+  label: string
+  variant: "info" | "warning" | "success" | "destructive" | "secondary" | "outline"
+  icon: React.ComponentType<{ className?: string }>
+  className?: string
 }
 
-export function StatusBadge({ status, label }: { status: Status; label?: string }) {
+const STATUS: Record<Status, StatusDef> = {
+  new: { label: "Новая", variant: "info", icon: CirclePlusIcon },
+  in_progress: { label: "В работе", variant: "warning", icon: CirclePlayIcon },
+  waiting: { label: "Ожидание", variant: "secondary", icon: HourglassIcon },
+  done: { label: "Выполнена", variant: "success", icon: CircleCheckIcon },
+  stopped: { label: "Остановка", variant: "destructive", icon: CircleStopIcon },
+  cancelled: {
+    label: "Отменена",
+    variant: "outline",
+    icon: CircleSlashIcon,
+    className: statusBadge.cancelled,
+  },
+}
+
+export function StatusBadge({ status, label, className }: { status: Status; label?: string; className?: string }) {
   const s = STATUS[status]
+  const Icon = s.icon
   return (
-    <Badge variant={s.variant}>
-      <span aria-hidden className="size-1.5 rounded-full bg-current" />
+    <Badge variant={s.variant} className={cn(s.className, className)}>
+      <Icon aria-hidden data-icon="inline-start" />
       {label ?? s.label}
     </Badge>
   )
@@ -37,5 +62,6 @@ export function StatusBadge({ status, label }: { status: Status; label?: string 
 
 export const STATUS_LIST = Object.entries(STATUS).map(([key, v]) => ({
   key: key as Status,
-  ...v,
+  label: v.label,
+  variant: v.variant,
 }))

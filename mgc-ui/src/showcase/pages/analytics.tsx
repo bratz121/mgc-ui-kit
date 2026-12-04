@@ -15,6 +15,8 @@ import {
   ReferenceLine,
   XAxis,
   YAxis,
+  ComposedChart,
+  Scatter,
 } from "recharts"
 import { cn } from "cn"
 
@@ -35,6 +37,7 @@ import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/componen
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { DocPage, DocSection, Example, PropsTable, Rules } from "../doc"
 import { BAR_MAX, BAR_RADIUS } from "./charts"
+import { niceTicks, PlanTick } from "@/components/mgc/chart-kit"
 
 const axis = { tickLine: false, axisLine: false } as const
 const nf = (n: number) => n.toLocaleString("ru-RU")
@@ -276,12 +279,13 @@ function ZoomableSeries() {
           >
             <CartesianGrid vertical={false} />
             <XAxis dataKey="date" {...axis} minTickGap={24} />
-            <YAxis {...axis} width={36} domain={[40, 100]} tickFormatter={(v) => `${v}%`} />
-            <ReferenceLine y={85} stroke="var(--muted-foreground)" label={{ value: "Цель 85%", position: "insideTopRight", fill: "var(--muted-foreground)", fontSize: 11 }} />
+            <YAxis {...axis} width={48} domain={[40, 100]} ticks={[40, 60, 80, 100]} tickFormatter={(v) => `${v}%`} />
+            <ReferenceArea y1={40} y2={85} fill="var(--warning)" fillOpacity={0.06} ifOverflow="hidden" />
+            <ReferenceLine y={85} stroke="var(--warning)" strokeOpacity={0.6} strokeDasharray="4 3" label={{ value: "Цель 85%", position: "insideTopRight", fill: "var(--muted-foreground)", fontSize: 12 }} />
             <ChartTooltip content={<ChartTooltipContent indicator="line" />} />
             {LINES.map((l) =>
               vis.hidden.has(l.key) ? null : (
-                <Line key={l.key} dataKey={l.key} type="monotone" stroke={`var(--color-${l.key})`} strokeWidth={2} strokeOpacity={vis.opacity(l.key)}
+                <Line key={l.key} dataKey={l.key} type="linear" stroke={`var(--color-${l.key})`} strokeWidth={2} strokeOpacity={vis.opacity(l.key)}
                   dot={span <= 14 ? { r: 3, strokeWidth: 2, stroke: "var(--card)", fill: `var(--color-${l.key})` } : false}
                   activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--card)" }} isAnimationActive={false} />
               )
@@ -342,32 +346,35 @@ const OUTPUT_BY_AREA = [
 function ScalableChart() {
   const [ref, w] = useWidth<HTMLDivElement>()
   const narrow = w > 0 && w < 420
-  const config = { fact: { label: "Факт", color: "var(--chart-1)" }, plan: { label: "План", color: "var(--chart-4)" } } satisfies ChartConfig
+  const config = { fact: { label: "Факт", color: "var(--chart-1)" }, plan: { label: "План", color: "var(--foreground)" } } satisfies ChartConfig
   const vis = useSeriesVisibility(["fact", "plan"])
+  const ticks = niceTicks(Math.max(...OUTPUT_BY_AREA.flatMap((d) => [d.plan, d.fact])), 5)
   return (
     <div ref={ref} className="flex h-full flex-col gap-2 p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <span className="font-medium">Выпуск по участкам, шт</span>
         <span className="font-mono text-xs text-muted-foreground tabular-nums">{w}px · {narrow ? "горизонтальные столбцы" : "колонки"}</span>
       </div>
-      <InteractiveLegend items={[{ key: "fact", label: "Факт", color: "var(--chart-1)" }, { key: "plan", label: "План", color: "var(--chart-4)" }]} hidden={vis.hidden} onToggle={vis.toggle} onOnly={vis.only} onHover={vis.setHover} onReset={vis.reset} />
+      <InteractiveLegend items={[{ key: "fact", label: "Факт", color: "var(--chart-1)" }, { key: "plan", label: "План (засечка)", color: "var(--foreground)" }]} hidden={vis.hidden} onToggle={vis.toggle} onOnly={vis.only} onHover={vis.setHover} onReset={vis.reset} />
       <ChartContainer config={config} className="aspect-auto min-h-0 w-full flex-1">
         {narrow ? (
-          <BarChart data={OUTPUT_BY_AREA} layout="vertical" accessibilityLayer barGap={2}>
+          <ComposedChart data={OUTPUT_BY_AREA} layout="vertical" accessibilityLayer>
             <CartesianGrid horizontal={false} />
-            <XAxis type="number" hide />
+            <XAxis type="number" hide domain={[0, ticks.at(-1)!]} />
             <YAxis type="category" dataKey="area" {...axis} width={96} tick={{ fontSize: 11 }} tickFormatter={(v: string) => (v.length > 14 ? v.slice(0, 13) + "…" : v)} />
             <ChartTooltip cursor={{ fill: "var(--muted)" }} content={<ChartTooltipContent />} />
-            {(["fact", "plan"] as const).map((k) => !vis.hidden.has(k) && <Bar key={k} dataKey={k} fill={`var(--color-${k})`} radius={[0, 4, 4, 0]} maxBarSize={14} fillOpacity={vis.opacity(k)} />)}
-          </BarChart>
+            {!vis.hidden.has("fact") && <Bar dataKey="fact" fill="var(--color-fact)" radius={[0, 4, 4, 0]} maxBarSize={18} fillOpacity={vis.opacity("fact")} />}
+            {!vis.hidden.has("plan") && <Scatter dataKey="plan" fill="var(--color-plan)" shape={<PlanTick vertical size={24} />} fillOpacity={vis.opacity("plan")} />}
+          </ComposedChart>
         ) : (
-          <BarChart data={OUTPUT_BY_AREA} accessibilityLayer barGap={2}>
+          <ComposedChart data={OUTPUT_BY_AREA} accessibilityLayer>
             <CartesianGrid vertical={false} />
             <XAxis dataKey="area" {...axis} interval={0} tick={{ fontSize: 11 }} tickFormatter={(v: string) => (w < 640 ? v.split(" ").slice(-1)[0] : v)} />
-            <YAxis {...axis} width={44} tickFormatter={nf} />
+            <YAxis {...axis} width={48} tickFormatter={nf} ticks={ticks} domain={[0, ticks.at(-1)!]} />
             <ChartTooltip cursor={{ fill: "var(--muted)" }} content={<ChartTooltipContent />} />
-            {(["fact", "plan"] as const).map((k) => !vis.hidden.has(k) && <Bar key={k} dataKey={k} fill={`var(--color-${k})`} radius={BAR_RADIUS} maxBarSize={BAR_MAX} fillOpacity={vis.opacity(k)} />)}
-          </BarChart>
+            {!vis.hidden.has("fact") && <Bar dataKey="fact" fill="var(--color-fact)" radius={BAR_RADIUS} maxBarSize={36} fillOpacity={vis.opacity("fact")} />}
+            {!vis.hidden.has("plan") && <Scatter dataKey="plan" fill="var(--color-plan)" shape={<PlanTick size={40} />} fillOpacity={vis.opacity("plan")} />}
+          </ComposedChart>
         )}
       </ChartContainer>
     </div>
