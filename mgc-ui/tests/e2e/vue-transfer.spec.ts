@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright"
 import { expect, test, type Page } from "@playwright/test"
-import { collectErrors } from "./helpers"
+import { collectErrors, waitForVue } from "./helpers"
 
 type Framework = "vue3" | "vue2"
 const pages = {
@@ -21,6 +21,7 @@ async function open(page: Page, framework: Framework, route: Route, theme = "lig
     localStorage.setItem("mgc-ui-module", "platform")
   }, { framework, theme })
   await page.goto("/#" + route)
+  await waitForVue(page)
   await expect(page.getByText("компоненты — из", { exact: false })).toBeVisible()
 }
 test.use({ actionTimeout: 7_000 })
@@ -33,6 +34,7 @@ for (const framework of ["vue3", "vue2"] as const) {
       for (const [route, ids] of Object.entries(pages) as [Route, readonly string[]][]) {
         if (first) { await open(page, framework, route); first = false }
         else await page.goto("/#" + route)
+        await waitForVue(page)
         for (const id of ids) {
           await expect(example(page, route, id).locator("button, input, figure, table").first()).toBeAttached({ timeout: 15_000 })
         }
@@ -205,6 +207,7 @@ for (const framework of ["vue3", "vue2"] as const) {
           else {
             // Новый запрос: hash-only переход не применяет init script.
             await page.goto("/?theme=dark#" + route)
+            await waitForVue(page)
           }
           const host = example(page, route, target)
           await expect(host.getByRole("button").first()).toBeVisible()

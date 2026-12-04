@@ -24,15 +24,36 @@ export async function openPage(page: Page, id: string, theme: Theme = "light") {
   await page.goto(`/#${id}`)
   await page.locator("main").first().waitFor()
   await page.waitForLoadState("networkidle")
+  await waitForVue(page)
   // анимации Recharts и появления страницы
   await page.waitForTimeout(700)
+}
+
+/**
+ * В режиме Vue дождаться, пока смонтируются все примеры страницы (VueMount ставит data-vue-ready).
+ * Сборка примеров грузится и монтируется асинхронно; под нагрузкой параллельных браузеров это дольше
+ * обычных 5 секунд ожидания — без этого шага тесты Vue падали случайно. В режиме React и на странице без примеров — сразу.
+ */
+export async function waitForVue(page: Page, timeout = 30_000) {
+  await page.waitForFunction(
+    () => {
+      if (!/^vue/.test(localStorage.getItem("mgc-ui-framework") ?? "")) return true
+      // пример упал — ждать нечего, ошибку покажет проверка теста
+      if (document.querySelector("main")?.textContent?.includes("Пример не запустился")) return true
+      if (document.querySelector('[aria-label="Пример загружается"]')) return false
+      return [...document.querySelectorAll("[data-vue-example]")].every((e) => e.hasAttribute("data-vue-ready"))
+    },
+    null,
+    { timeout }
+  )
 }
 
 /** Собирать ошибки консоли и страницы. */
 export function collectErrors(page: Page) {
   const errors: string[] = []
   page.on("console", (m) => {
-    if (m.type() === "error") errors.push(m.text())
+    // смена сети в Windows посреди теста (ERR_NETWORK_CHANGED) — не ошибка витрины
+    if (m.type() === "error" && !m.text().includes("net::ERR_NETWORK_CHANGED")) errors.push(m.text())
   })
   page.on("pageerror", (e) => errors.push(String(e)))
   return errors

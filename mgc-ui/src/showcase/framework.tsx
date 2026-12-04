@@ -184,8 +184,10 @@ function VueMount({ id, runtime }: { id: string; runtime: VueRuntime }) {
     runtime
       .mount(id, el)
       .then((s) => {
-        if (cancelled) s()
-        else stop = s
+        if (cancelled) return s()
+        stop = s
+        // признак для автотестов: пример смонтирован, его можно проверять
+        host.setAttribute("data-vue-ready", "")
       })
       .catch((e: unknown) => {
         console.error(e)
@@ -195,6 +197,7 @@ function VueMount({ id, runtime }: { id: string; runtime: VueRuntime }) {
       cancelled = true
       stop?.()
       el.remove()
+      host.removeAttribute("data-vue-ready")
     }
   }, [id, runtime])
   return (
