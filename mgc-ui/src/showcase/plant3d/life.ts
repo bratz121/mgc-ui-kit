@@ -92,12 +92,13 @@ function box(w: number, h: number, d: number, m: THREE.Material, x = 0, y = 0, z
   return b
 }
 
-function makeFork() {
+function makeFork(seed: number) {
   const g = new THREE.Group()
   const yel = M("#f0b419", { roughness: 0.45 })
   const dk = M("#2a2c31")
   const blk = M("#151515", { roughness: 0.9 })
   g.add(box(16, 8, 12, yel, 0, 6, 0), box(6, 9, 12, dk, -9, 6.5, 0)) // корпус, противовес
+  g.add(box(4, 1.2, 1.2, dk, 2.6, 13.6, 0), driver(seed)) // руль и водитель
   for (const [x, z] of [[-4, -5], [-4, 5], [5, -5], [5, 5]]) g.add(box(1, 10, 1, dk, x, 15, z)) // стойки кабины
   g.add(box(11, 1, 12, dk, 0.5, 20, 0)) // крыша
   for (const [x, z] of [[-6, -6.5], [-6, 6.5], [6, -6.5], [6, 6.5]]) {
@@ -125,24 +126,84 @@ function makeFork() {
   return { g, car, beacon, head }
 }
 
+/*
+ * Человек: таз → ноги на шарнире бедра (ботинки), верх на шарнире поясницы — красно-серая куртка (форма завода:
+ * красный корпус, серые кокетка и рукава, световозвращающая полоса), руки на шарнире плеча (перчатки), голова, очки,
+ * каска с козырьком. Роль видна по каске. Формы общие у всех людей — instancer.ts рисует каждую одним вызовом.
+ */
+const JACKET = "#c8312f"
+const JACKET_GREY = "#5d636b"
+/** Роль по номеру человека и цвет каски: белая — мастер, жёлтая — наладчик, оранжевая — оператор. */
+export const roleOf = (seed: number): keyof typeof HELMET => (hash(seed) < 0.55 ? "operator" : hash(seed + 1) < 0.5 ? "master" : "setter")
+const HELMET = { operator: "#f08a24", master: "#f4f4f0", setter: "#f3c21a" } as const
+const G = {
+  leg: new THREE.BoxGeometry(2, 6.2, 2),
+  boot: new THREE.BoxGeometry(3, 1.2, 2.2),
+  pelvis: new THREE.BoxGeometry(2.6, 1.8, 4.6),
+  torso: new THREE.CylinderGeometry(2.5, 2.05, 6, 10),
+  stripe: new THREE.CylinderGeometry(2.38, 2.3, 0.55, 10),
+  yoke: new THREE.CylinderGeometry(2.56, 2.44, 1.7, 10),
+  arm: new THREE.CapsuleGeometry(0.8, 4, 3, 8),
+  hand: new THREE.SphereGeometry(0.85, 8, 6),
+  head: new THREE.SphereGeometry(1.75, 14, 10),
+  helmet: new THREE.SphereGeometry(2.05, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+  brim: new THREE.CylinderGeometry(2.3, 2.3, 0.25, 14),
+  glasses: new THREE.BoxGeometry(0.4, 0.55, 2.6),
+}
+const part = (geo: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0) => {
+  const o = new THREE.Mesh(geo, m)
+  o.position.set(x, y, z)
+  return o
+}
+
+/** Верх фигуры (от поясницы): куртка, руки, голова, каска. Общий у пешего человека и водителя погрузчика. */
+function upperBody(seed: number) {
+  const upper = new THREE.Group()
+  const skin = M(hash(seed + 5) < 0.5 ? "#d9a27e" : "#c58b66")
+  const hat = M(HELMET[roleOf(seed)])
+  const grey = M(JACKET_GREY)
+  const reflect = M("#e9edf0", { roughness: 0.3 })
+  const glove = M("#4a4f57")
+  upper.add(part(G.torso, M(JACKET), 0, 3, 0), part(G.yoke, grey, 0, 5, 0), part(G.stripe, reflect, 0, 2.2, 0))
+  upper.add(part(G.head, skin, 0, 7.7, 0), part(G.glasses, M("#1d2026"), 1.5, 7.8, 0))
+  upper.add(part(G.helmet, hat, 0, 8.1, 0), part(G.brim, hat, 0.55, 8.15, 0))
+  const arms = [-1, 1].map((side) => {
+    const arm = new THREE.Group()
+    arm.position.set(0, 5.4, side * 2.95)
+    arm.add(part(G.arm, grey, 0, -2.4, 0), part(G.hand, glove, 0, -5, 0))
+    upper.add(arm)
+    return arm
+  })
+  return { upper, arms }
+}
+
 function makeWorker(seed: number) {
   const g = new THREE.Group()
   const body = new THREE.Group()
-  const vest = hash(seed) < 0.55 ? "#ff7a1a" : hash(seed + 1) < 0.5 ? "#2f5fb3" : "#3a3d44"
-  const legs = M("#23262d")
-  const skin = M("#d9a27e")
-  const hat = M(hash(seed + 2) < 0.6 ? "#f4f4f0" : "#f3c21a", { roughness: 0.35 })
-  const lL = box(2.2, 7, 2.2, legs, 0, 3.5, -1.4)
-  const lR = box(2.2, 7, 2.2, legs, 0, 3.5, 1.4)
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(2.6, 4.5, 4, 10), M(vest))
-  torso.position.y = 10.5
-  const head = new THREE.Mesh(new THREE.SphereGeometry(1.9, 14, 10), skin)
-  head.position.y = 15.6
-  const cap = new THREE.Mesh(new THREE.SphereGeometry(2.2, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), hat)
-  cap.position.y = 16.1
-  body.add(lL, lR, torso, head, cap)
+  const pants = M(hash(seed + 6) < 0.5 ? "#23262d" : "#2c3440")
+  const boot = M("#16181c")
+  const legs = [-1, 1].map((side) => {
+    const leg = new THREE.Group()
+    leg.position.set(0, 7.4, side * 1.25)
+    leg.add(part(G.leg, pants, 0, -3.1, 0), part(G.boot, boot, 0.45, -6.8, 0))
+    body.add(leg)
+    return leg
+  })
+  body.add(part(G.pelvis, pants, 0, 7.4, 0))
+  const { upper, arms } = upperBody(seed)
+  upper.position.y = 7.6
+  body.add(upper)
   g.add(body)
-  return { g, body, lL, lR, torso }
+  return { g, body, legs, arms, upper }
+}
+
+/** Водитель в кабине погрузчика: сидит, руки на руле. */
+function driver(seed: number) {
+  const { upper, arms } = upperBody(seed)
+  upper.position.set(-1.5, 9.6, 0)
+  upper.scale.setScalar(0.9)
+  for (const a of arms) a.rotation.z = 1.05
+  return upper
 }
 
 function makeAGV() {
@@ -174,7 +235,7 @@ export function buildLife(parent: THREE.Object3D, A: Agents): Life {
   parent.add(root)
   const L: Life = { root, forks: [], ppl: [], agv: [], andon: [] }
   A.fork.forEach((r, i) => {
-    const f = makeFork()
+    const f = makeFork(i + 31)
     f.g.scale.setScalar(1.3)
     f.g.userData = { kind: "fork", n: i }
     root.add(f.g)
@@ -183,8 +244,7 @@ export function buildLife(parent: THREE.Object3D, A: Agents): Life {
   A.ppl.forEach((r, i) => {
     const w = makeWorker(r.seed)
     w.g.scale.setScalar(1.45)
-    // роль — по цвету жилета (makeWorker): оранжевый — оператор, синий — мастер, серый — наладчик
-    w.g.userData = { kind: "worker", n: i, role: hash(r.seed) < 0.55 ? "operator" : hash(r.seed + 1) < 0.5 ? "master" : "setter" }
+    w.g.userData = { kind: "worker", n: i, role: roleOf(r.seed) } // роль видна по цвету каски
     root.add(w.g)
     L.ppl.push({ ...w, tr: new Track(r.pts, r.stops, 11 + 4 * hash(r.seed), 2.5 + 3 * hash(r.seed + 3), hash(r.seed + 4)), seed: r.seed })
   })
@@ -232,18 +292,26 @@ export function lifeAt(L: Life, t: number, night: number) {
     const st = w.tr.state(t)
     const p = w.tr.at(st.s, pos)
     w.g.position.set(p.x, 0, p.y)
+    const [lL, lR] = w.legs
+    const [aL, aR] = w.arms
     if (st.moving) {
       const ph = (st.s / 6) * Math.PI
+      const sw = Math.sin(ph)
       w.g.rotation.y = w.tr.heading(st.s)
-      w.lL.rotation.z = 0.5 * Math.sin(ph)
-      w.lR.rotation.z = -0.5 * Math.sin(ph)
-      w.body.position.y = 0.5 * Math.abs(Math.sin(ph))
-      w.torso.rotation.z = 0
+      lL.rotation.z = 0.5 * sw
+      lR.rotation.z = -0.5 * sw
+      aL.rotation.z = -0.4 * sw // руки — навстречу ногам
+      aR.rotation.z = 0.4 * sw
+      w.body.position.y = 0.45 * Math.abs(Math.cos(ph))
+      w.upper.rotation.z = -0.05
     } else {
-      // работает у станка: наклоняется вперёд и обратно
-      w.lL.rotation.z = w.lR.rotation.z = 0
+      // работает у станка: наклоняется, руки тянутся к пульту и что-то делают
+      const k = Math.max(0, Math.sin(t * 2.1 + w.seed))
+      lL.rotation.z = lR.rotation.z = 0
       w.body.position.y = 0
-      w.torso.rotation.z = -0.18 - 0.12 * Math.max(0, Math.sin(t * 2.1 + w.seed))
+      w.upper.rotation.z = -0.16 - 0.1 * k
+      aL.rotation.z = 0.95 + 0.25 * Math.sin(t * 3.3 + w.seed)
+      aR.rotation.z = 0.95 + 0.25 * Math.sin(t * 3.3 + w.seed + 1.7)
     }
   }
   for (const a of L.agv) {

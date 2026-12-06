@@ -58,3 +58,28 @@ test("клавиатура, ночь и покой без лишних кадр�
   await expect(page.getByRole("switch", { name: "Ночь" })).toBeChecked()
   await expect.poll(async () => (await shot(page)).equals(before), { timeout: 20_000 }).toBe(false)
 })
+
+test("состояние станков, экскурсия и полёт на WASD", async ({ page }) => {
+  const errors = collectErrors(page)
+  await page.emulateMedia({ reducedMotion: "reduce" }) // без вступительного пролёта
+  await openPage(page, "layout-3d")
+  await expect(stage(page)).toHaveAttribute("data-status", "ready", { timeout: 60_000 })
+
+  await page.getByRole("switch", { name: "Состояние станков" }).click()
+  await expect(stage(page).getByText("Поток продукции")).toBeVisible()
+  await expect(stage(page).getByText(/^(Простой|Вызов мастера) · \d+ мин$/).first()).toBeVisible()
+
+  await page.getByRole("button", { name: "Экскурсия" }).click()
+  await expect(stage(page).getByText(/Экскурсия · 1 из \d/)).toBeVisible()
+  await page.getByRole("button", { name: "Остановить экскурсию" }).click()
+  await expect(stage(page).getByText(/Экскурсия · 1 из \d/)).toBeHidden()
+
+  // W — вперёд туда, куда смотрит камера
+  const before = await shot(page)
+  await stage(page).focus()
+  await page.keyboard.down("KeyW")
+  await page.waitForTimeout(500)
+  await page.keyboard.up("KeyW")
+  await expect.poll(async () => (await shot(page)).equals(before), { timeout: 20_000 }).toBe(false)
+  expect(errors).toEqual([])
+})

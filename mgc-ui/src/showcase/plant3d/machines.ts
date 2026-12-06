@@ -6,11 +6,12 @@
  * сводит в два-три вызова отрисовки, а тени от него, как и от цеха, считаются один раз.
  *
  * Расстановка — по плану цеха (пиксели плана 1920×1080, как в agents.json): где на плане стоит станок,
- * там стоит модель. Карта высот под ними сплющивается в пол (scene.ts, flattenMachines).
+ * там стоит модель. Карта высот под ними сплющивается в пол (ground.ts).
  */
 import * as THREE from "three"
 
 import { MACHINE_INFO, type MachineType } from "./data"
+import { fract, hash } from "./util"
 
 export type { MachineType }
 
@@ -181,25 +182,82 @@ const mat = (c: string) => {
   if (!m) materials.set(c, (m = new THREE.MeshLambertMaterial({ color: c })))
   return m
 }
-const fract = (x: number) => x - Math.floor(x)
-const hash = (n: number) => fract(Math.sin(n * 91.7 + 3.1) * 43758.5453)
+
+const glows = new Map<string, THREE.MeshBasicMaterial>()
+/** Свечение: аддитивный материал без записи глубины — instancer переносит его яркость в цвет экземпляра. */
+const glow = (c: string) => {
+  let m = glows.get(c)
+  if (!m) glows.set(c, (m = new THREE.MeshBasicMaterial({ color: c, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })))
+  return m
+}
 
 type Part = (color: string, x: number, y: number, z: number, sx: number, sy: number, sz: number, rx?: number, rz?: number) => THREE.Mesh
 function parts(g: THREE.Group) {
-  const add = (geo: THREE.BufferGeometry) => (color: string, x: number, y: number, z: number, sx: number, sy: number, sz: number, rx = 0, rz = 0) => {
-    const m = new THREE.Mesh(geo, mat(color))
+  const add = (geo: THREE.BufferGeometry, lit = true) => (color: string, x: number, y: number, z: number, sx: number, sy: number, sz: number, rx = 0, rz = 0) => {
+    const m = new THREE.Mesh(geo, lit ? mat(color) : glow(color))
     m.position.set(x, y, z)
     m.scale.set(sx, sy, sz)
     m.rotation.set(rx, 0, rz)
     g.add(m)
     return m
   }
-  return { box: add(BOX) as Part, cyl: add(CYL) as Part }
+  return { box: add(BOX) as Part, cyl: add(CYL) as Part, glow: add(BOX, false) as Part }
 }
 
-/** Модель в локальных координатах: x — ширина, z — глубина (лицом к +z), y — вверх. Возвращает высоту колонны. */
-function model(type: MachineType, g: THREE.Group, w: number, d: number, seed: number): number {
+/**
+ * Подвижная часть станка: функция времени. t идёт, только пока включена «Жизнь цеха»;
+ * live — показывать ли вспышки сварки (без движения они выглядели бы застывшими).
+ */
+export type Anim = (t: number, live: boolean) => void
+
+/** Рука сварочного робота: колонна → плечо → локоть → горелка; в точке сварки — вспышка и искры. */
+function robotArm(rig: THREE.Group, anim: Anim[], x: number, z: number, dir: number, s: number) {
+  const base = new THREE.Group()
+  base.position.set(x, 2, z)
+  base.rotation.y = dir
+  rig.add(base)
+  const turret = new THREE.Group()
+  base.add(turret)
+  parts(turret).cyl(C.orange, 0, 0, 0, 7, 6, 7)
+  const shoulder = new THREE.Group()
+  shoulder.position.y = 6
+  turret.add(shoulder)
+  parts(shoulder).box(C.orange, 0, 0, 0, 3.2, 14, 3.2)
+  const elbow = new THREE.Group()
+  elbow.position.y = 14
+  shoulder.add(elbow)
+  const e = parts(elbow)
+  e.box(C.orange, 6.5, -1.5, 0, 13, 3, 3)
+  e.box(C.dark, 13, -7, 0, 1.4, 6, 1.4)
+  const flash = e.glow("#ffa640", 13, -9, 0, 3, 3, 3)
+  const sparks = [0, 1, 2, 3, 4].map(() => e.glow("#fff0b8", 13, -9, 0, 0.6, 0.6, 0.6))
+  anim.push((t, live) => {
+    const p = t * 0.9 + s * 6.3
+    turret.rotation.y = 0.5 * Math.sin(p * 0.45)
+    shoulder.rotation.z = -0.5 + 0.16 * Math.sin(p)
+    elbow.rotation.z = 0.3 + 0.18 * Math.sin(p + 1.3)
+    // варит, пока рука медленно идёт по шву; между швами — гаснет
+    const weld = live && Math.sin(p * 1.6) > 0.1
+    flash.visible = weld
+    const f = Math.floor(t * 18)
+    flash.scale.setScalar(weld ? 2.2 + 2.2 * hash(f + s) : 1)
+    sparks.forEach((sp, i) => {
+      sp.visible = weld
+      if (!weld) return
+      const a = hash(f * 3 + i * 7 + s) * Math.PI * 2
+      const r = 1.5 + 4 * hash(f * 5 + i * 3 + s)
+      sp.position.set(13 + Math.cos(a) * r, -9 + 3 * hash(f + i + s), Math.sin(a) * r)
+    })
+  })
+}
+
+/**
+ * Модель в локальных координатах: x — ширина, z — глубина (лицом к +z), y — вверх. Возвращает высоту колонны.
+ * Неподвижное — в g (тени один раз), подвижное — в rig (тот же поворот и место) с функцией движения в anim.
+ */
+function model(type: MachineType, g: THREE.Group, w: number, d: number, seed: number, rig: THREE.Group, anim: Anim[]): number {
   const { box, cyl } = parts(g)
+  const r = parts(rig)
   switch (type) {
     case "cnc": {
       const h = 22 + Math.min(10, w / 6)
@@ -244,16 +302,12 @@ function model(type: MachineType, g: THREE.Group, w: number, d: number, seed: nu
       const rx = -w * 0.18
       const rz = -d * 0.12
       cyl(C.graphite, rx, 0, rz, 10, 2, 10)
-      cyl(C.orange, rx, 2, rz, 7, 6, 7)
-      box(C.orange, rx + 2, 7, rz, 3.2, 14, 3.2, 0, -0.45)
-      box(C.orange, rx + 10, 18, rz, 13, 3, 3, 0, -0.15)
-      box(C.dark, rx + 16, 13, rz, 1.4, 6, 1.4)
+      robotArm(rig, anim, rx, rz, 0, seed)
       if (w > 80) {
-        const sx = w * 0.36
+        // второй робот напротив — варят одну деталь с двух сторон
+        const sx = w * 0.42
         cyl(C.graphite, sx, 0, rz, 9, 2, 9)
-        cyl(C.orange, sx, 2, rz, 6, 6, 6)
-        box(C.orange, sx - 2, 7, rz, 3, 13, 3, 0, 0.45)
-        box(C.orange, sx - 9, 17, rz, 12, 2.8, 2.8, 0, 0.15)
+        robotArm(rig, anim, sx, rz, Math.PI, seed + 0.37)
       }
       // шкаф управления робота
       box(C.blue, w / 2 - 5, 0, -d / 2 + 4.5, 7, 17, 5)
@@ -267,7 +321,14 @@ function model(type: MachineType, g: THREE.Group, w: number, d: number, seed: nu
       box(C.blue, -w * 0.38, 0, 0, w * 0.2, h, dd)
       box(C.blue, w * 0.38, 0, 0, w * 0.2, h, dd)
       box(C.blue, 0, h - 8, 0, w, 8, dd)
-      box(C.steel, 0, h - 17, 0, w * 0.54, 9, dd * 0.7)
+      // ползун ходит вниз-вверх: короткий удар, пауза на перекладку заготовки
+      const ram = r.box(C.steel, 0, h - 17, 0, w * 0.54, 9, dd * 0.7)
+      const travel = h - 28.5
+      anim.push((t) => {
+        const c = fract(t * 0.55 + seed * 0.37)
+        const down = c < 0.12 ? c / 0.12 : c < 0.3 ? 1 - (c - 0.12) / 0.18 : 0
+        ram.position.y = h - 17 - travel * down * down
+      })
       box(C.steel, 0, 9, 0, w * 0.54, 2, dd * 0.7)
       box(C.dark, w / 2 + 1.5, 10, d * 0.2, 3, 10, 4)
       box(C.yellow, 0, 0, d / 2 - 1, w * 0.9, 0.6, 2)
@@ -353,8 +414,15 @@ function model(type: MachineType, g: THREE.Group, w: number, d: number, seed: nu
       for (let i = 0; i < legs; i++) box(C.graphite, -w / 2 + 2 + (i * (w - 4)) / (legs - 1), 0, 0, 1.2, 7, d * 0.9)
       box(C.steel, 0, 7, 0, w, 1.6, d)
       box(C.dark, 0, 8.6, 0, w - 1, 0.4, d * 0.8)
+      // коробки едут по ленте и по кругу возвращаются в начало
       const n = Math.floor(w / 26)
-      for (let i = 0; i < n; i++) box(C.carton, -w / 2 + (i + 0.5) * (w / n), 9, 0, Math.min(8, d * 0.7), 5, d * 0.6)
+      const boxes = Array.from({ length: n }, () => r.box(C.carton, 0, 9, 0, Math.min(8, d * 0.7), 5, d * 0.6))
+      if (n)
+        anim.push((t) => {
+          boxes.forEach((b, i) => {
+            b.position.x = -w / 2 + 4 + fract(i / n + (t * 9) / w + seed * 0.13) * (w - 8)
+          })
+        })
       return 0
     }
     case "cabinet": {
@@ -387,25 +455,38 @@ export type Machine = {
   andon: [number, number, number] | null
   /** Радиус кольца выделения. */
   size: number
+  /** Ширина и глубина на плане (для пятна состояния под станком). */
+  w: number
+  d: number
 }
 
-/** Все станки — в root (их рисует instancer). Плюс платформа под ёмкостями. */
-export function buildMachines(root: THREE.Object3D): Machine[] {
+/**
+ * Все станки: неподвижное — в root, подвижное (руки роботов, ползуны прессов, коробки на конвейерах, мостовой кран) —
+ * в rigRoot. Их рисуют два instancer: первый один раз и с тенями, второй — каждый кадр «живого цеха».
+ * Плюс платформа под ёмкостями и оборудование крыш.
+ */
+export function buildMachines(root: THREE.Object3D, rigRoot: THREE.Object3D) {
   const out: Machine[] = []
+  const anim: Anim[] = []
   MACHINE_SPOTS.forEach(([type, x, y, w, d, rot = 0], n) => {
     const g = new THREE.Group()
     g.position.set(x - 960, 0, y - 540)
     g.rotation.y = THREE.MathUtils.degToRad(rot)
     g.userData = { kind: "machine", n }
-    const h = model(type, g, w, d, n + 1)
+    const rig = new THREE.Group()
+    rig.position.copy(g.position)
+    rig.rotation.copy(g.rotation)
+    rig.userData = { kind: "machine", n }
+    const h = model(type, g, w, d, n + 1, rig, anim)
     root.add(g)
+    if (rig.children.length) rigRoot.add(rig)
     let andon: Machine["andon"] = null
     if (MACHINE_INFO[type].andon) {
       // колонна — в заднем правом углу станка (с учётом поворота)
       const c = new THREE.Vector3(w / 2 - 2, 0, -d / 2 + 2).applyAxisAngle(new THREE.Vector3(0, 1, 0), g.rotation.y)
       andon = [x + c.x, y + c.z, h]
     }
-    out.push({ g, type, andon, size: Math.max(w, d) * 0.62 + 4 })
+    out.push({ g, type, andon, size: Math.max(w, d) * 0.62 + 4, w, d })
   })
   const p = new THREE.Group()
   const { box } = parts(p)
@@ -416,13 +497,67 @@ export function buildMachines(root: THREE.Object3D): Machine[] {
   box(C.yellow, 900 - 960, PLATFORM_H, 307.5 - 540, 0.8, 4, 215)
   root.add(p)
   buildRoofs(root)
+  buildCrane(root, rigRoot, anim)
   root.updateMatrixWorld(true)
-  return out
+  return {
+    machines: out,
+    /** Поставить все подвижные части в момент t. */
+    animate(t: number, live: boolean) {
+      for (const a of anim) a(t, live)
+    },
+  }
 }
 
 export function disposeMachines() {
   for (const m of materials.values()) m.dispose()
+  for (const m of glows.values()) m.dispose()
   materials.clear()
+  glows.clear()
+}
+
+/*
+ * Мостовой кран над участком сборки: пути на колоннах вдоль стен (неподвижны), мост с тележкой и грузом (подвижны).
+ * Мост медленно ездит вдоль цеха, тележка — поперёк, крюк поднимает и опускает груз.
+ */
+const CRANE = { x0: 612, x1: 1512, y0: 728, y1: 1026, h: 34 }
+function buildCrane(root: THREE.Object3D, rigRoot: THREE.Object3D, anim: Anim[]) {
+  const { x0, x1, y0, y1, h } = CRANE
+  const X = (x: number) => x - 960
+  const Z = (y: number) => y - 540
+  const st = new THREE.Group()
+  const { box } = parts(st)
+  for (const y of [y0, y1]) {
+    box(C.graphite, X((x0 + x1) / 2), h, Z(y), x1 - x0, 2.5, 2.5)
+    for (let x = x0; x <= x1 + 1; x += (x1 - x0) / 8) box(C.graphite, X(x), 0, Z(y), 2.4, h, 2.4)
+  }
+  root.add(st)
+
+  const span = y1 - y0
+  const bridge = new THREE.Group()
+  rigRoot.add(bridge)
+  const b = parts(bridge)
+  b.box(C.yellow, 0, h + 2.5, Z((y0 + y1) / 2), 6, 4.5, span)
+  b.box(C.yellow, 0, h + 7, Z((y0 + y1) / 2), 2, 1, span)
+  for (const y of [y0, y1]) b.box(C.dark, 0, h + 2.5, Z(y), 12, 3.5, 6)
+  const trolley = new THREE.Group()
+  bridge.add(trolley)
+  const tp = parts(trolley)
+  tp.box(C.graphite, 0, h + 7, 0, 9, 3.5, 11)
+  tp.box(C.orange, 0, h + 10.5, 0, 5, 2.5, 6)
+  const cable = tp.box(C.dark, 0, 0, 0, 0.5, 1, 0.5)
+  const hook = tp.box(C.yellow, 0, 0, 0, 3.5, 2.5, 3.5)
+  const load = tp.box(C.steel, 0, 0, 0, 34, 3, 5)
+  const load2 = tp.box(C.blue, 0, 0, 0, 30, 1.5, 4)
+  anim.push((t) => {
+    bridge.position.x = X(x0 + 40 + (x1 - x0 - 80) * (0.5 + 0.5 * Math.sin(t * 0.06)))
+    trolley.position.z = Z((y0 + y1) / 2) + ((span - 70) / 2) * Math.sin(t * 0.1 + 1)
+    const y = 20 + 7 * Math.sin(t * 0.21)
+    cable.position.y = y + 2.5
+    cable.scale.y = h + 7 - y - 2.5
+    hook.position.y = y
+    load.position.y = y - 4
+    load2.position.y = y - 5.5
+  })
 }
 
 /*
@@ -481,6 +616,3 @@ export function buildRoofs(root: THREE.Object3D) {
   }
   root.add(g)
 }
-
-/** Где на текстуре пола нарисованы машины, которых в сцене нет (стоянка погрузчика): [x0, y0, x1, y1] плана. */
-export const FLOOR_PAINT: [number, number, number, number][] = [[908, 512, 982, 576]]

@@ -2,7 +2,7 @@
  * 3D-лэйаут — цех из ролика «300 секунд» со свободной камерой: облететь, рассмотреть, перелететь к участку.
  * Сцена — src/showcase/plant3d (three.js грузится отдельным куском только на этой странице).
  */
-import { MaximizeIcon, MinimizeIcon, MinusIcon, PlusIcon, ScanIcon, XIcon } from "lucide-react"
+import { CompassIcon, MaximizeIcon, MinimizeIcon, MinusIcon, PlusIcon, ScanIcon, SquareIcon, XIcon } from "lucide-react"
 import * as React from "react"
 
 import { type Status, StatusBadge } from "@/components/mgc/status-badge"
@@ -12,7 +12,7 @@ import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { DocPage, DocSection, Rules } from "@/showcase/doc"
 import { MACHINE_INFO, type MachineType, PLANT_VIEWS } from "@/showcase/plant3d/data"
-import type { PlantScene, PlantSelection } from "@/showcase/plant3d/scene"
+import type { PlantAuto, PlantScene, PlantSelection } from "@/showcase/plant3d/scene"
 
 const BASE = `${import.meta.env.BASE_URL}3d/plant`.replace(/\/{2,}/g, "/")
 
@@ -112,6 +112,32 @@ function SelectionCard({ sel, onClose }: { sel: PlantSelection; onClose: () => v
   )
 }
 
+/** Камера едет сама: плашка пролёта или карточка остановки экскурсии — с кнопкой «взять управление». */
+function AutoCard({ auto, onStop }: { auto: PlantAuto; onStop: () => void }) {
+  if (auto.kind === "intro")
+    return (
+      <div className="absolute top-3 left-3 flex items-center gap-3 rounded-full bg-black/70 py-1 pr-1 pl-3 text-xs text-white backdrop-blur-sm">
+        Пролёт по цеху
+        <Button size="xs" variant="secondary" onClick={onStop}>Пропустить</Button>
+      </div>
+    )
+  return (
+    <section aria-label={`Экскурсия: ${auto.title}`} className="absolute top-3 left-3 w-72 max-w-[calc(100%-1.5rem)] rounded-xl border bg-card/95 p-4 text-card-foreground shadow-lg backdrop-blur-sm">
+      <p className="text-xs text-muted-foreground">Экскурсия · {auto.step} из {auto.total}</p>
+      <h3 className="text-base font-semibold">{auto.title}</h3>
+      <p className="mt-1 text-sm text-muted-foreground">{auto.text}</p>
+      <Button size="sm" variant="secondary" className="mt-3" onClick={onStop}><SquareIcon />Остановить</Button>
+    </section>
+  )
+}
+
+const LEGEND = [
+  { dot: "bg-success", label: "Работает" },
+  { dot: "bg-warning", label: "Нужен мастер" },
+  { dot: "bg-destructive", label: "Простой" },
+  { dot: "bg-info", label: "Поток продукции" },
+]
+
 function PlantStage() {
   const hostRef = React.useRef<HTMLDivElement>(null)
   const sceneRef = React.useRef<PlantScene | null>(null)
@@ -120,6 +146,8 @@ function PlantStage() {
   const [view, setView] = React.useState(PLANT_VIEWS[0].id)
   const [night, setNight] = React.useState(false)
   const [life, setLife] = React.useState(false)
+  const [statusMode, setStatusMode] = React.useState(false)
+  const [auto, setAuto] = React.useState<PlantAuto | null>(null)
   const [full, setFull] = React.useState(false)
   const [hint, setHint] = React.useState(false)
   const [selection, setSelection] = React.useState<PlantSelection | null>(null)
@@ -128,9 +156,11 @@ function PlantStage() {
   // новая сцена (и после «Повторить») получает текущие переключатели
   const applyState = React.useEffectEvent((s: PlantScene) => {
     s.reducedMotion(reduced)
-    s.view(view, true)
+    // сцена открывается на первом виде — повторная команда оборвала бы вступительный пролёт
+    if (view !== PLANT_VIEWS[0].id) s.view(view, true)
     s.night(night, true)
     s.life(life)
+    s.status(statusMode)
     s.wheelZoom(document.activeElement === hostRef.current || full)
   })
 
@@ -141,7 +171,17 @@ function PlantStage() {
     let scene: PlantScene | null = null
     setStatus("loading")
     import("@/showcase/plant3d/scene")
-      .then(({ createPlantScene }) => createPlantScene({ base: BASE, host, onSelect: setSelection }))
+      .then(({ createPlantScene }) =>
+        // пролёт — только при первом показе и без «уменьшения движения»
+        createPlantScene({
+          base: BASE,
+          host,
+          intro: attempt === 0 && !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+          // сцена, которую уже закрыли (StrictMode, «Повторить»), в состояние страницы не пишет
+          onAuto: (a) => alive && setAuto(a),
+          onSelect: (sel) => alive && setSelection(sel),
+        })
+      )
       .then((s) => {
         if (!alive) return s.dispose()
         scene = s
@@ -152,6 +192,8 @@ function PlantStage() {
       .catch(() => alive && setStatus("error"))
     return () => {
       alive = false
+      setAuto(null)
+      setSelection(null)
       sceneRef.current = null
       scene?.dispose()
     }
@@ -231,13 +273,27 @@ function PlantStage() {
           <Switch id="plant-life" checked={life} onCheckedChange={(on) => { setLife(on); sceneRef.current?.life(on) }} />
           <Label htmlFor="plant-life">Жизнь цеха</Label>
         </div>
+        <div className="flex items-center gap-2">
+          <Switch id="plant-status" checked={statusMode} onCheckedChange={(on) => { setStatusMode(on); sceneRef.current?.status(on) }} />
+          <Label htmlFor="plant-status">Состояние станков</Label>
+        </div>
+        <Button
+          size="sm"
+          variant="outline"
+          aria-pressed={auto?.kind === "tour"}
+          disabled={status !== "ready"}
+          onClick={() => sceneRef.current?.tour(auto?.kind !== "tour")}
+        >
+          {auto?.kind === "tour" ? <SquareIcon /> : <CompassIcon />}
+          {auto?.kind === "tour" ? "Остановить экскурсию" : "Экскурсия"}
+        </Button>
       </div>
 
       <div
         ref={hostRef}
         role="group"
         aria-roledescription="3D-сцена"
-        aria-label="Цех в 3D. Стрелки — сдвинуть, Shift и стрелки — повернуть, плюс и минус — приблизить, ноль — вернуть ракурс"
+        aria-label="Цех в 3D. W, A, S, D — лететь, Q и E — вниз и вверх, стрелки — сдвинуть, Shift и стрелки — повернуть, плюс и минус — приблизить, ноль — вернуть ракурс"
         tabIndex={0}
         onKeyDown={onKeyDown}
         onFocus={(e) => e.target === e.currentTarget && sceneRef.current?.wheelZoom(true)}
@@ -272,6 +328,17 @@ function PlantStage() {
               </Button>
             </div>
             <div aria-live="polite">{selection && <SelectionCard sel={selection} onClose={() => sceneRef.current?.clearSelection()} />}</div>
+            <div aria-live="polite">{auto && <AutoCard auto={auto} onStop={() => sceneRef.current?.tour(false)} />}</div>
+            {statusMode && (
+              <ul aria-label="Легенда состояния" className="absolute right-3 bottom-3 grid gap-1 rounded-lg bg-black/70 px-3 py-2 text-xs text-white backdrop-blur-sm">
+                {LEGEND.map((l) => (
+                  <li key={l.label} className="flex items-center gap-2">
+                    <span aria-hidden className={`size-2 rounded-full ${l.dot}`} />
+                    {l.label}
+                  </li>
+                ))}
+              </ul>
+            )}
             <p
               aria-hidden
               className={`pointer-events-none absolute inset-x-0 bottom-4 mx-auto w-fit rounded-full bg-black/75 px-3 py-1.5 text-xs text-white transition-opacity ${hint ? "opacity-100" : "opacity-0"}`}
@@ -290,13 +357,16 @@ export function Layout3dPage() {
     <DocPage title="3D-лэйаут" lead="Цех из ролика «300 секунд» в 3D: облетите его, рассмотрите участки, включите ночь и движение по цеху.">
       <DocSection
         title="Цех"
-        description="Нажмите на станок, погрузчик или человека — появится карточка. Левая кнопка мыши или один палец — повернуть, правая кнопка или два пальца — сдвинуть, колесо или щипок — приблизить (колесо — когда сцена в фокусе или на весь экран)."
+        description="Наведите на станок, погрузчик или человека — подскажем, что это; нажмите — появится карточка. Левая кнопка мыши или один палец — повернуть, правая кнопка или два пальца — сдвинуть, колесо или щипок — приблизить (колесо — когда сцена в фокусе или на весь экран). Нажмите на сцену и летайте клавишами W, A, S, D; Q и E — вниз и вверх, с Shift — быстрее."
       >
         <PlantStage />
       </DocSection>
 
       <DocSection title="Как устроено" description="three.js без постобработки; модель и библиотека грузятся только на этой странице.">
         <ul className="grid max-w-3xl list-disc gap-2 pl-5 text-sm">
+          <li>При открытии — пролёт по цеху: камера идёт по сплайну через участки и отдаёт управление при первом же движении мыши или клавише. «Экскурсия» облетает участки по очереди с карточкой о каждом.</li>
+          <li>«Жизнь цеха» двигает и станки: роботы варят (вспышка и искры), прессы штампуют, по конвейерам едут коробки, над сборкой ходит мостовой кран. Подвижные детали — отдельные экземпляры: их пересчитывают, только пока цех «живой».</li>
+          <li>«Состояние станков» — пятно цвета сигнальной колонны под каждым станком (простой и вызов мастера пульсируют), метки «Простой · 12 мин» над станками, которым нужно внимание, и бегущие стрелки потока продукции по проходам: склад → сборка → отгрузка.</li>
           <li>Цех — одна сетка из карты высот плана (184 тыс. вершин): пол, стены и крыши. Тени статичного цеха считаются один раз при загрузке.</li>
           <li>Станки, стеллажи, поддоны, столы, а на крышах — вытяжки, вентиляторы и кондиционеры: около 200 моделей из двух общих форм (куб и цилиндр) — всего два вызова отрисовки на все. Стоят там же, где на плане; «коробки» карты высот под ними при загрузке сплющиваются в пол, а пятна на текстуре заливаются цветом соседнего пола.</li>
           <li>Погрузчики, люди, AGV, сигнальные колонны и светильники — сотни деталей, но рисуются экземплярами: один вызов отрисовки на вид детали, около 30 на весь кадр.</li>

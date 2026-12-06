@@ -1,36 +1,37 @@
 /*
- * 3D-лэйаут цеха — модель из ролика «300 секунд» (film/p3d/film3d.js) со свободной камерой:
- * вращать, сдвигать, приближать, перелетать между ракурсами.
+ * 3D-лэйаут цеха — модель из ролика «300 секунд» со свободной камерой. Этот модуль — рендер, цикл кадров и связка:
+ *   ground.ts    — сетка и материал цеха;          machines.ts — станки, кран, крыши (неподвижное и подвижное);
+ *   life.ts      — погрузчики, люди, AGV, колонны;  instancer.ts — сотни деталей → вызов отрисовки на вид детали;
+ *   camera.ts    — перелёты, пролёт, экскурсия, WASD; status.ts — режим «Состояние»; hover.ts — наведение.
  *
  * Производительность (threejs-performance):
- * - кадр рисуется только когда что-то меняется: камера, перелёт, ночь, «живой цех»; в покое — ни одного кадра;
- * - тени статичного цеха считаются один раз (shadowMap.autoUpdate = false), подвижные мелочи теней не отбрасывают;
- * - сотни деталей погрузчиков, людей, колонн и светильников — instancer.ts, по вызову на вид детали;
- * - без постобработки: MSAA самого холста, плотность пикселей не выше 1,25, цех — MeshLambertMaterial (дешевле PBR);
- * - «живой цех» выключен по умолчанию, а включённый рисуется не чаще 30 кадров в секунду; камера — с частотой экрана;
- * - в кадре нет новых объектов (мусорщик не дёргает анимацию), экземпляры обновляются, только когда что-то сдвинулось;
+ * - кадр рисуется только когда что-то меняется: камера, перелёт, ночь, «живой цех», «Состояние»; в покое — ни одного;
+ * - тени статичного цеха и станков считаются один раз (shadowMap.autoUpdate = false), подвижное теней не отбрасывает;
+ * - MSAA самого холста, плотность пикселей не выше 1,25, MeshLambertMaterial;
+ * - «живой цех» и «Состояние» рисуются не чаще 30 кадров в секунду, камера — с частотой экрана;
+ * - в кадре нет новых объектов, экземпляры обновляются, только когда что-то сдвинулось;
  * - программный WebGL (нет видеокарты, удалённый стол, тесты) — меньше пикселей и не чаще 10 кадров в секунду;
  * - пока сцену не видно (прокрутили, другая вкладка) — цикл стоит.
  */
 import * as THREE from "three"
 import { OrbitControls } from "three/addons/controls/OrbitControls.js"
-import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js"
-import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js"
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js"
-import { RenderPass } from "three/addons/postprocessing/RenderPass.js"
 
-import { areaAt, PLANT_BOUNDS, PLANT_VIEWS } from "./data"
+import { createCameraPilot, type PlantAuto } from "./camera"
+import { areaAt, MACHINE_INFO, PLANT_BOUNDS, PLANT_VIEWS } from "./data"
+import { createGround } from "./ground"
+import { createHover } from "./hover"
 import { createInstancer } from "./instancer"
 import { agentState, type Agents, buildLife, lifeAt } from "./life"
-import { buildMachines, disposeMachines, FLOOR_PAINT, type MachineType } from "./machines"
+import { buildMachines, disposeMachines, type MachineType } from "./machines"
+import { createStatusOverlay, type StatusSpot } from "./status"
+import { approach, clamp } from "./util"
 
-const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x))
-const inOutSine = (x: number) => -(Math.cos(Math.PI * x) - 1) / 2
-const approach = (x: number, target: number, dt: number, rate: number) => x + (target - x) * (1 - Math.exp(-dt * rate))
+export type { PlantAuto }
+
 const BG = "#121217"
 const SUN_DAY = new THREE.Color("#fff3e2")
 const SUN_NIGHT = new THREE.Color("#b8c8ff")
-const FLY = 1.2
+const MODE = ["работает", "нужен мастер", "простой"]
 
 /** Что выбрано кликом. n — номер объекта своего вида (с нуля). */
 export type PlantSelection =
@@ -41,12 +42,16 @@ export type PlantSelection =
   | { kind: "area"; area: string }
 
 export type PlantSceneOptions = {
-  /** Выбор кликом сменился (null — сняли); для подвижных — и когда объект поехал или встал. */
-  onSelect?: (selection: PlantSelection | null) => void
   /** Папка с моделью: mesh.json, mesh.bin, plant_rgba.png, side.png, agents.json. */
   base: string
-  /** Фокусируемый элемент сцены: в него встаёт холст, на нём слушаются стрелки. */
+  /** Фокусируемый элемент сцены: в него встаёт холст, на нём слушаются клавиши. */
   host: HTMLElement
+  /** Пролёт по цеху при открытии (не задаётся при «уменьшении движения»). */
+  intro?: boolean
+  /** Камера поехала сама или вернулась к пользователю (null). */
+  onAuto?: (auto: PlantAuto | null) => void
+  /** Выбор кликом сменился (null — сняли); для подвижных — и когда объект поехал или встал. */
+  onSelect?: (selection: PlantSelection | null) => void
 }
 
 export type PlantScene = {
@@ -56,10 +61,14 @@ export type PlantScene = {
   zoom: (factor: number) => void
   night: (on: boolean, instant?: boolean) => void
   life: (on: boolean) => void
+  /** Режим «Состояние»: пятна статуса под станками, метки простоев, поток продукции. */
+  status: (on: boolean) => void
+  /** Экскурсия по участкам — камера облетает их сама, пока пользователь не возьмёт управление. */
+  tour: (on: boolean) => void
   /** Приближение колесом: только когда сцена в фокусе или на весь экран — иначе колесо листает страницу. */
   wheelZoom: (on: boolean) => void
   reducedMotion: (on: boolean) => void
-  /** Снять выбор. */
+  /** Снять выбор и остановить пролёт или экскурсию. */
   clearSelection: () => void
   dispose: () => void
 }
@@ -73,133 +82,6 @@ function softwareGL() {
   const name = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : ""
   gl.getExtension("WEBGL_lose_context")?.loseContext()
   return /swiftshader|llvmpipe|software|basic render/i.test(name)
-}
-
-/** Пол на случай, если рядом с пятном вообще нет пола (не бывает, но клетка не должна стать чёрной). */
-const FLOOR = [170, 171, 176]
-/** Шаг сетки, по которой усредняется пол для заливки пятен. */
-const CELL = 12
-
-/**
- * Готовит сетку и текстуру цеха к показу (один раз при загрузке):
- * - станки карты высот (всё ниже 34,5 — выше только стены и крыши) сплющиваются в пол: вместо них стоят модели
- *   machines.ts; боковины сплющенных станков становятся пустыми и выкидываются;
- * - на текстуре пятна под ними (и нарисованные машины из FLOOR_PAINT) заливаются цветом окружающего пола —
- *   средним по клеткам 12×12 без пятен, с плавным переходом, так что швов не видно;
- * - прозрачная часть плана остаётся прозрачной: шейдер красит её в цвет фона (uBg), края сетки за цехом не видны;
- * - сетка покрывает весь план 1920×1080, а сам цех — меньше половины: треугольники пола, все три вершины которых
- *   прозрачны, выкидываются — меньше работы и не нужен alphaTest. Стены остаются всегда: наружная сторона
- *   стоит на границе цеха, её вершины попадают в прозрачную часть плана.
- */
-function prepare(pos: Float32Array, uv: Float32Array, normal: Float32Array, index: Uint32Array, image: CanvasImageSource & { width: number; height: number }) {
-  const { width: w, height: h } = image
-  const c = document.createElement("canvas")
-  c.width = w
-  c.height = h
-  const ctx = c.getContext("2d", { willReadFrequently: true })!
-  ctx.drawImage(image, 0, 0)
-  const img = ctx.getImageData(0, 0, w, h)
-  const px = img.data
-  // текстура перевёрнута по Y (flipY): v = 1 — верхняя строка картинки
-  const nv = pos.length / 3
-  const keep = new Uint8Array(nv)
-  for (let v = 0; v < nv; v++) {
-    const x = Math.min(w - 1, Math.max(0, Math.round(uv[v * 2] * (w - 1))))
-    const y = Math.min(h - 1, Math.max(0, Math.round((1 - uv[v * 2 + 1]) * (h - 1))))
-    keep[v] = px[(y * w + x) * 4 + 3] >= 128 ? 1 : 0
-  }
-  const tall = new Uint8Array(nv)
-  const flat = new Uint8Array(nv)
-  for (let v = 0; v < nv; v++) {
-    const y = pos[v * 3 + 1]
-    tall[v] = y > 0.5 ? 1 : 0
-    if (y > 0.5 && y < 34.5) {
-      pos[v * 3 + 1] = 0
-      flat[v] = 1
-    }
-  }
-
-  const mask = new Uint8Array(w * h)
-  const paint = (x0: number, y0: number, x1: number, y1: number) => {
-    for (let y = Math.max(0, Math.floor(y0)); y < Math.min(h, Math.ceil(y1)); y++) mask.fill(1, y * w + Math.max(0, Math.floor(x0)), y * w + Math.min(w, Math.ceil(x1)))
-  }
-  const out = new Uint32Array(index.length)
-  let n = 0
-  for (let i = 0; i < index.length; i += 3) {
-    const a = index[i], b = index[i + 1], d = index[i + 2]
-    const up = Math.abs(normal[a * 3 + 1]) > 0.5
-    if (flat[a] && flat[b] && flat[d] && up) {
-      // крыша сплющенного станка → пятно на текстуре (с запасом в 3 пикселя на обводку)
-      const xs = [pos[a * 3], pos[b * 3], pos[d * 3]]
-      const zs = [pos[a * 3 + 2], pos[b * 3 + 2], pos[d * 3 + 2]]
-      paint(Math.min(...xs) + 957, Math.min(...zs) + 537, Math.max(...xs) + 963, Math.max(...zs) + 543)
-    }
-    // боковина сплющенного станка: все вершины на полу — нулевой площади
-    if (!up && pos[a * 3 + 1] === 0 && pos[b * 3 + 1] === 0 && pos[d * 3 + 1] === 0) continue
-    const wall = !up && (tall[a] || tall[b] || tall[d])
-    if (!wall && !(keep[a] || keep[b] || keep[d])) continue
-    out[n++] = a
-    out[n++] = b
-    out[n++] = d
-  }
-  for (const r of FLOOR_PAINT) paint(...r)
-
-  // средний цвет пола по клеткам — без пятен и без прозрачного
-  const gw = Math.ceil(w / CELL)
-  const gh = Math.ceil(h / CELL)
-  const sum = new Float32Array(gw * gh * 4)
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const i = y * w + x
-      if (mask[i] || px[i * 4 + 3] < 128) continue
-      // только серый пол: жёлтая разметка и цветные мелочи дали бы на заливке рыжие разводы
-      const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2]
-      if (Math.max(r, g, b) - Math.min(r, g, b) > 22 || r + g + b < 330) continue
-      const k = (((y / CELL) | 0) * gw + ((x / CELL) | 0)) * 4
-      sum[k] += px[i * 4]
-      sum[k + 1] += px[i * 4 + 1]
-      sum[k + 2] += px[i * 4 + 2]
-      sum[k + 3]++
-    }
-  // пустые клетки (целиком под станком) берут цвет соседей — растим, пока не заполнится всё
-  for (let pass = 0, empty = 1; empty && pass < 64; pass++) {
-    empty = 0
-    const next = sum.slice()
-    for (let y = 0; y < gh; y++)
-      for (let x = 0; x < gw; x++) {
-        const k = (y * gw + x) * 4
-        if (sum[k + 3]) continue
-        empty++
-        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          const xx = x + dx, yy = y + dy
-          if (xx < 0 || yy < 0 || xx >= gw || yy >= gh) continue
-          const j = (yy * gw + xx) * 4
-          if (!sum[j + 3]) continue
-          for (let q = 0; q < 3; q++) next[k + q] += sum[j + q] / sum[j + 3]
-          next[k + 3]++
-        }
-      }
-    sum.set(next)
-  }
-  const cell = (x: number, y: number, q: number) => {
-    const k = (Math.min(gh - 1, Math.max(0, y)) * gw + Math.min(gw - 1, Math.max(0, x))) * 4
-    return sum[k + 3] ? sum[k + q] / sum[k + 3] : FLOOR[q]
-  }
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const i = y * w + x
-      if (mask[i]) {
-        // билинейно между центрами клеток — плавный переход
-        const fx = x / CELL - 0.5, fy = y / CELL - 0.5
-        const x0 = Math.floor(fx), y0 = Math.floor(fy)
-        const tx = fx - x0, ty = fy - y0
-        for (let q = 0; q < 3; q++)
-          px[i * 4 + q] = (cell(x0, y0, q) * (1 - tx) + cell(x0 + 1, y0, q) * tx) * (1 - ty) + (cell(x0, y0 + 1, q) * (1 - tx) + cell(x0 + 1, y0 + 1, q) * tx) * ty
-        px[i * 4 + 3] = 255
-      }
-    }
-  ctx.putImageData(img, 0, 0)
-  return { index: out.slice(0, n), canvas: c }
 }
 
 async function load(base: string) {
@@ -219,10 +101,55 @@ async function load(base: string) {
   return { meta, buf, agents, tex, side }
 }
 
-export async function createPlantScene({ base, host, onSelect }: PlantSceneOptions): Promise<PlantScene> {
+/** Мягкое пятно света (для лужиц от светильников) — радиальный градиент на холсте. */
+function softTexture() {
+  const c = document.createElement("canvas")
+  c.width = c.height = 128
+  const ctx = c.getContext("2d")!
+  const gr = ctx.createRadialGradient(64, 64, 5, 64, 64, 64)
+  gr.addColorStop(0, "rgba(255,255,255,1)")
+  gr.addColorStop(0.6, "rgba(255,255,255,0.55)")
+  gr.addColorStop(1, "rgba(255,255,255,0)")
+  ctx.fillStyle = gr
+  ctx.fillRect(0, 0, 128, 128)
+  return new THREE.CanvasTexture(c)
+}
+
+/** Ночные светильники под крышей и лужицы света на полу; зажигаются волной от центра цеха. */
+function buildLamps(parent: THREE.Object3D, soft: THREE.Texture) {
+  const lamps: { m: THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial>; pool: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; d: number }[] = []
+  const halls = [[440, 80, 1000, 580, 95, 90], [1040, 300, 1200, 580, 80, 90], [520, 740, 1500, 1010, 105, 90]]
+  for (const [x0, y0, x1, y1, dx, dy] of halls)
+    for (let x = x0 + dx / 2; x < x1; x += dx)
+      for (let y = y0 + dy / 2; y < y1; y += dy) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(26, 2, 6), new THREE.MeshBasicMaterial({ color: "#000" }))
+        m.position.set(x - 960, 64, y - 540)
+        m.visible = false
+        const pool = new THREE.Mesh(
+          new THREE.PlaneGeometry(150, 150),
+          new THREE.MeshBasicMaterial({ color: "#ffcf96", map: soft, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 })
+        )
+        pool.rotation.x = -Math.PI / 2
+        pool.position.set(x - 960, 1.5, y - 540)
+        parent.add(m, pool)
+        lamps.push({ m, pool, d: Math.hypot(x - 960, y - 560) })
+      }
+  /** night — 0…1, since — секунд с включения ночи. */
+  return (night: number, since: number) => {
+    for (const l of lamps) {
+      const on = clamp((since - l.d / 900) / 0.3) * clamp(night * 1.5)
+      l.m.visible = on > 0.001
+      l.m.material.color.setRGB(2.0 * on, 1.6 * on, 1.1 * on)
+      l.pool.material.opacity = 0.11 * on
+    }
+  }
+}
+
+export async function createPlantScene({ base, host, intro = false, onAuto, onSelect }: PlantSceneOptions): Promise<PlantScene> {
   const lite = softwareGL()
   const data = await load(base)
 
+  /* ── рендер и свет ── */
   const renderer = new THREE.WebGLRenderer({ antialias: !lite, powerPreference: "high-performance" })
   const BASE_PR = lite ? 0.5 : Math.min(window.devicePixelRatio, 1.25)
   renderer.setPixelRatio(BASE_PR)
@@ -252,60 +179,15 @@ export async function createPlantScene({ base, host, onSelect }: PlantSceneOptio
   sun.shadow.normalBias = 0.6
   scene.add(hemi, sun, sun.target)
 
-  /* ── цех: одна сетка из карты высот плана; стены берут цвет из side.png ── */
-  const { tex, side } = data
-  tex.colorSpace = THREE.SRGBColorSpace
-  tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy())
-  side.colorSpace = THREE.SRGBColorSpace
-  side.minFilter = THREE.LinearFilter
-  side.magFilter = THREE.LinearFilter
-  side.generateMipmaps = false
-  const uGrade = { value: new THREE.Vector3(0.72, 0.72, 1.08) }
+  /* ── цех, станки, жизнь ── */
+  const ground = createGround({ ...data, renderer, background: BG })
+  scene.add(ground.mesh)
 
-  const { nv, ni } = data.meta
-  const geo = new THREE.BufferGeometry()
-  const position = new Float32Array(data.buf, 0, nv * 3)
-  const uv = new Float32Array(data.buf, nv * 12, nv * 2)
-  const normal = new Float32Array(data.buf, nv * 20, nv * 3)
-  const prepared = prepare(position, uv, normal, new Uint32Array(data.buf, nv * 32, ni), tex.image)
-  tex.image = prepared.canvas as unknown as HTMLImageElement // холст с залитыми пятнами вместо картинки
-  tex.needsUpdate = true
-  geo.setAttribute("position", new THREE.BufferAttribute(position, 3))
-  geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2))
-  geo.setAttribute("normal", new THREE.BufferAttribute(normal, 3))
-  geo.setIndex(new THREE.BufferAttribute(prepared.index, 1))
-  geo.computeBoundingSphere()
-  // без alphaTest: discard в шейдере выключает раннее отсечение по глубине — на встроенной видеокарте это главный тормоз
-  const pm = new THREE.MeshLambertMaterial({ map: tex })
-  pm.onBeforeCompile = (sh) => {
-    sh.uniforms.uSide = { value: side }
-    sh.uniforms.uGrade = uGrade
-    sh.uniforms.uBg = { value: new THREE.Color(BG) }
-    sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying float vUp;\nvarying float vH;")
-      .replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\nvUp = abs(objectNormal.y);\nvH = position.y;")
-    sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying float vUp;\nvarying float vH;\nuniform sampler2D uSide;\nuniform vec3 uGrade;\nuniform vec3 uBg;")
-      .replace(
-        "#include <map_fragment>",
-        // боковины: цвет из side.png и затенение к полу (дешёвая замена AO — станки читаются объёмом);
-        // крыши станков чуть светлее пола, чтобы силуэт отделялся сверху
-        "#include <map_fragment>\nfloat texA = diffuseColor.a;\nfloat wall = smoothstep(0.0, 0.6, 1.0 - vUp);\ndiffuseColor.rgb = mix(diffuseColor.rgb, texture2D(uSide, vMapUv).rgb, wall);\ndiffuseColor.rgb *= mix(1.0, mix(0.42, 1.08, smoothstep(0.0, 26.0, vH)), wall);\ndiffuseColor.rgb *= 1.0 + 0.08 * (1.0 - wall) * smoothstep(1.0, 6.0, vH);"
-      )
-      // грейд ролика: темнее и спокойнее сырого рендера
-      .replace(
-        "#include <opaque_fragment>",
-        "#include <opaque_fragment>\nvec3 cc = gl_FragColor.rgb;\nfloat lm = dot(cc, vec3(0.2126,0.7152,0.0722));\ncc = mix(vec3(lm), cc, uGrade.y) * uGrade.x;\ncc = (cc - 0.18) * uGrade.z + 0.18;\ngl_FragColor.rgb = max(cc, 0.0);\ngl_FragColor.rgb = mix(uBg, gl_FragColor.rgb, max(smoothstep(0.2, 0.8, texA), wall));"
-      )
-  }
-  const plant = new THREE.Mesh(geo, pm)
-  plant.castShadow = plant.receiveShadow = true
-  plant.matrixAutoUpdate = false
-  scene.add(plant)
-
-  /* ── станки: модели из деталей, все — экземплярами в 2–3 вызова; не двигаются — тени один раз вместе с цехом ── */
   const machineRoot = new THREE.Group()
-  const MACHINES = buildMachines(machineRoot)
+  /** Подвижные части станков: руки роботов, ползуны прессов, коробки на конвейерах, мостовой кран. */
+  const rigRoot = new THREE.Group()
+  const park = buildMachines(machineRoot, rigRoot)
+  const MACHINES = park.machines
   const machineParts = createInstancer(machineRoot, scene)
   machineParts.sync()
   for (const m of machineParts.meshes()) {
@@ -313,6 +195,11 @@ export async function createPlantScene({ base, host, onSelect }: PlantSceneOptio
     m.instanceMatrix.setUsage(THREE.StaticDrawUsage)
     m.computeBoundingSphere()
   }
+  park.animate(0, false)
+  rigRoot.updateMatrixWorld(true)
+  const rigParts = createInstancer(rigRoot, scene)
+  for (const m of rigParts.meshes()) m.receiveShadow = true
+
   /** Станок → его сигнальная колонна в LIFE.andon (у оснастки и тары колонны нет). */
   const andonOf = new Map<number, number>()
   const andons: Agents["andon"] = []
@@ -321,43 +208,72 @@ export async function createPlantScene({ base, host, onSelect }: PlantSceneOptio
     andonOf.set(n, andons.length)
     andons.push([...m.andon, n])
   })
-
-  /* ── подвижное и мигающее: «живой цех» и ночные светильники, рисует instancer ── */
   const dynamic = new THREE.Group()
   const LIFE = buildLife(dynamic, { ...data.agents, andon: andons })
-
-  const softCanvas = document.createElement("canvas")
-  softCanvas.width = softCanvas.height = 128
-  const ctx = softCanvas.getContext("2d")!
-  const gr = ctx.createRadialGradient(64, 64, 5, 64, 64, 64)
-  gr.addColorStop(0, "rgba(255,255,255,1)")
-  gr.addColorStop(0.6, "rgba(255,255,255,0.55)")
-  gr.addColorStop(1, "rgba(255,255,255,0)")
-  ctx.fillStyle = gr
-  ctx.fillRect(0, 0, 128, 128)
-  const soft = new THREE.CanvasTexture(softCanvas)
-
-  const lamps: { m: THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial>; pool: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; d: number }[] = []
-  const halls: number[][] = [[440, 80, 1000, 580, 95, 90], [1040, 300, 1200, 580, 80, 90], [520, 740, 1500, 1010, 105, 90]]
-  for (const [x0, y0, x1, y1, dx, dy] of halls)
-    for (let x = x0 + dx / 2; x < x1; x += dx)
-      for (let y = y0 + dy / 2; y < y1; y += dy) {
-        const m = new THREE.Mesh(new THREE.BoxGeometry(26, 2, 6), new THREE.MeshBasicMaterial({ color: "#000" }))
-        m.position.set(x - 960, 64, y - 540)
-        m.visible = false
-        const pool = new THREE.Mesh(
-          new THREE.PlaneGeometry(150, 150),
-          new THREE.MeshBasicMaterial({ color: "#ffcf96", map: soft, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 })
-        )
-        pool.rotation.x = -Math.PI / 2
-        pool.position.set(x - 960, 1.5, y - 540)
-        dynamic.add(m, pool)
-        lamps.push({ m, pool, d: Math.hypot(x - 960, y - 560) })
-      }
+  const soft = softTexture()
+  const lampsAt = buildLamps(dynamic, soft)
   scene.add(dynamic)
   const instancer = createInstancer(dynamic, scene)
 
-  /* ── выбор кликом: луч в экземпляры (погрузчики, люди, колонны станков) и в сетку цеха ── */
+  const status = createStatusOverlay({
+    scene,
+    host,
+    camera,
+    spots: [...andonOf].map(([n, a]): StatusSpot => {
+      const m = MACHINES[n]
+      const an = LIFE.andon[a]
+      return { x: m.g.position.x, z: m.g.position.z, rot: m.g.rotation.y, w: m.w, d: m.d, mode: an.mode, i: an.i, top: an.g.position.clone().setY(an.g.position.y + 18) }
+    }),
+  })
+
+  /* ── что под лучом: экземпляры деталей (люди, техника, станки, их подвижные части) и — для клика — сетка цеха ── */
+  const pickable = () => [...instancer.meshes(), ...rigParts.meshes(), ...machineParts.meshes()]
+  const sourceOf = (hit: THREE.Intersection) =>
+    hit.instanceId === undefined
+      ? undefined
+      : (instancer.source(hit.object, hit.instanceId) ?? rigParts.source(hit.object, hit.instanceId) ?? machineParts.source(hit.object, hit.instanceId))
+  /** Объект с карточкой по цепочке родителей; колонна или рука робота ведут к самому станку. */
+  function owner(o: THREE.Object3D | null | undefined): THREE.Object3D | null {
+    for (; o; o = o.parent) {
+      if (o.userData.kind === "machine") return MACHINES[o.userData.n as number].g
+      if (o.userData.kind) return o
+    }
+    return null
+  }
+  function objectAt(raycaster: THREE.Raycaster, withGround: boolean): { obj: THREE.Object3D | null; point?: THREE.Vector3 } {
+    // экземпляры разъезжаются — сферы для отсечения луча считаются заново (three.js кэширует их лениво)
+    for (const m of instancer.meshes()) m.computeBoundingSphere()
+    for (const m of rigParts.meshes()) m.computeBoundingSphere()
+    for (const hit of raycaster.intersectObjects(withGround ? [...pickable(), ground.mesh] : pickable(), false)) {
+      if (hit.object === ground.mesh) return { obj: null, point: hit.point }
+      const o = owner(sourceOf(hit))
+      if (o) return { obj: o }
+    }
+    return { obj: null }
+  }
+  const ringSize = (o: THREE.Object3D) => (o.userData.kind === "machine" ? MACHINES[o.userData.n as number].size : 18)
+
+  function describe(obj: THREE.Object3D): PlantSelection | null {
+    const d = obj.userData as { kind?: string; n?: number; role?: "operator" | "master" | "setter" }
+    if (d.kind === undefined || d.n === undefined) return null
+    const area = areaAt(obj.position.x + 960, obj.position.z + 540)
+    if (d.kind === "machine") {
+      const a = andonOf.get(d.n)
+      return { kind: "machine", n: d.n, area, type: MACHINES[d.n].type, mode: a === undefined ? null : LIFE.andon[a].mode }
+    }
+    const { moving } = agentState(LIFE, d.kind, d.n, t)
+    if (d.kind === "worker") return { kind: "worker", n: d.n, area, moving, role: d.role ?? "operator" }
+    return { kind: d.kind as "fork" | "agv", n: d.n, area, moving }
+  }
+  function hoverText(o: THREE.Object3D) {
+    const sel = describe(o)
+    if (sel?.kind === "machine") return MACHINE_INFO[sel.type].title + (sel.mode === null ? "" : ` · ${MODE[sel.mode]}`)
+    if (sel?.kind === "worker") return sel.moving ? "Сотрудник · идёт" : "Сотрудник · у станка"
+    if (sel?.kind === "fork") return sel.moving ? "Погрузчик · едет" : "Погрузчик · грузит"
+    return "AGV · тележка-робот"
+  }
+
+  /* ── выбор кликом ── */
   const marker = new THREE.Mesh(
     new THREE.RingGeometry(0.78, 1, 64),
     // поверх всего: кольцо на полу часто закрыто самим станком
@@ -371,43 +287,21 @@ export async function createPlantScene({ base, host, onSelect }: PlantSceneOptio
   const raycaster = new THREE.Raycaster()
   const ndc = new THREE.Vector2()
 
-  function describe(obj: THREE.Object3D): PlantSelection | null {
-    const d = obj.userData as { kind?: string; n?: number; role?: "operator" | "master" | "setter" }
-    if (d.kind === undefined || d.n === undefined) return null
-    if (d.kind === "machine") {
-      const m = MACHINES[d.n]
-      const a = andonOf.get(d.n)
-      return { kind: "machine", n: d.n, area: areaAt(m.g.position.x + 960, m.g.position.z + 540), type: m.type, mode: a === undefined ? null : LIFE.andon[a].mode }
-    }
-    const area = areaAt(obj.position.x + 960, obj.position.z + 540)
-    const { moving } = agentState(LIFE, d.kind, d.n, t)
-    if (d.kind === "worker") return { kind: "worker", n: d.n, area, moving, role: d.role ?? "operator" }
-    return { kind: d.kind as "fork" | "agv", n: d.n, area, moving }
-  }
   function pick(clientX: number, clientY: number) {
     const r = canvas.getBoundingClientRect()
     ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1)
     raycaster.setFromCamera(ndc, camera)
-    // экземпляры разъехались — сфера для отсечения луча считается заново (лениво кэшируется в three.js)
-    for (const m of instancer.meshes()) m.computeBoundingSphere()
-    for (const hit of raycaster.intersectObjects([...instancer.meshes(), ...machineParts.meshes(), plant], false)) {
-      if (hit.object === plant) return select(null, { kind: "area", area: areaAt(hit.point.x + 960, hit.point.z + 540) }, hit.point)
-      const src = hit.instanceId === undefined ? undefined : (instancer.source(hit.object, hit.instanceId) ?? machineParts.source(hit.object, hit.instanceId))
-      for (let o: THREE.Object3D | null | undefined = src; o; o = o.parent) {
-        // колонна станка ведёт к самому станку: кольцо — вокруг станка, а не колонны
-        if (o.userData.kind === "machine") return select(MACHINES[o.userData.n as number].g)
-        if (o.userData.kind) return select(o)
-      }
-    }
-    select(null)
+    const { obj, point } = objectAt(raycaster, true)
+    if (obj) select(obj)
+    else if (point) select(null, { kind: "area", area: areaAt(point.x + 960, point.z + 540) }, point)
+    else select(null)
   }
   function select(obj: THREE.Object3D | null, area?: PlantSelection, point?: THREE.Vector3) {
     const sel = obj ? describe(obj) : (area ?? null)
     selected = sel ? { sel, obj: obj ?? undefined } : null
     marker.visible = !!sel
     if (sel) {
-      const size = sel.kind === "machine" ? MACHINES[sel.n].size : sel.kind === "area" ? 60 : 18
-      marker.scale.setScalar(size)
+      marker.scale.setScalar(obj ? ringSize(obj) : 60)
       const at = obj?.position ?? point!
       marker.position.set(at.x, 1.6, at.z)
     }
@@ -426,7 +320,6 @@ export async function createPlantScene({ base, host, onSelect }: PlantSceneOptio
       onSelect?.(next)
     }
   }
-
   // клик — это нажать и отпустить почти на месте; иначе это было вращение камеры
   let down: { x: number; y: number; at: number } | null = null
   const onDown = (e: PointerEvent) => {
@@ -439,21 +332,20 @@ export async function createPlantScene({ base, host, onSelect }: PlantSceneOptio
   canvas.addEventListener("pointerdown", onDown)
   canvas.addEventListener("pointerup", onUp)
 
+  const hover = createHover({
+    canvas,
+    host,
+    camera,
+    scene,
+    find: (ray) => objectAt(ray, false).obj,
+    describe: (o) => ({ text: hoverText(o), size: ringSize(o) }),
+    wake: () => wake(),
+  })
+
   /*
-   * Кадр в покое — с мягкими тенями в углах (GTAO, как в ролике): камера встала — один такой кадр.
-   * В полёте его нет, поэтому облёт не тормозит; без видеокарты — не рисуем совсем.
+   * Постобработки нет: каждый кадр — один и тот же проход. Раньше в покое дорисовывали GTAO (мягкие тени в углах),
+   * но любое движение мыши или анимация снимали его — картинка заметно моргала.
    */
-  const composer = lite ? null : new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }))
-  let gtao: GTAOPass | null = null
-  if (composer) {
-    composer.addPass(new RenderPass(scene, camera))
-    gtao = new GTAOPass(scene, camera, 1, 1)
-    gtao.updateGtaoMaterial({ radius: 14, distanceExponent: 1.6, thickness: 5, scale: 1.1, samples: 16 })
-    gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 })
-    composer.addPass(gtao)
-    composer.addPass(new OutputPass())
-  }
-  let sharp = false
 
   /* ── камера ── */
   const controls = new OrbitControls(camera, canvas)
@@ -468,8 +360,14 @@ export async function createPlantScene({ base, host, onSelect }: PlantSceneOptio
   controls.keyPanSpeed = 14
   controls.cursorStyle = "grab"
   controls.listenToKeyEvents(host)
-
-  const fly = { from: { p: new THREE.Vector3(), t: new THREE.Vector3() }, to: { p: new THREE.Vector3(), t: new THREE.Vector3() }, at: -Infinity }
+  controls.addEventListener("change", () => {
+    const tg = controls.target
+    tg.x = clamp(tg.x, -PLANT_BOUNDS.x, PLANT_BOUNDS.x)
+    tg.z = clamp(tg.z, -PLANT_BOUNDS.z, PLANT_BOUNDS.z)
+    tg.y = clamp(tg.y, 0, 200)
+    wake()
+  })
+  const pilot = createCameraPilot({ camera, controls, host, reduced: () => reduced, onAuto, wake: () => wake() })
   const now = () => performance.now() / 1000
 
   /* ── состояние ── */
@@ -480,43 +378,22 @@ export async function createPlantScene({ base, host, onSelect }: PlantSceneOptio
   let nightAt = -Infinity
   let t = 0
   let dirty = true
-  /** Детали (жизнь, светильники) поменялись — переложить в экземпляры. */
+  /** Детали (жизнь, светильники, станки) поменялись — переложить в экземпляры. */
   let needSync = true
-  /** Кадр нужен только «живому цеху» — хватит 30 в секунду. */
-  let lifeOnly = false
-
-  controls.addEventListener("start", () => {
-    fly.at = -Infinity // пользователь взял камеру — перелёт прерывается
-  })
-  controls.addEventListener("change", () => {
-    const tg = controls.target
-    tg.x = clamp(tg.x, -PLANT_BOUNDS.x, PLANT_BOUNDS.x)
-    tg.z = clamp(tg.z, -PLANT_BOUNDS.z, PLANT_BOUNDS.z)
-    tg.y = clamp(tg.y, 0, 200)
-    wake()
-  })
+  /** Кадр нужен только фоновому движению («живой цех», «Состояние») — хватит 30 в секунду. */
+  let ambientOnly = false
 
   let last = now()
   let frames = 0
   /** Рисует кадр; false — сцена успокоилась, следующий кадр не нужен до нового действия. */
-  function frame(hq = false) {
+  function frame() {
     const time = now()
     const dt = Math.min(0.1, time - last)
     last = time
     let busy = dirty
     dirty = false
 
-    const k = (time - fly.at) / FLY
-    if (k >= 0 && k <= 1) {
-      const e = inOutSine(k)
-      camera.position.lerpVectors(fly.from.p, fly.to.p, e)
-      controls.target.lerpVectors(fly.from.t, fly.to.t, e)
-      busy = true
-    } else if (k > 1 && fly.at > -Infinity) {
-      camera.position.copy(fly.to.p)
-      controls.target.copy(fly.to.t)
-      fly.at = -Infinity
-    }
+    if (pilot.update(time, dt)) busy = true
     if (controls.update(dt)) busy = true
 
     if (Math.abs(night - nightTarget) > 0.002) {
@@ -526,39 +403,33 @@ export async function createPlantScene({ base, host, onSelect }: PlantSceneOptio
       night = nightTarget
       needSync = true
     }
-    const n = night
-    hemi.intensity = 1.4 - 0.95 * n
-    sun.intensity = 2.6 - 2.0 * n
-    sun.color.copy(SUN_DAY).lerp(SUN_NIGHT, n)
-    uGrade.value.set(0.72 - 0.26 * n, 0.72, 1.08)
-    const lampT = reduced ? 9 : time - nightAt
-    const lampsMoving = Math.abs(night - nightTarget) > 0 || (nightTarget > 0 && lampT < 2.5)
+    hemi.intensity = 1.4 - 0.95 * night
+    sun.intensity = 2.6 - 2.0 * night
+    sun.color.copy(SUN_DAY).lerp(SUN_NIGHT, night)
+    ground.grade.value.set(0.72 - 0.26 * night, 0.72, 1.08)
+    const since = reduced ? 9 : time - nightAt
+    const lampsMoving = night !== nightTarget || (nightTarget > 0 && since < 2.5)
     if (lampsMoving) busy = true
-    let resync = lampsMoving || needSync
-    for (const l of lamps) {
-      const on = clamp((lampT - l.d / 900) / 0.3) * clamp(n * 1.5)
-      l.m.visible = on > 0.001
-      l.m.material.color.setRGB(2.0 * on, 1.6 * on, 1.1 * on)
-      l.pool.material.opacity = 0.11 * on
-    }
+    lampsAt(night, since)
 
-    lifeOnly = !busy && lifeOn && !reduced
-    if (lifeOn && !reduced) {
-      t += dt
-      busy = true
-      resync = true
-    }
-    if (resync) {
-      lifeAt(LIFE, t, n) // погрузчики и люди видны всегда; «жизнь» — это движение
+    const live = lifeOn && !reduced
+    const statusBusy = status.update(time, dt, reduced)
+    ambientOnly = !busy && (live || statusBusy)
+    if (live) t += dt
+    if (live || statusBusy) busy = true
+    if (live || lampsMoving || needSync) {
+      park.animate(t, live)
+      rigRoot.updateMatrixWorld(true)
+      rigParts.sync()
+      lifeAt(LIFE, t, night) // погрузчики и люди видны всегда; «жизнь» — это движение
       dynamic.updateMatrixWorld(true)
       instancer.sync()
       needSync = false
       follow()
     }
+    if (!statusBusy) status.place() // метки идут за камерой и без анимации
 
-    if (hq && composer) composer.render()
-    else renderer.render(scene, camera)
-    sharp = hq
+    renderer.render(scene, camera)
     // для проверки и отладки: вызовы отрисовки в кадре и сколько кадров нарисовано
     host.dataset.calls = String(renderer.info.render.calls)
     host.dataset.frames = String(++frames)
@@ -583,8 +454,6 @@ export async function createPlantScene({ base, host, onSelect }: PlantSceneOptio
     scale = k
     renderer.setPixelRatio(BASE_PR * k)
     renderer.setSize(Math.max(1, host.clientWidth), Math.max(1, host.clientHeight), false)
-    composer?.setPixelRatio(BASE_PR * k)
-    composer?.setSize(Math.max(1, host.clientWidth), Math.max(1, host.clientHeight))
   }
   /** Кадр в работе: controls.update() внутри кадра шлёт «change» → wake() не должен заводить второй цикл. */
   let running = false
@@ -601,7 +470,7 @@ export async function createPlantScene({ base, host, onSelect }: PlantSceneOptio
   const step = () => {
     const t0 = performance.now()
     const interval = t0 - drawnAt
-    const minGap = lite ? 100 : lifeOnly ? 32 : 0
+    const minGap = lite ? 100 : ambientOnly ? 32 : 0
     if (interval < minGap) {
       raf = requestAnimationFrame(loop)
       return
@@ -624,10 +493,12 @@ export async function createPlantScene({ base, host, onSelect }: PlantSceneOptio
       }
       raf = requestAnimationFrame(loop)
     } else {
-      // сцена успокоилась: полное разрешение и один кадр с AO
+      // сцена успокоилась: если в полёте снижали разрешение — один кадр в полном
       moving = false
-      if (scale !== 1) applyScale(1)
-      if (!sharp && composer) frame(true)
+      if (scale !== 1) {
+        applyScale(1)
+        frame()
+      }
     }
   }
   function wake() {
@@ -648,8 +519,6 @@ export async function createPlantScene({ base, host, onSelect }: PlantSceneOptio
     const w = Math.max(1, host.clientWidth)
     const h = Math.max(1, host.clientHeight)
     renderer.setSize(w, h, false)
-    composer?.setPixelRatio(renderer.getPixelRatio())
-    composer?.setSize(w, h)
     camera.aspect = w / h
     camera.updateProjectionMatrix()
     wake()
@@ -663,6 +532,7 @@ export async function createPlantScene({ base, host, onSelect }: PlantSceneOptio
   controls.update()
   resize()
   await warmup()
+  if (intro && !lite) pilot.intro(start)
   wake()
 
   /**
@@ -671,21 +541,22 @@ export async function createPlantScene({ base, host, onSelect }: PlantSceneOptio
    * (24 кадра) меряет видеокарту и сразу выбирает разрешение для полёта — без подстройки на ходу.
    */
   async function warmup() {
-    for (const tx of [tex, side, soft]) renderer.initTexture(tx)
+    for (const tx of [data.tex, data.side, soft]) renderer.initTexture(tx)
     await renderer.compileAsync(scene, camera)
     renderer.shadowMap.needsUpdate = true
     dynamic.updateMatrixWorld(true)
     instancer.sync()
+    rigParts.sync()
     renderer.render(scene, camera)
-    composer?.render() // шейдеры GTAO — тоже сейчас, а не на первой остановке камеры
     if (lite || document.hidden) return
-    const nextFrame = () => new Promise<number>((r) => {
-      const id = setTimeout(() => r(performance.now()), 100) // вкладку свернули — не ждём кадра вечно
-      requestAnimationFrame((t) => {
-        clearTimeout(id)
-        r(t)
+    const nextFrame = () =>
+      new Promise<number>((r) => {
+        const id = setTimeout(() => r(performance.now()), 100) // вкладку свернули — не ждём кадра вечно
+        requestAnimationFrame((ts) => {
+          clearTimeout(id)
+          r(ts)
+        })
       })
-    })
     const p0 = camera.position.clone()
     const offset = new THREE.Vector3()
     const axis = new THREE.Vector3(0, 1, 0)
@@ -696,9 +567,9 @@ export async function createPlantScene({ base, host, onSelect }: PlantSceneOptio
       camera.position.copy(controls.target).add(offset)
       camera.lookAt(controls.target)
       renderer.render(scene, camera)
-      const t = await nextFrame()
-      if (i >= 4) gaps.push(t - prev) // первые кадры — разгон драйвера
-      prev = t
+      const ts = await nextFrame()
+      if (i >= 4) gaps.push(ts - prev) // первые кадры — разгон драйвера
+      prev = ts
     }
     camera.position.copy(p0)
     camera.lookAt(controls.target)
@@ -711,21 +582,11 @@ export async function createPlantScene({ base, host, onSelect }: PlantSceneOptio
 
   return {
     view(id, instant) {
-      const v = PLANT_VIEWS.find((x) => x.id === id) ?? start
-      fly.from.p.copy(camera.position)
-      fly.from.t.copy(controls.target)
-      fly.to.p.set(...v.position)
-      fly.to.t.set(...v.target)
-      fly.at = instant || reduced ? now() - FLY - 1 : now()
-      if (instant || reduced) {
-        camera.position.copy(fly.to.p)
-        controls.target.copy(fly.to.t)
-        fly.at = -Infinity
-      }
+      pilot.flyTo(PLANT_VIEWS.find((x) => x.id === id) ?? start, instant)
       wake()
     },
     zoom(factor) {
-      fly.at = -Infinity
+      pilot.stop()
       controls.dollyIn(1 / factor) // радиус орбиты × 1/factor (у OrbitControls «in» умножает радиус на масштаб)
       wake()
     },
@@ -741,11 +602,20 @@ export async function createPlantScene({ base, host, onSelect }: PlantSceneOptio
       needSync = true
       wake()
     },
+    status(on) {
+      status.set(on)
+      wake()
+    },
+    tour(on) {
+      pilot.tour(on)
+      wake()
+    },
     wheelZoom(on) {
       controls.enableZoom = on
     },
     clearSelection() {
       select(null)
+      pilot.stop()
     },
     reducedMotion(on) {
       reduced = on
@@ -761,18 +631,19 @@ export async function createPlantScene({ base, host, onSelect }: PlantSceneOptio
       document.removeEventListener("visibilitychange", wake)
       canvas.removeEventListener("pointerdown", onDown)
       canvas.removeEventListener("pointerup", onUp)
+      hover.dispose()
+      pilot.dispose()
+      status.dispose()
       marker.geometry.dispose()
       marker.material.dispose()
       controls.stopListenToKeyEvents()
       controls.dispose()
       instancer.dispose()
       machineParts.dispose()
+      rigParts.dispose()
       disposeMachines()
-      gtao?.dispose()
-      composer?.dispose()
-      geo.dispose()
-      pm.dispose()
-      for (const tx of [tex, side, soft]) tx.dispose()
+      ground.dispose()
+      for (const tx of [data.tex, data.side, soft]) tx.dispose()
       renderer.dispose()
       renderer.forceContextLoss()
       canvas.remove()
