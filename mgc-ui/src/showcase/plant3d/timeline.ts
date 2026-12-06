@@ -57,16 +57,37 @@ export function lossUntil(schedule: Schedule, i: number, clock: number) {
   return s
 }
 
+/** Цель OEE: мировой уровень для дискретного производства. */
+export const OEE_TARGET = 0.85
+
+export type OeeParts = { availability: number; performance: number; quality: number; oee: number }
+
 /**
  * OEE станка с начала смены до clock = доступность × производительность × качество.
  * Доступность — из расписания (растёт и падает вместе со «временем»), остальное — постоянное у станка.
  */
-export function oeeAt(schedule: Schedule, i: number, clock: number) {
+export function oeeParts(schedule: Schedule, i: number, clock: number): OeeParts {
   const elapsed = Math.max(clock, 15 * 60)
   const availability = Math.max(0, 1 - lossUntil(schedule, i, clock) / elapsed)
   const performance = 0.74 + 0.25 * hash(i * 7 + 3)
   const quality = 0.95 + 0.045 * hash(i * 11 + 5)
-  return availability * performance * quality
+  return { availability, performance, quality, oee: availability * performance * quality }
+}
+
+export const oeeAt = (schedule: Schedule, i: number, clock: number) => oeeParts(schedule, i, clock).oee
+
+/** Среднее по станкам (участок или весь цех). */
+export function oeeMean(schedule: Schedule, members: number[], clock: number): OeeParts {
+  const sum = { availability: 0, performance: 0, quality: 0, oee: 0 }
+  for (const i of members) {
+    const p = oeeParts(schedule, i, clock)
+    sum.availability += p.availability
+    sum.performance += p.performance
+    sum.quality += p.quality
+    sum.oee += p.oee
+  }
+  const n = Math.max(1, members.length)
+  return { availability: sum.availability / n, performance: sum.performance / n, quality: sum.quality / n, oee: sum.oee / n }
 }
 
 /**

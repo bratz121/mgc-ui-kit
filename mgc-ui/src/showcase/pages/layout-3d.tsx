@@ -2,7 +2,7 @@
  * 3D-лэйаут — цех из ролика «300 секунд» со свободной камерой: облететь, рассмотреть, перелететь к участку.
  * Сцена — src/showcase/plant3d (three.js грузится отдельным куском только на этой странице).
  */
-import { CompassIcon, MaximizeIcon, MinimizeIcon, MinusIcon, PauseIcon, PlayIcon, PlusIcon, ScanIcon, SquareIcon, XIcon } from "lucide-react"
+import { BellRingIcon, CompassIcon, MaximizeIcon, MinimizeIcon, MinusIcon, PauseIcon, PlayIcon, PlusIcon, ScanIcon, SquareIcon, XIcon } from "lucide-react"
 import * as React from "react"
 
 import { type Status, StatusBadge } from "@/components/mgc/status-badge"
@@ -13,8 +13,8 @@ import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { DocPage, DocSection, Rules } from "@/showcase/doc"
 import { MACHINE_INFO, type MachineType, PLANT_VIEWS } from "@/showcase/plant3d/data"
-import type { PlantAuto, PlantScene, PlantSelection } from "@/showcase/plant3d/scene"
-import { clockLabel, SHIFT, SHIFT_START_AT } from "@/showcase/plant3d/timeline"
+import type { KpiStats, PlantAuto, PlantScene, PlantSelection } from "@/showcase/plant3d/scene"
+import { clockLabel, OEE_TARGET, SHIFT, SHIFT_START_AT } from "@/showcase/plant3d/timeline"
 
 const BASE = `${import.meta.env.BASE_URL}3d/plant`.replace(/\/{2,}/g, "/")
 
@@ -125,7 +125,7 @@ function AutoCard({ auto, onStop }: { auto: PlantAuto; onStop: () => void }) {
     )
   return (
     <section aria-label={`Экскурсия: ${auto.title}`} className="absolute top-3 left-3 w-72 max-w-[calc(100%-1.5rem)] rounded-xl border bg-card/95 p-4 text-card-foreground shadow-lg backdrop-blur-sm">
-      <p className="text-xs text-muted-foreground">Экскурсия · {auto.step} из {auto.total}</p>
+      <p className="text-xs text-muted-foreground">{auto.kind === "story" ? "Сюжет" : "Экскурсия"} · {auto.step} из {auto.total}</p>
       <h3 className="text-base font-semibold">{auto.title}</h3>
       <p className="mt-1 text-sm text-muted-foreground">{auto.text}</p>
       <Button size="sm" variant="secondary" className="mt-3" onClick={onStop}><SquareIcon />Остановить</Button>
@@ -140,9 +140,8 @@ const LEGEND = [
   { dot: "bg-info", label: "Поток продукции" },
 ]
 const OEE_LEGEND = [
-  { dot: "bg-success", label: "OEE 85 % и выше" },
-  { dot: "bg-warning", label: "65–85 %" },
-  { dot: "bg-destructive", label: "Ниже 65 %" },
+  { dot: "bg-muted-foreground", label: "Цель 85 % выполнена" },
+  { dot: "bg-destructive", label: "Ниже цели" },
 ]
 const SPEEDS = ["1", "10", "60"]
 
@@ -165,8 +164,8 @@ function Legends({ status, traffic, kpi }: { status: boolean; traffic: boolean; 
       {traffic && (
         <div aria-label="Легенда карты перемещений" role="group" className={box}>
           <span>Где больше времени за смену</span>
-          {/* шкала — те же цвета, что в traffic.ts: синий, бирюзовый, жёлтый, красный */}
-          <span aria-hidden className="h-1.5 w-40 rounded-full bg-linear-to-r from-[#286eff] via-[#19d2c8] via-60% to-[#ff462d]" />
+          {/* шкала — одна гамма, как в traffic.ts: от тёмно-красного к светлому */}
+          <span aria-hidden className="h-1.5 w-40 rounded-full bg-linear-to-r from-destructive/30 via-destructive to-destructive-soft" />
           <span className="flex justify-between text-white/70"><span>редко</span><span>постоянно</span></span>
           <span className="flex items-center gap-2">
             <span aria-hidden className="size-3 rounded-full border-2 border-dashed border-destructive" />
@@ -177,6 +176,143 @@ function Legends({ status, traffic, kpi }: { status: boolean; traffic: boolean; 
       {kpi && dots(OEE_LEGEND, "Легенда OEE")}
       {status && dots(LEGEND, "Легенда состояния")}
     </div>
+  )
+}
+
+
+const pct = (v: number) => `${Math.round(v * 100)} %`
+
+/** Полоска-метр: заливка до значения, риска — цель. Ниже цели — красный, иначе нейтральный. */
+function Meter({ value, target }: { value: number; target?: number }) {
+  const below = target !== undefined && value < target
+  return (
+    <span aria-hidden className="relative block h-1.5 w-full rounded-full bg-muted">
+      <span className={`absolute inset-y-0 left-0 rounded-full ${below ? "bg-destructive" : "bg-foreground/60"}`} style={{ width: `${value * 100}%` }} />
+      {target !== undefined && <span className="absolute -inset-y-1 w-0.5 rounded-full bg-foreground" style={{ left: `${target * 100}%` }} />}
+    </span>
+  )
+}
+
+/**
+ * OEE смены по ряду точек: линия до текущего момента, дальше — пунктир (расписание смены известно заранее),
+ * пунктир цели, отметка «сейчас». Наведение — подсказка с временем и значением, щелчок — перейти к моменту.
+ */
+function OeeTrend({ series, clock, onSeek }: { series: number[]; clock: number; onSeek: (clock: number) => void }) {
+  const [hover, setHover] = React.useState<number | null>(null)
+  const W = 240
+  const H = 56
+  const lo = 0.4
+  const x = (i: number) => (i / (series.length - 1)) * W
+  const y = (v: number) => H - ((Math.max(lo, v) - lo) / (1 - lo)) * H
+  const now = (clock / SHIFT.length) * (series.length - 1)
+  const cut = Math.floor(now)
+  const path = (from: number, to: number) => series.slice(from, to + 1).map((v, k) => `${k ? "L" : "M"}${x(from + k).toFixed(1)},${y(v).toFixed(1)}`).join("")
+  const at = (e: React.MouseEvent<SVGSVGElement>) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    return Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * (series.length - 1))
+  }
+  const tip = hover ?? null
+  return (
+    <div className="relative">
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        preserveAspectRatio="none"
+        role="img"
+        aria-label={`OEE цеха по смене: от ${pct(Math.min(...series))} до ${pct(Math.max(...series))}, цель ${pct(OEE_TARGET)}`}
+        className="h-14 w-full cursor-pointer overflow-visible"
+        onPointerMove={(e) => setHover(at(e))}
+        onPointerLeave={() => setHover(null)}
+        onClick={(e) => onSeek((at(e) / (series.length - 1)) * SHIFT.length)}
+      >
+        <line x1={0} x2={W} y1={y(OEE_TARGET)} y2={y(OEE_TARGET)} className="stroke-muted-foreground" strokeWidth={1} strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
+        <path d={path(cut, series.length - 1)} fill="none" className="stroke-muted-foreground/50" strokeWidth={2} strokeDasharray="2 3" vectorEffect="non-scaling-stroke" />
+        <path d={path(0, Math.min(cut + 1, series.length - 1))} fill="none" className="stroke-foreground" strokeWidth={2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+        <line x1={x(now)} x2={x(now)} y1={0} y2={H} className="stroke-destructive" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+        {tip !== null && <line x1={x(tip)} x2={x(tip)} y1={0} y2={H} className="stroke-foreground/40" strokeWidth={1} vectorEffect="non-scaling-stroke" />}
+      </svg>
+      {tip !== null && (
+        <span
+          role="tooltip"
+          className="pointer-events-none absolute -top-8 -translate-x-1/2 rounded-md bg-popover px-2 py-1 text-xs whitespace-nowrap text-popover-foreground shadow-md ring-1 ring-foreground/10"
+          style={{ left: `${(tip / (series.length - 1)) * 100}%` }}
+        >
+          {clockLabel((tip / (series.length - 1)) * SHIFT.length)} · <span className="font-medium tabular-nums">{pct(series[tip])}</span>
+        </span>
+      )}
+      <div className="mt-1 flex justify-between text-xs text-muted-foreground tabular-nums">
+        <span>{clockLabel(0)}</span>
+        <span>цель {pct(OEE_TARGET)}</span>
+        <span>{clockLabel(SHIFT.length)}</span>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Панель «OEE смены» под сценой (skill dataviz: сначала форма — главное число, тренд, разложение, сравнение с целью).
+ * Цвет — только «ниже цели» (красный); остальное нейтральное. Наведение на участок подсвечивает его столбики в 3D.
+ */
+function OeePanel({ stats, clock, onSeek, onFocus }: { stats: KpiStats; clock: number; onSeek: (clock: number) => void; onFocus: (area: string | null) => void }) {
+  const { plant } = stats
+  const gap = Math.round((plant.oee - OEE_TARGET) * 100)
+  const worst = [...stats.areas].sort((a, b) => a.oee - b.oee)
+  const parts: [string, string, number][] = [
+    ["Доступность", "время в работе без простоев", plant.availability],
+    ["Производительность", "темп к нормативу", plant.performance],
+    ["Качество", "годные с первого раза", plant.quality],
+  ]
+  return (
+    <section aria-label="OEE смены" className="grid gap-4 rounded-xl border bg-card p-4 text-card-foreground md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.2fr)]">
+      <div className="grid content-start gap-3">
+        <div>
+          <p className="text-xs text-muted-foreground">OEE цеха на {clockLabel(clock)}</p>
+          <p className="flex items-baseline gap-2">
+            <span className="text-4xl font-semibold tracking-tight tabular-nums">{pct(plant.oee)}</span>
+            <span className={`text-sm font-medium tabular-nums ${gap < 0 ? "text-destructive" : "text-muted-foreground"}`}>
+              {gap < 0 ? `−${Math.abs(gap)}` : `+${gap}`} п. п. к цели
+            </span>
+          </p>
+        </div>
+        <OeeTrend series={stats.series} clock={clock} onSeek={onSeek} />
+      </div>
+
+      <div className="grid content-start gap-3">
+        <p className="text-xs text-muted-foreground">OEE = доступность × производительность × качество</p>
+        <ul className="grid gap-3">
+          {parts.map(([name, hint, v]) => (
+            <li key={name} className="grid gap-1">
+              <span className="flex items-baseline justify-between gap-2 text-sm">
+                <span>{name} <span className="text-xs text-muted-foreground">· {hint}</span></span>
+                <span className="font-medium tabular-nums">{pct(v)}</span>
+              </span>
+              <Meter value={v} />
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div className="grid content-start gap-2">
+        <p className="text-xs text-muted-foreground">Участки — от худшего, риска — цель {pct(OEE_TARGET)}</p>
+        <ul aria-label="OEE участков" className="grid gap-0.5" onPointerLeave={() => onFocus(null)}>
+          {worst.map((a) => (
+            <li key={a.name}>
+              <button
+                type="button"
+                className="grid w-full grid-cols-[minmax(0,1fr)_3rem] items-center gap-x-3 gap-y-1 rounded-md px-2 py-1 text-left text-sm hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+                onPointerEnter={() => onFocus(a.name)}
+                onFocus={() => onFocus(a.name)}
+                onBlur={() => onFocus(null)}
+                aria-label={`${a.name}: OEE ${pct(a.oee)}${a.oee < OEE_TARGET ? ", ниже цели" : ""}. Подсветить на сцене`}
+              >
+                <span className="truncate">{a.name} <span className="text-xs text-muted-foreground">· {a.machines} ст.</span></span>
+                <span className="text-right font-medium tabular-nums">{pct(a.oee)}</span>
+                <span className="col-span-2"><Meter value={a.oee} target={OEE_TARGET} /></span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
   )
 }
 
@@ -199,6 +335,13 @@ function PlantStage() {
   const [full, setFull] = React.useState(false)
   const [hint, setHint] = React.useState(false)
   const [selection, setSelection] = React.useState<PlantSelection | null>(null)
+  const seek = (c: number) => {
+    setClock(c)
+    sceneRef.current?.seek(c)
+  }
+  // OEE для панели: считается из расписания смены, обновляется вместе с часами
+  const [kpiOf, setKpiOf] = React.useState<{ at: (clock: number) => KpiStats } | null>(null)
+  const stats = React.useMemo(() => (kpi && status === "ready" && kpiOf ? kpiOf.at(clock) : null), [kpi, status, kpiOf, clock])
   const reduced = useReducedMotion()
 
   // новая сцена (и после «Повторить») получает текущие переключатели
@@ -214,6 +357,7 @@ function PlantStage() {
     s.traffic(traffic)
     s.kpi(kpi)
     setDowntimes(s.downtimes)
+    setKpiOf({ at: s.kpiStats })
     s.wheelZoom(document.activeElement === hostRef.current || full)
   })
 
@@ -349,6 +493,17 @@ function PlantStage() {
           {auto?.kind === "tour" ? <SquareIcon /> : <CompassIcon />}
           {auto?.kind === "tour" ? "Остановить экскурсию" : "Экскурсия"}
         </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          aria-pressed={auto?.kind === "story"}
+          disabled={status !== "ready" || reduced}
+          title={reduced ? "Недоступно при уменьшении движения" : undefined}
+          onClick={() => sceneRef.current?.story(auto?.kind !== "story")}
+        >
+          {auto?.kind === "story" ? <SquareIcon /> : <BellRingIcon />}
+          {auto?.kind === "story" ? "Остановить сюжет" : "Сюжет: вызов мастера"}
+        </Button>
       </div>
 
       <div
@@ -390,7 +545,9 @@ function PlantStage() {
               </Button>
             </div>
             <div aria-live="polite">{selection && <SelectionCard sel={selection} onClose={() => sceneRef.current?.clearSelection()} />}</div>
-            <div aria-live="polite">{auto && <AutoCard auto={auto} onStop={() => sceneRef.current?.tour(false)} />}</div>
+            <div aria-live="polite">
+              {auto && <AutoCard auto={auto} onStop={() => (auto.kind === "story" ? sceneRef.current?.story(false) : sceneRef.current?.tour(false))} />}
+            </div>
             <Legends status={statusMode} traffic={traffic} kpi={kpi} />
             <p
               aria-hidden
@@ -401,6 +558,15 @@ function PlantStage() {
           </>
         )}
       </div>
+
+      {kpi && stats && (
+        <OeePanel
+          stats={stats}
+          clock={clock}
+          onSeek={seek}
+          onFocus={(area) => sceneRef.current?.kpiFocus(area)}
+        />
+      )}
 
       <ShiftTimeline
         clock={clock}
@@ -413,10 +579,7 @@ function PlantStage() {
           setPlaying(on)
           sceneRef.current?.play(on)
         }}
-        onSeek={(c) => {
-          setClock(c)
-          sceneRef.current?.seek(c)
-        }}
+        onSeek={seek}
         onSpeed={(v) => {
           setSpeed(v)
           sceneRef.current?.speed(Number(v))
@@ -501,7 +664,7 @@ function ShiftTimeline({
 
 export function Layout3dPage() {
   return (
-    <DocPage title="3D-лэйаут" lead="Цех из ролика «300 секунд» в 3D: облетите его, перемотайте смену, посмотрите простои, перемещения и OEE участков.">
+    <DocPage title="3D-лэйаут" lead="Цех в 3D: облетите его, перемотайте смену, посмотрите простои, перемещения и OEE участков.">
       <DocSection
         title="Цех"
         description="Наведите на станок, погрузчик или человека — подскажем, что это; нажмите — появится карточка. Левая кнопка мыши или один палец — повернуть, правая кнопка или два пальца — сдвинуть, колесо или щипок — приблизить (колесо — когда сцена в фокусе или на весь экран). Нажмите на сцену и летайте клавишами W, A, S, D; Q и E — вниз и вверх, с Shift — быстрее."
@@ -511,12 +674,14 @@ export function Layout3dPage() {
 
       <DocSection title="Как устроено" description="three.js без постобработки; модель и библиотека грузятся только на этой странице.">
         <ul className="grid max-w-3xl list-disc gap-2 pl-5 text-sm">
+          <li>При открытии цех собирается: луч-сканер расходится от центра и прорисовывает план сеткой, стены и крыши поднимаются из пола, станки волной падают сверху и садятся с отскоком, затем появляются люди. Это те же объекты, что рисуются всегда: двигаются их «скелеты» и одна uniform материала пола. До первого кадра сборки холст скрыт — готовый цех не мелькает.</li>
+          <li>«Сюжет: вызов мастера» — сцена сама рассказывает историю: станок мигает жёлтым, камера подлетает; от ближайшего мастера по проходам загорается дорожка (кратчайший путь по графу маршрутов); мастер идёт, камера за спиной, над головой — сколько идти в реальном цехе; станок зеленеет, камера облетает его и возвращается. Любое движение мыши или клавиша возвращают управление.</li>
           <li>При открытии — пролёт по цеху: камера идёт по сплайну через участки и отдаёт управление при первом же движении мыши или клавише. «Экскурсия» облетает участки по очереди с карточкой о каждом.</li>
           <li>Машина времени — шкала смены 08:00–20:00 под сценой. Тяните её — цех перематывается: люди и техника встают туда, где были, колонны горят как в тот момент, OEE пересчитывается; красные отметки на шкале — простои. «Пуск» — время идёт со скоростью ×1, ×10 или ×60. Всё живое — функция момента смены, поэтому перемотка ничего не стоит.</li>
           <li>Пока время идёт, двигаются и станки: роботы варят (вспышка и искры), прессы штампуют, по конвейерам едут коробки, над сборкой ходит мостовой кран. Подвижные детали — отдельные экземпляры: их пересчитывают, только пока время идёт; мигание колонн и сварки от скорости не зависит.</li>
           <li>«Состояние станков» — пятно цвета сигнальной колонны под каждым станком (простой и вызов мастера пульсируют), метки «Простой · 12 мин» над станками, которым нужно внимание, и бегущие стрелки потока продукции по проходам: склад → сборка → отгрузка.</li>
           <li>«Карта перемещений» — цифровая диаграмма спагетти: тепловая карта проходов, где погрузчики, AGV и люди проводят больше времени за смену, и красные кольца там, где плотный поток погрузчиков встречается с потоком людей. Считается один раз по маршрутам, на экране — одна плоскость.</li>
-          <li>«OEE участков» — столбик над каждым станком: высота — OEE с начала смены, цвет — относительно цели 85 %; над участком — среднее. Столбики вырастают волной и следуют за шкалой времени.</li>
+          <li>«OEE участков» — столбик над каждым станком: высота — OEE с начала смены, ниже цели 85 % — красный, в норме — светло-серый, цель — полупрозрачная плоскость; над участком — среднее. Столбики вырастают волной и следуют за шкалой времени. Под сценой — панель «OEE смены»: главное число и отставание от цели, тренд за смену (щелчок — перемотка), разложение на доступность × производительность × качество и участки от худшего; наведение на участок подсвечивает его столбики.</li>
           <li>Цех — одна сетка из карты высот плана (184 тыс. вершин): пол, стены и крыши. Тени статичного цеха считаются один раз при загрузке.</li>
           <li>Станки, стеллажи, поддоны, столы, а на крышах — вытяжки, вентиляторы и кондиционеры: около 200 моделей из двух общих форм (куб и цилиндр) — всего два вызова отрисовки на все. Стоят там же, где на плане; «коробки» карты высот под ними при загрузке сплющиваются в пол, а пятна на текстуре заливаются цветом соседнего пола.</li>
           <li>Погрузчики, люди, AGV, сигнальные колонны и светильники — сотни деталей, но рисуются экземплярами: один вызов отрисовки на вид детали, около 30 на весь кадр.</li>

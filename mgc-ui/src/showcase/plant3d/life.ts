@@ -220,7 +220,34 @@ type Fork = ReturnType<typeof makeFork> & { tr: Track }
 type Worker = ReturnType<typeof makeWorker> & { tr: Track; seed: number }
 type Agv = ReturnType<typeof makeAGV> & { tr: Track }
 type Andon = { g: THREE.Group; ls: THREE.Mesh<THREE.CylinderGeometry, THREE.MeshBasicMaterial>[]; cols: number[][]; mode: number; i: number }
-export type Life = { root: THREE.Group; forks: Fork[]; ppl: Worker[]; agv: Agv[]; andon: Andon[] }
+export type Figure = ReturnType<typeof makeWorker>
+/** actor — мастер для сюжетов (story.ts): скрыт, пока сюжет не идёт; его двигает сюжет, а не маршрут. */
+export type Life = { root: THREE.Group; forks: Fork[]; ppl: Worker[]; agv: Agv[]; andon: Andon[]; actor: Figure }
+
+/**
+ * Поза человека: идёт (phase — фаза шага, растёт с пройденным путём) или работает на месте (blink — время).
+ */
+export function poseWorker(w: Figure, moving: boolean, phase: number, blink: number, seed: number) {
+  const [lL, lR] = w.legs
+  const [aL, aR] = w.arms
+  if (moving) {
+    const sw = Math.sin(phase)
+    lL.rotation.z = 0.5 * sw
+    lR.rotation.z = -0.5 * sw
+    aL.rotation.z = -0.4 * sw // руки — навстречу ногам
+    aR.rotation.z = 0.4 * sw
+    w.body.position.y = 0.45 * Math.abs(Math.cos(phase))
+    w.upper.rotation.z = -0.05
+  } else {
+    // работает у станка: наклоняется, руки тянутся к пульту и что-то делают
+    const k = Math.max(0, Math.sin(blink * 2.1 + seed))
+    lL.rotation.z = lR.rotation.z = 0
+    w.body.position.y = 0
+    w.upper.rotation.z = -0.16 - 0.1 * k
+    aL.rotation.z = 0.95 + 0.25 * Math.sin(blink * 3.3 + seed)
+    aR.rotation.z = 0.95 + 0.25 * Math.sin(blink * 3.3 + seed + 1.7)
+  }
+}
 
 /** Что делает объект сейчас: едет/идёт или стоит (грузит, работает у станка). Для станка — режим колонны. */
 export function agentState(L: Life, kind: string, n: number, t: number) {
@@ -233,7 +260,14 @@ export function agentState(L: Life, kind: string, n: number, t: number) {
 export function buildLife(parent: THREE.Object3D, A: Agents): Life {
   const root = new THREE.Group()
   parent.add(root)
-  const L: Life = { root, forks: [], ppl: [], agv: [], andon: [] }
+  // мастер для сюжетов — в белой каске, как у мастеров участка
+  let actorSeed = 900
+  while (roleOf(actorSeed) !== "master") actorSeed++
+  const actor = makeWorker(actorSeed)
+  actor.g.scale.setScalar(1.45)
+  actor.g.visible = false
+  root.add(actor.g)
+  const L: Life = { root, forks: [], ppl: [], agv: [], andon: [], actor }
   A.fork.forEach((r, i) => {
     const f = makeFork(i + 31)
     f.g.scale.setScalar(1.3)
@@ -296,27 +330,8 @@ export function lifeAt(L: Life, t: number, night: number, blink = t) {
     const st = w.tr.state(t)
     const p = w.tr.at(st.s, pos)
     w.g.position.set(p.x, 0, p.y)
-    const [lL, lR] = w.legs
-    const [aL, aR] = w.arms
-    if (st.moving) {
-      const ph = (st.s / 6) * Math.PI
-      const sw = Math.sin(ph)
-      w.g.rotation.y = w.tr.heading(st.s)
-      lL.rotation.z = 0.5 * sw
-      lR.rotation.z = -0.5 * sw
-      aL.rotation.z = -0.4 * sw // руки — навстречу ногам
-      aR.rotation.z = 0.4 * sw
-      w.body.position.y = 0.45 * Math.abs(Math.cos(ph))
-      w.upper.rotation.z = -0.05
-    } else {
-      // работает у станка: наклоняется, руки тянутся к пульту и что-то делают
-      const k = Math.max(0, Math.sin(blink * 2.1 + w.seed))
-      lL.rotation.z = lR.rotation.z = 0
-      w.body.position.y = 0
-      w.upper.rotation.z = -0.16 - 0.1 * k
-      aL.rotation.z = 0.95 + 0.25 * Math.sin(blink * 3.3 + w.seed)
-      aR.rotation.z = 0.95 + 0.25 * Math.sin(blink * 3.3 + w.seed + 1.7)
-    }
+    if (st.moving) w.g.rotation.y = w.tr.heading(st.s)
+    poseWorker(w, st.moving, (st.s / 6) * Math.PI, blink, w.seed)
   }
   for (const a of L.agv) {
     const st = a.tr.state(t)

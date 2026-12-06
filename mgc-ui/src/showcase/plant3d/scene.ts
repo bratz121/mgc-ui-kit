@@ -17,18 +17,26 @@
 import * as THREE from "three"
 import { OrbitControls } from "three/addons/controls/OrbitControls.js"
 
+import { type BuildUp, createBuildUp } from "./build"
 import { createCameraPilot, type PlantAuto } from "./camera"
 import { areaAt, MACHINE_INFO, PLANT_BOUNDS, PLANT_VIEWS } from "./data"
 import { createGround } from "./ground"
 import { createHover } from "./hover"
 import { createInstancer } from "./instancer"
 import { createKpiLayer, type KpiArea } from "./kpi"
-import { agentState, type Agents, buildLife, lifeAt } from "./life"
+import { agentState, type Agents, buildLife, lifeAt, roleOf } from "./life"
 import { buildMachines, disposeMachines, type MachineType } from "./machines"
 import { createStatusOverlay, type StatusSpot } from "./status"
-import { buildSchedule, downtimeLoad, modeAt, oeeAt, SHIFT, SHIFT_START_AT } from "./timeline"
+import { createStory } from "./story"
+import { buildSchedule, downtimeLoad, modeAt, oeeAt, oeeMean, SHIFT, SHIFT_START_AT, type OeeParts } from "./timeline"
 import { createTrafficLayer } from "./traffic"
 import { approach, clamp } from "./util"
+
+export type KpiStats = {
+  plant: OeeParts
+  areas: (OeeParts & { name: string; machines: number })[]
+  series: number[]
+}
 
 export type { PlantAuto }
 
@@ -64,6 +72,8 @@ export type PlantSceneOptions = {
 }
 
 export type PlantScene = {
+  /** Сюжет «Вызов мастера»: камера сама показывает вызов, путь мастера и запуск станка. false — не запустился. */
+  story: (on: boolean) => boolean
   /** Перелететь к ракурсу из PLANT_VIEWS. */
   view: (id: string, instant?: boolean) => void
   /** Приблизить (>1) или отдалить (<1). */
@@ -80,6 +90,10 @@ export type PlantScene = {
   traffic: (on: boolean) => void
   /** Столбики OEE над станками и среднее по участкам. */
   kpi: (on: boolean) => void
+  /** OEE на момент clock: цех целиком (A·P·Q), участки и ряд по смене (49 точек, шаг 15 мин) — для панели. */
+  kpiStats: (clock?: number) => KpiStats
+  /** Подсветить участок на столбиках (остальные гаснут); null — снять. */
+  kpiFocus: (area: string | null) => void
   /** Режим «Состояние»: пятна статуса под станками, метки простоев, поток продукции. */
   status: (on: boolean) => void
   /** Экскурсия по участкам — камера облетает их сама, пока пользователь не возьмёт управление. */
@@ -180,6 +194,8 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
   canvas.className = "absolute inset-0 size-full"
   canvas.setAttribute("aria-hidden", "true")
   canvas.dataset.quality = lite ? "lite" : "full"
+  // прогрев рисует готовый цех — до первого кадра сборки холст не показываем, иначе цех мелькнёт целиком
+  canvas.style.opacity = "0"
   host.prepend(canvas)
 
   const scene = new THREE.Scene()
@@ -241,7 +257,11 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
     const an = LIFE.andon[a].g.position
     return { x: m.g.position.x, z: m.g.position.z, rot: m.g.rotation.y, w: m.w, d: m.d, top: an.clone().setY(an.y + 18) }
   })
-  const status = createStatusOverlay({ scene, host, camera, spots, modeOf: (k) => modeAt(schedule, k, clock) })
+  const status = createStatusOverlay({ scene, host, camera, spots, modeOf: (k) => {
+      const told = story.modeOf(k) // сюжет «Вызов мастера» ведёт свою колонну сам
+      return told === null ? modeAt(schedule, k, clock) : { mode: told, since: 0 }
+    },
+  })
   const traffic = createTrafficLayer({ scene, host, camera, agents: data.agents })
   const areas = new Map<string, KpiArea>()
   spots.forEach((s, k) => {
@@ -257,6 +277,24 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
     areas: [...areas.values()],
     oeeOf: (k) => oeeAt(schedule, k, clock),
   })
+  const machineOfAndon = [...andonOf.keys()]
+  const story = createStory({
+    scene,
+    host,
+    camera,
+    agents: data.agents,
+    actor: LIFE.actor,
+    onCard: (card) => {
+      if (!card) clockDirty = true // колонна станка — снова по расписанию
+      onAuto?.(card)
+    },
+    onEnd: () => pilot.flyTo(start),
+  })
+  /** Сюжет обрывает любое управление камерой пользователем: перетаскивание, полёт клавишами. */
+  const stopStory = () => story.stop()
+  const stopStoryKey = (e: KeyboardEvent) => {
+    if (/^(Key[WASDQE]|Arrow)/.test(e.code)) story.stop()
+  }
 
   /* ── что под лучом: экземпляры деталей (люди, техника, станки, их подвижные части) и — для клика — сетка цеха ── */
   const pickable = () => [...instancer.meshes(), ...rigParts.meshes(), ...machineParts.meshes()]
@@ -411,6 +449,13 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
     wake()
   })
   const pilot = createCameraPilot({ camera, controls, host, reduced: () => reduced, onAuto, wake: () => wake() })
+  /** Сборка цеха при открытии (только вместе с пролётом); любое действие пользователя ставит всё на места. */
+  let build: BuildUp | null = null
+  const finishBuild = () => build?.finish()
+  controls.addEventListener("start", finishBuild)
+  host.addEventListener("keydown", finishBuild)
+  controls.addEventListener("start", stopStory)
+  host.addEventListener("keydown", stopStoryKey)
   const now = () => performance.now() / 1000
 
   /* ── состояние ── */
@@ -443,6 +488,15 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
     dirty = false
 
     if (pilot.update(time, dt)) busy = true
+    const told = story.update(time, dt)
+    if (told) {
+      // сюжет ведёт камеру: мягко, чтобы смена шага не дёргала кадр
+      const k = 1 - Math.exp(-dt * 2.4)
+      camera.position.lerp(told.position, k)
+      controls.target.lerp(told.target, k)
+      busy = true
+      needSync = true
+    }
     if (controls.update(dt)) busy = true
 
     if (Math.abs(night - nightTarget) > 0.002) {
@@ -481,10 +535,17 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
         onClock?.(clock, playing)
       }
     }
+    if (story.active) LIFE.andon.forEach((s, k) => (s.mode = story.modeOf(k) ?? s.mode))
     // слои ставят свои метки сами, пока видны
     const layersBusy = [status.update(time, dt, reduced), traffic.update(time, dt, reduced), kpi.update(dt, reduced)].some(Boolean)
     ambientOnly = !busy && (live || layersBusy)
     if (live || layersBusy) busy = true
+    if (build?.active) {
+      if (build.update(dt)) busy = true
+      machineRoot.updateMatrixWorld(true)
+      machineParts.sync()
+      needSync = true
+    }
     if (live || lampsMoving || needSync) {
       park.animate(tm, live)
       rigRoot.updateMatrixWorld(true)
@@ -599,7 +660,23 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
   controls.update()
   resize()
   await warmup()
-  if (intro && !lite) pilot.intro(start)
+  if (intro && !lite) {
+    build = createBuildUp({
+      build: ground.build,
+      drops: [...machineRoot.children, ...rigRoot.children],
+      life: LIFE.root,
+      onDone: () => {
+        machineRoot.updateMatrixWorld(true)
+        machineParts.sync()
+        for (const m of machineParts.meshes()) m.computeBoundingSphere()
+        needSync = true
+        wake()
+      },
+    })
+    pilot.intro(start)
+  }
+  frame() // первый кадр — уже начальное состояние сборки (или готовый цех без неё)
+  canvas.style.opacity = ""
   wake()
 
   /**
@@ -648,7 +725,30 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
   }
 
   return {
+    story(on) {
+      if (!on) {
+        story.stop()
+        return false
+      }
+      if (reduced) return false
+      finishBuild()
+      pilot.stop()
+      const started = story.start({
+        masters: LIFE.ppl.filter((w) => roleOf(w.seed) === "master").map((w) => ({ figure: w, at: () => [w.g.position.x + 960, w.g.position.z + 540] })),
+        machines: spots.map((sp, k) => ({
+          at: [sp.x + 960, sp.z + 540],
+          title: MACHINE_INFO[MACHINES[machineOfAndon[k]].type].title,
+          n: machineOfAndon[k],
+          k,
+          mode: () => modeAt(schedule, k, clock).mode,
+        })),
+      })
+      wake()
+      return started
+    },
     view(id, instant) {
+      finishBuild()
+      story.stop()
       pilot.flyTo(PLANT_VIEWS.find((x) => x.id === id) ?? start, instant)
       wake()
     },
@@ -688,11 +788,27 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
       kpi.set(on)
       wake()
     },
+    kpiStats(at = clock) {
+      const all = spots.map((_, k) => k)
+      const series: number[] = []
+      for (let i = 0; i <= 48; i++) series.push(oeeMean(schedule, all, (SHIFT.length * i) / 48).oee)
+      return {
+        plant: oeeMean(schedule, all, at),
+        areas: [...areas.values()].map((a) => ({ name: a.name, machines: a.members.length, ...oeeMean(schedule, a.members, at) })),
+        series,
+      }
+    },
+    kpiFocus(area) {
+      kpi.focus(area)
+      wake()
+    },
     status(on) {
       status.set(on)
       wake()
     },
     tour(on) {
+      finishBuild()
+      story.stop()
       pilot.tour(on)
       wake()
     },
@@ -700,6 +816,8 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
       controls.enableZoom = on
     },
     clearSelection() {
+      finishBuild()
+      story.stop()
       select(null)
       pilot.stop()
     },
@@ -709,6 +827,10 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
       wake()
     },
     dispose() {
+      controls.removeEventListener("start", finishBuild)
+      controls.removeEventListener("start", stopStory)
+      host.removeEventListener("keydown", stopStoryKey)
+      host.removeEventListener("keydown", finishBuild)
       cancelAnimationFrame(raf)
       raf = 0
       onScreen = false
@@ -720,6 +842,7 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
       hover.dispose()
       pilot.dispose()
       status.dispose()
+      story.dispose()
       traffic.dispose()
       kpi.dispose()
       marker.geometry.dispose()

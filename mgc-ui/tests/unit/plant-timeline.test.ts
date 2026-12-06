@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { buildSchedule, clockLabel, downtimeLoad, lossUntil, modeAt, oeeAt, SHIFT } from "@/showcase/plant3d/timeline"
+import { buildSchedule, clockLabel, downtimeLoad, lossUntil, modeAt, oeeAt, oeeMean, oeeParts, SHIFT } from "@/showcase/plant3d/timeline"
 
 describe("смена цеха во времени", () => {
   const schedule = buildSchedule(40)
@@ -35,6 +35,16 @@ describe("смена цеха во времени", () => {
       expect(oee).toBeGreaterThan(0.3)
       expect(oee).toBeLessThan(1)
     }
+  })
+
+  it("OEE — произведение множителей, среднее цеха — между крайними станками", () => {
+    const p = oeeParts(schedule, 5, 6 * 3600)
+    expect(p.oee).toBeCloseTo(p.availability * p.performance * p.quality)
+    const all = Array.from({ length: 40 }, (_, i) => i)
+    const each = all.map((i) => oeeAt(schedule, i, 6 * 3600))
+    const mean = oeeMean(schedule, all, 6 * 3600).oee
+    expect(mean).toBeGreaterThanOrEqual(Math.min(...each))
+    expect(mean).toBeLessThanOrEqual(Math.max(...each))
   })
 
   it("плотность простоев по отрезкам смены — от 0 до 1, самый тяжёлый отрезок — 1", () => {

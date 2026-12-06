@@ -141,6 +141,11 @@ export type Ground = {
   mesh: THREE.Mesh
   /** Грейд ролика (яркость, насыщенность, контраст) — ночью темнее. */
   grade: { value: THREE.Vector3 }
+  /**
+   * Сборка при открытии (build.ts): x — радиус луча-сканера от центра плана (за ним цех виден, перед ним — фон),
+   * y — высота стен и крыш (0 — в полу, 1 — как есть), z — яркость сетки и кромки сканера (0 — выключено).
+   */
+  build: { value: THREE.Vector3 }
   dispose: () => void
 }
 
@@ -160,6 +165,7 @@ export function createGround({ meta, buf, tex, side, renderer, background }: {
   side.magFilter = THREE.LinearFilter
   side.generateMipmaps = false
   const uGrade = { value: new THREE.Vector3(0.72, 0.72, 1.08) }
+  const uBuild = { value: new THREE.Vector3(1e5, 1, 0) }
 
   const { nv, ni } = meta
   const geo = new THREE.BufferGeometry()
@@ -180,11 +186,13 @@ export function createGround({ meta, buf, tex, side, renderer, background }: {
     sh.uniforms.uSide = { value: side }
     sh.uniforms.uGrade = uGrade
     sh.uniforms.uBg = { value: new THREE.Color(background) }
+    sh.uniforms.uBuild = uBuild
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying float vUp;\nvarying float vH;")
-      .replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\nvUp = abs(objectNormal.y);\nvH = position.y;")
+      .replace("#include <common>", "#include <common>\nvarying float vUp;\nvarying float vH;\nvarying vec2 vXZ;\nuniform vec3 uBuild;")
+      .replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\nvUp = abs(objectNormal.y);\nvH = position.y;\nvXZ = position.xz;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed.y *= uBuild.y;")
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying float vUp;\nvarying float vH;\nuniform sampler2D uSide;\nuniform vec3 uGrade;\nuniform vec3 uBg;")
+      .replace("#include <common>", "#include <common>\nvarying float vUp;\nvarying float vH;\nvarying vec2 vXZ;\nuniform sampler2D uSide;\nuniform vec3 uGrade;\nuniform vec3 uBg;\nuniform vec3 uBuild;")
       .replace(
         "#include <map_fragment>",
         // боковины: цвет из side.png и затенение к полу (дешёвая замена AO — станки читаются объёмом);
@@ -194,7 +202,9 @@ export function createGround({ meta, buf, tex, side, renderer, background }: {
       // грейд ролика: темнее и спокойнее сырого рендера
       .replace(
         "#include <opaque_fragment>",
-        "#include <opaque_fragment>\nvec3 cc = gl_FragColor.rgb;\nfloat lm = dot(cc, vec3(0.2126,0.7152,0.0722));\ncc = mix(vec3(lm), cc, uGrade.y) * uGrade.x;\ncc = (cc - 0.18) * uGrade.z + 0.18;\ngl_FragColor.rgb = max(cc, 0.0);\ngl_FragColor.rgb = mix(uBg, gl_FragColor.rgb, max(smoothstep(0.2, 0.8, texA), wall));"
+        "#include <opaque_fragment>\nvec3 cc = gl_FragColor.rgb;\nfloat lm = dot(cc, vec3(0.2126,0.7152,0.0722));\ncc = mix(vec3(lm), cc, uGrade.y) * uGrade.x;\ncc = (cc - 0.18) * uGrade.z + 0.18;\ngl_FragColor.rgb = max(cc, 0.0);\ngl_FragColor.rgb = mix(uBg, gl_FragColor.rgb, max(smoothstep(0.2, 0.8, texA), wall));" +
+          // сборка: за фронтом сканера — цех, перед ним — фон; у фронта — светящаяся кромка и инженерная сетка
+          "\nif (uBuild.z > 0.0) {\n  float behind = uBuild.x - length(vXZ);\n  gl_FragColor.rgb = mix(uBg, gl_FragColor.rgb, smoothstep(0.0, 40.0, behind));\n  vec2 gl = abs(fract(vXZ / 40.0 + 0.5) - 0.5) * 40.0;\n  float grid = (1.0 - smoothstep(0.0, 1.8, min(gl.x, gl.y))) * smoothstep(320.0, 0.0, behind) * step(0.0, behind);\n  float edge = smoothstep(16.0, 0.0, abs(behind));\n  gl_FragColor.rgb += vec3(0.25, 0.72, 1.0) * (grid * 0.8 + edge * 1.5) * uBuild.z * max(smoothstep(0.2, 0.8, texA), wall);\n}"
       )
   }
   const mesh = new THREE.Mesh(geo, pm)
@@ -203,6 +213,7 @@ export function createGround({ meta, buf, tex, side, renderer, background }: {
   return {
     mesh,
     grade: uGrade,
+    build: uBuild,
     dispose() {
       geo.dispose()
       pm.dispose()

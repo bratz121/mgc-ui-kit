@@ -11,6 +11,7 @@ import * as THREE from "three"
 
 import { PLANT_FLOWS } from "./data"
 import { createLabelLayer } from "./labels"
+import { ribbon } from "./ribbon"
 import type { Mode } from "./timeline"
 import { approach } from "./util"
 
@@ -38,36 +39,6 @@ function canvasTexture(w: number, h: number, draw: (ctx: CanvasRenderingContext2
   c.height = h
   draw(c.getContext("2d")!)
   return new THREE.CanvasTexture(c)
-}
-
-/** Лента вдоль ломаной: две вершины на точку, uv.x — пройденный путь (для стрелок). */
-function ribbon(paths: [number, number][][]) {
-  const pos: number[] = []
-  const uvs: number[] = []
-  const idx: number[] = []
-  for (const path of paths) {
-    let len = 0
-    const start = pos.length / 3
-    path.forEach(([x, y], i) => {
-      const [ax, ay] = path[Math.max(0, i - 1)]
-      const [bx, by] = path[Math.min(path.length - 1, i + 1)]
-      const l = Math.hypot(bx - ax, by - ay) || 1
-      const nx = (-(by - ay) / l) * (RIBBON / 2)
-      const ny = ((bx - ax) / l) * (RIBBON / 2)
-      if (i) len += Math.hypot(x - path[i - 1][0], y - path[i - 1][1])
-      pos.push(x - 960 + nx, 1.3, y - 540 + ny, x - 960 - nx, 1.3, y - 540 - ny)
-      uvs.push(len / ARROW, 1, len / ARROW, 0)
-      if (i) {
-        const k = start + (i - 1) * 2
-        idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2)
-      }
-    })
-  }
-  const g = new THREE.BufferGeometry()
-  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3))
-  g.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2))
-  g.setIndex(idx)
-  return g
 }
 
 export function createStatusOverlay({
@@ -120,7 +91,7 @@ export function createStatusOverlay({
   })
   arrowTex.wrapS = THREE.RepeatWrapping
   const flowMat = new THREE.MeshBasicMaterial({ map: arrowTex, side: THREE.DoubleSide, ...glow })
-  const flow = new THREE.Mesh(ribbon(PLANT_FLOWS.map((f) => f.path)), flowMat)
+  const flow = new THREE.Mesh(ribbon(PLANT_FLOWS.map((f) => f.path), { width: RIBBON, y: 1.3, uvScale: 1 / ARROW }), flowMat)
   flow.visible = false
   flow.renderOrder = 1
   scene.add(pads, flow)

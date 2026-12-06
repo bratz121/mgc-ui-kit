@@ -17,7 +17,8 @@ type Vec = readonly [number, number, number]
 export type Pose = { position: Vec; target: Vec }
 
 /** Камера едет сама: пролёт при открытии или экскурсия по участкам. */
-export type PlantAuto = { kind: "intro" } | { kind: "tour"; title: string; text: string; step: number; total: number }
+/** Камера едет сама: пролёт, экскурсия или сюжет (story.ts) — у последних двух карточка шага. */
+export type PlantAuto = { kind: "intro" } | { kind: "tour" | "story"; title: string; text: string; step: number; total: number }
 
 export type CameraPilot = {
   /** Шаг за кадр (time — секунды, dt — с прошлого кадра). true — камера ещё в движении, нужен следующий кадр. */

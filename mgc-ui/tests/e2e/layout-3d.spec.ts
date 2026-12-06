@@ -100,8 +100,18 @@ test("машина времени, карта перемещений и OEE уч
   await expect.poll(async () => (await shot(page)).equals(before), { timeout: 20_000 }).toBe(false)
 
   await page.getByRole("switch", { name: "OEE участков" }).click()
-  await expect(stage(page).getByText(/· OEE \d+ %$/).first()).toBeVisible()
+  await expect(stage(page).getByText(/^Склад · \d+ %$/)).toBeVisible()
   await expect(stage(page).getByRole("list", { name: "Легенда OEE" })).toBeVisible()
+  // панель OEE смены: число на 20:00, разложение и участки; щелчок по тренду — переход к моменту смены
+  const oee = page.getByRole("region", { name: "OEE смены" })
+  await expect(oee.getByText(/^OEE цеха на 20:00$/)).toBeVisible()
+  await expect(oee.getByText(/^Доступность ·/)).toBeVisible()
+  await expect(oee.getByRole("list", { name: "OEE участков" }).getByRole("button")).toHaveCount(3)
+  await oee.getByRole("button", { name: /^Склад: OEE/ }).hover()
+  const trend = oee.getByRole("img", { name: /^OEE цеха по смене/ })
+  const box = (await trend.boundingBox())!
+  await trend.click({ position: { x: box.width / 2, y: box.height / 2 } })
+  await expect(panel.locator("output")).toHaveText("14:00")
 
   await page.getByRole("switch", { name: "Карта перемещений" }).click()
   await expect(stage(page).getByRole("group", { name: "Легенда карты перемещений" })).toBeVisible()
