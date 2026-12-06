@@ -76,6 +76,7 @@ const LoginPage = lazyPage(() => import("@/showcase/pages/login"), "LoginPage")
 const LoaderPage = lazyPage(() => import("@/showcase/pages/loader"), "LoaderPage")
 const StatesPage = lazyPage(() => import("@/showcase/pages/states"), "StatesPage")
 const StatisticsBenchPage = lazyPage(() => import("@/showcase/pages/statistics-bench"), "StatisticsBenchPage")
+const Layout3dPage = lazyPage(() => import("@/showcase/pages/layout-3d"), "Layout3dPage")
 
 const PAGES: ShowcasePage[] = [
   { id: "overview", title: "Обзор", summary: "Что внутри кита и как им пользоваться", render: (go) => <HomePage go={go} pages={PAGES} /> },
@@ -112,6 +113,7 @@ const PAGES: ShowcasePage[] = [
   { id: "mobile-screens", title: "Экраны", group: "Мобильная версия", summary: "Заявки, сводка смены, простой, PIN, события", keywords: ["мобильный", "телефон", "экран"], render: () => <MobileScreensPage /> },
 
   { id: "layouts", title: "Макеты и расположение", group: "Шаблоны", summary: "Где что стоит на экране: меню, пользователь и роль, выход, шапка, кнопки, телефон и терминал", keywords: ["макет", "layout", "расположение", "шапка", "header", "пользователь", "роль", "выход", "logout", "каркас", "кнопки", "где"], render: () => <LayoutsPage /> },
+  { id: "layout-3d", title: "3D-лэйаут", group: "Шаблоны", summary: "Цех из ролика «300 секунд» в 3D: свободная камера, ракурсы, ночь, движение по цеху", keywords: ["3D", "three.js", "WebGL", "завод", "цех", "план", "лэйаут", "layout", "300 секунд", "облёт"], render: () => <Layout3dPage /> },
   { id: "tpl-dashboard", title: "Дашборд", group: "Шаблоны", summary: "Сводка по заводу", keywords: ["шаблон", "dashboard"], render: () => <DashboardTemplate /> },
   { id: "tpl-registry", title: "Реестр заявок", group: "Шаблоны", summary: "Список с фильтрами и массовыми действиями", keywords: ["шаблон", "реестр"], render: () => <RegistryTemplate /> },
   { id: "interface-lab", title: "Лаборатория интерфейсов", group: "Шаблоны", summary: "Интерактивные реестр, планирование смены, специальные поля, сравнение и журнал", keywords: ["SavedViews", "ColumnChooser", "SortBuilder", "QueryBuilder", "EditableGrid", "CompareRecords", "AvailabilityGrid", "AgendaList", "ReviewQueue", "DataQualityPanel", "LoadMoreList", "ViewModeSwitcher", "DurationInput", "RangeFields", "KeyValueEditor", "FormErrorSummary", "KeyboardShortcutInput", "MentionInput", "showcase"], render: () => <InterfaceLabPage /> },
@@ -175,7 +177,7 @@ function ThemeToggle({ className }: { className?: string }) {
 }
 
 /** Экраны-композиции: собраны из компонентов на React, отдельных версий на Vue у них нет. */
-const REACT_ONLY = new Set(["mobile-screens", "tpl-dashboard", "tpl-registry"])
+const REACT_ONLY = new Set(["mobile-screens", "tpl-dashboard", "tpl-registry", "layout-3d"])
 
 function AppLauncher() {
   const { module, setModule } = useModule()

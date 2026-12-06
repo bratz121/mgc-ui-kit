@@ -1,0 +1,60 @@
+import { expect, test, type Page } from "@playwright/test"
+
+import { collectErrors, openPage } from "./helpers"
+
+/* 3D-лэйаут: цех грузится, мало вызовов отрисовки, ракурсы и клавиатура двигают камеру, в покое кадры не рисуются. */
+
+const stage = (page: Page) => page.getByRole("group", { name: /Цех в 3D/ })
+const shot = (page: Page) => stage(page).locator("canvas").screenshot()
+const frames = (page: Page) => stage(page).evaluate((el) => Number((el as HTMLElement).dataset.frames))
+
+test.beforeEach(({ isMobile }) => {
+  test.skip(isMobile, "WebGL-сцена тяжёлая для эмуляции телефона; управление то же")
+})
+
+test("цех грузится, ракурсы перелетают камерой", async ({ page }) => {
+  const errors = collectErrors(page)
+  await openPage(page, "layout-3d")
+  await expect(stage(page)).toHaveAttribute("data-status", "ready", { timeout: 60_000 })
+  await expect(stage(page).locator("canvas")).toHaveCount(1)
+  // сотни деталей — экземплярами: вызовов отрисовки немного
+  await expect.poll(() => stage(page).evaluate((el) => Number((el as HTMLElement).dataset.calls))).toBeLessThan(60)
+
+  const before = await shot(page)
+  await page.getByRole("radio", { name: "Склад" }).or(page.getByRole("button", { name: "Склад" })).click()
+  await expect.poll(async () => (await shot(page)).equals(before), { timeout: 20_000 }).toBe(false)
+
+  // клик по цеху — карточка участка или объекта; Esc её закрывает
+  const box = (await stage(page).boundingBox())!
+  await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.55)
+  const card = stage(page).getByRole("region", { name: /^Выбрано:/ })
+  await expect(card).toBeVisible()
+  await stage(page).focus()
+  await page.keyboard.press("Escape")
+  await expect(card).toBeHidden()
+  expect(errors).toEqual([])
+})
+
+test("клавиатура, ночь и покой без лишних кадров", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await openPage(page, "layout-3d")
+  await expect(stage(page)).toHaveAttribute("data-status", "ready", { timeout: 60_000 })
+  // при уменьшении движения цех стоит — после загрузки сцена перестаёт рисовать
+  await page.waitForTimeout(800)
+  const idle = await frames(page)
+  await page.waitForTimeout(1000)
+  expect(await frames(page)).toBe(idle)
+
+  const before = await shot(page)
+  await stage(page).focus()
+  await page.keyboard.press("+")
+  await expect.poll(async () => (await shot(page)).equals(before), { timeout: 20_000 }).toBe(false)
+  const zoomed = await shot(page)
+  // «0» — назад к ракурсу (точное совпадение пикселей не ждём: после приближения камера пересчитывается с округлением)
+  await page.keyboard.press("0")
+  await expect.poll(async () => (await shot(page)).equals(zoomed), { timeout: 20_000 }).toBe(false)
+
+  await page.getByRole("switch", { name: "Ночь" }).click()
+  await expect(page.getByRole("switch", { name: "Ночь" })).toBeChecked()
+  await expect.poll(async () => (await shot(page)).equals(before), { timeout: 20_000 }).toBe(false)
+})
