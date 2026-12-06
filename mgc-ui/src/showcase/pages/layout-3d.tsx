@@ -2,17 +2,19 @@
  * 3D-лэйаут — цех из ролика «300 секунд» со свободной камерой: облететь, рассмотреть, перелететь к участку.
  * Сцена — src/showcase/plant3d (three.js грузится отдельным куском только на этой странице).
  */
-import { CompassIcon, MaximizeIcon, MinimizeIcon, MinusIcon, PlusIcon, ScanIcon, SquareIcon, XIcon } from "lucide-react"
+import { CompassIcon, MaximizeIcon, MinimizeIcon, MinusIcon, PauseIcon, PlayIcon, PlusIcon, ScanIcon, SquareIcon, XIcon } from "lucide-react"
 import * as React from "react"
 
 import { type Status, StatusBadge } from "@/components/mgc/status-badge"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
+import { Slider } from "@/components/ui/slider"
 import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { DocPage, DocSection, Rules } from "@/showcase/doc"
 import { MACHINE_INFO, type MachineType, PLANT_VIEWS } from "@/showcase/plant3d/data"
 import type { PlantAuto, PlantScene, PlantSelection } from "@/showcase/plant3d/scene"
+import { clockLabel, SHIFT, SHIFT_START_AT } from "@/showcase/plant3d/timeline"
 
 const BASE = `${import.meta.env.BASE_URL}3d/plant`.replace(/\/{2,}/g, "/")
 
@@ -60,9 +62,9 @@ function selectionCard(sel: PlantSelection): Card {
       status: { status: st.status, label: st.label },
       rows: [
         ["Операция", OPERATIONS[sel.type] ?? "—"],
-        ["Загрузка смены", `${70 + ((sel.n * 37) % 28)} %`],
+        ["OEE смены", `${Math.round((sel.oee ?? 0) * 100)} %`],
         ["Заказ", `№ 24-${100 + ((sel.n * 173) % 900)}`],
-        ["Сигнал", st.note],
+        ["Сигнал", sel.mode ? `${st.note} · ${Math.max(1, sel.minutes ?? 0)} мин` : st.note],
       ] as [string, string][],
     }
   }
@@ -71,7 +73,7 @@ function selectionCard(sel: PlantSelection): Card {
       title: ROLES[sel.role],
       kicker: sel.area,
       status: sel.moving ? { status: "in_progress", label: "Идёт" } : { status: "waiting", label: "У станка" },
-      rows: [["Табельный №", String(1040 + sel.n * 7)], ["Смена", "2 · 15:00–23:00"]] as [string, string][],
+      rows: [["Табельный №", String(1040 + sel.n * 7)], ["Смена", `1 · ${clockLabel(0)}–${clockLabel(SHIFT.length)}`]] as [string, string][],
     }
   if (sel.kind === "fork")
     return {
@@ -137,6 +139,46 @@ const LEGEND = [
   { dot: "bg-destructive", label: "Простой" },
   { dot: "bg-info", label: "Поток продукции" },
 ]
+const OEE_LEGEND = [
+  { dot: "bg-success", label: "OEE 85 % и выше" },
+  { dot: "bg-warning", label: "65–85 %" },
+  { dot: "bg-destructive", label: "Ниже 65 %" },
+]
+const SPEEDS = ["1", "10", "60"]
+
+/** Легенды включённых слоёв — столбиком в правом нижнем углу сцены. */
+function Legends({ status, traffic, kpi }: { status: boolean; traffic: boolean; kpi: boolean }) {
+  if (!status && !traffic && !kpi) return null
+  const box = "grid gap-1 rounded-lg bg-black/70 px-3 py-2 text-xs text-white backdrop-blur-sm"
+  const dots = (items: { dot: string; label: string }[], label: string) => (
+    <ul aria-label={label} className={box}>
+      {items.map((l) => (
+        <li key={l.label} className="flex items-center gap-2">
+          <span aria-hidden className={`size-2 rounded-full ${l.dot}`} />
+          {l.label}
+        </li>
+      ))}
+    </ul>
+  )
+  return (
+    <div className="absolute right-3 bottom-3 flex flex-col items-end gap-2">
+      {traffic && (
+        <div aria-label="Легенда карты перемещений" role="group" className={box}>
+          <span>Где больше времени за смену</span>
+          {/* шкала — те же цвета, что в traffic.ts: синий, бирюзовый, жёлтый, красный */}
+          <span aria-hidden className="h-1.5 w-40 rounded-full bg-linear-to-r from-[#286eff] via-[#19d2c8] via-60% to-[#ff462d]" />
+          <span className="flex justify-between text-white/70"><span>редко</span><span>постоянно</span></span>
+          <span className="flex items-center gap-2">
+            <span aria-hidden className="size-3 rounded-full border-2 border-dashed border-destructive" />
+            Пересечение погрузчиков и людей
+          </span>
+        </div>
+      )}
+      {kpi && dots(OEE_LEGEND, "Легенда OEE")}
+      {status && dots(LEGEND, "Легенда состояния")}
+    </div>
+  )
+}
 
 function PlantStage() {
   const hostRef = React.useRef<HTMLDivElement>(null)
@@ -145,8 +187,14 @@ function PlantStage() {
   const [attempt, setAttempt] = React.useState(0)
   const [view, setView] = React.useState(PLANT_VIEWS[0].id)
   const [night, setNight] = React.useState(false)
-  const [life, setLife] = React.useState(false)
   const [statusMode, setStatusMode] = React.useState(false)
+  const [traffic, setTraffic] = React.useState(false)
+  const [kpi, setKpi] = React.useState(false)
+  /* машина времени: момент смены (секунды от 08:00), идёт ли время и с какой скоростью */
+  const [clock, setClock] = React.useState(SHIFT_START_AT)
+  const [playing, setPlaying] = React.useState(false)
+  const [speed, setSpeed] = React.useState("10")
+  const [downtimes, setDowntimes] = React.useState<number[]>([])
   const [auto, setAuto] = React.useState<PlantAuto | null>(null)
   const [full, setFull] = React.useState(false)
   const [hint, setHint] = React.useState(false)
@@ -159,8 +207,13 @@ function PlantStage() {
     // сцена открывается на первом виде — повторная команда оборвала бы вступительный пролёт
     if (view !== PLANT_VIEWS[0].id) s.view(view, true)
     s.night(night, true)
-    s.life(life)
+    s.seek(clock)
+    s.speed(Number(speed))
+    s.play(playing)
     s.status(statusMode)
+    s.traffic(traffic)
+    s.kpi(kpi)
+    setDowntimes(s.downtimes)
     s.wheelZoom(document.activeElement === hostRef.current || full)
   })
 
@@ -180,6 +233,11 @@ function PlantStage() {
           // сцена, которую уже закрыли (StrictMode, «Повторить»), в состояние страницы не пишет
           onAuto: (a) => alive && setAuto(a),
           onSelect: (sel) => alive && setSelection(sel),
+          onClock: (c, p) => {
+            if (!alive) return
+            setClock(c)
+            setPlaying(p)
+          },
         })
       )
       .then((s) => {
@@ -270,12 +328,16 @@ function PlantStage() {
           <Label htmlFor="plant-night">Ночь</Label>
         </div>
         <div className="flex items-center gap-2">
-          <Switch id="plant-life" checked={life} onCheckedChange={(on) => { setLife(on); sceneRef.current?.life(on) }} />
-          <Label htmlFor="plant-life">Жизнь цеха</Label>
-        </div>
-        <div className="flex items-center gap-2">
           <Switch id="plant-status" checked={statusMode} onCheckedChange={(on) => { setStatusMode(on); sceneRef.current?.status(on) }} />
           <Label htmlFor="plant-status">Состояние станков</Label>
+        </div>
+        <div className="flex items-center gap-2">
+          <Switch id="plant-traffic" checked={traffic} onCheckedChange={(on) => { setTraffic(on); sceneRef.current?.traffic(on) }} />
+          <Label htmlFor="plant-traffic">Карта перемещений</Label>
+        </div>
+        <div className="flex items-center gap-2">
+          <Switch id="plant-kpi" checked={kpi} onCheckedChange={(on) => { setKpi(on); sceneRef.current?.kpi(on) }} />
+          <Label htmlFor="plant-kpi">OEE участков</Label>
         </div>
         <Button
           size="sm"
@@ -329,16 +391,7 @@ function PlantStage() {
             </div>
             <div aria-live="polite">{selection && <SelectionCard sel={selection} onClose={() => sceneRef.current?.clearSelection()} />}</div>
             <div aria-live="polite">{auto && <AutoCard auto={auto} onStop={() => sceneRef.current?.tour(false)} />}</div>
-            {statusMode && (
-              <ul aria-label="Легенда состояния" className="absolute right-3 bottom-3 grid gap-1 rounded-lg bg-black/70 px-3 py-2 text-xs text-white backdrop-blur-sm">
-                {LEGEND.map((l) => (
-                  <li key={l.label} className="flex items-center gap-2">
-                    <span aria-hidden className={`size-2 rounded-full ${l.dot}`} />
-                    {l.label}
-                  </li>
-                ))}
-              </ul>
-            )}
+            <Legends status={statusMode} traffic={traffic} kpi={kpi} />
             <p
               aria-hidden
               className={`pointer-events-none absolute inset-x-0 bottom-4 mx-auto w-fit rounded-full bg-black/75 px-3 py-1.5 text-xs text-white transition-opacity ${hint ? "opacity-100" : "opacity-0"}`}
@@ -348,13 +401,107 @@ function PlantStage() {
           </>
         )}
       </div>
+
+      <ShiftTimeline
+        clock={clock}
+        playing={playing}
+        speed={speed}
+        downtimes={downtimes}
+        disabled={status !== "ready"}
+        reduced={reduced}
+        onPlay={(on) => {
+          setPlaying(on)
+          sceneRef.current?.play(on)
+        }}
+        onSeek={(c) => {
+          setClock(c)
+          sceneRef.current?.seek(c)
+        }}
+        onSpeed={(v) => {
+          setSpeed(v)
+          sceneRef.current?.speed(Number(v))
+        }}
+      />
+    </div>
+  )
+}
+
+/**
+ * Машина времени: шкала смены 08:00–20:00 с отметками простоев. Тянете — цех перематывается: люди и техника
+ * встают туда, где были, колонны и OEE — как в тот момент. «Пуск» — время идёт с выбранной скоростью.
+ */
+function ShiftTimeline({
+  clock,
+  playing,
+  speed,
+  downtimes,
+  disabled,
+  reduced,
+  onPlay,
+  onSeek,
+  onSpeed,
+}: {
+  clock: number
+  playing: boolean
+  speed: string
+  downtimes: number[]
+  disabled: boolean
+  reduced: boolean
+  onPlay: (on: boolean) => void
+  onSeek: (clock: number) => void
+  onSpeed: (speed: string) => void
+}) {
+  const minutes = SHIFT.length / 60
+  return (
+    <div role="group" aria-label="Машина времени" className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border bg-card px-4 py-3">
+      <Button
+        size="sm"
+        variant="outline"
+        aria-pressed={playing}
+        disabled={disabled || reduced}
+        title={reduced ? "Недоступно при уменьшении движения — двигайте шкалу" : undefined}
+        onClick={() => onPlay(!playing)}
+      >
+        {playing ? <PauseIcon /> : <PlayIcon />}
+        {playing ? "Пауза" : "Пуск"}
+      </Button>
+      <output aria-label="Момент смены" className="w-12 text-lg font-semibold tabular-nums">{clockLabel(clock)}</output>
+      <div className="flex min-w-48 flex-1 flex-col gap-1.5">
+        <Slider
+          aria-label="Время смены, минут от начала"
+          value={[Math.round(clock / 60)]}
+          min={0}
+          max={minutes}
+          step={1}
+          disabled={disabled}
+          onValueChange={(v) => onSeek((Array.isArray(v) ? v[0] : v) * 60)}
+        />
+        {/* сколько станков стоит в каждые 5 минут смены: ярче — больше */}
+        <div aria-hidden className="flex h-1.5 overflow-hidden rounded-full bg-muted">
+          {downtimes.map((v, i) => (
+            <span key={i} className="h-full flex-1 bg-destructive" style={{ opacity: 0.08 + 0.92 * v }} />
+          ))}
+        </div>
+        <div className="flex justify-between text-xs text-muted-foreground">
+          <span>{clockLabel(0)}</span>
+          <span className="flex items-center gap-1.5"><span aria-hidden className="size-2 rounded-full bg-destructive/70" />простои станков</span>
+          <span>{clockLabel(SHIFT.length)}</span>
+        </div>
+      </div>
+      <ToggleGroup value={[speed]} onValueChange={(v) => v[0] && onSpeed(v[0])} variant="outline" size="sm" aria-label="Скорость времени" disabled={disabled}>
+        {SPEEDS.map((v) => (
+          <ToggleGroupItem key={v} value={v} aria-label={`Скорость ×${v}`}>
+            ×{v}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
     </div>
   )
 }
 
 export function Layout3dPage() {
   return (
-    <DocPage title="3D-лэйаут" lead="Цех из ролика «300 секунд» в 3D: облетите его, рассмотрите участки, включите ночь и движение по цеху.">
+    <DocPage title="3D-лэйаут" lead="Цех из ролика «300 секунд» в 3D: облетите его, перемотайте смену, посмотрите простои, перемещения и OEE участков.">
       <DocSection
         title="Цех"
         description="Наведите на станок, погрузчик или человека — подскажем, что это; нажмите — появится карточка. Левая кнопка мыши или один палец — повернуть, правая кнопка или два пальца — сдвинуть, колесо или щипок — приблизить (колесо — когда сцена в фокусе или на весь экран). Нажмите на сцену и летайте клавишами W, A, S, D; Q и E — вниз и вверх, с Shift — быстрее."
@@ -365,8 +512,11 @@ export function Layout3dPage() {
       <DocSection title="Как устроено" description="three.js без постобработки; модель и библиотека грузятся только на этой странице.">
         <ul className="grid max-w-3xl list-disc gap-2 pl-5 text-sm">
           <li>При открытии — пролёт по цеху: камера идёт по сплайну через участки и отдаёт управление при первом же движении мыши или клавише. «Экскурсия» облетает участки по очереди с карточкой о каждом.</li>
-          <li>«Жизнь цеха» двигает и станки: роботы варят (вспышка и искры), прессы штампуют, по конвейерам едут коробки, над сборкой ходит мостовой кран. Подвижные детали — отдельные экземпляры: их пересчитывают, только пока цех «живой».</li>
+          <li>Машина времени — шкала смены 08:00–20:00 под сценой. Тяните её — цех перематывается: люди и техника встают туда, где были, колонны горят как в тот момент, OEE пересчитывается; красные отметки на шкале — простои. «Пуск» — время идёт со скоростью ×1, ×10 или ×60. Всё живое — функция момента смены, поэтому перемотка ничего не стоит.</li>
+          <li>Пока время идёт, двигаются и станки: роботы варят (вспышка и искры), прессы штампуют, по конвейерам едут коробки, над сборкой ходит мостовой кран. Подвижные детали — отдельные экземпляры: их пересчитывают, только пока время идёт; мигание колонн и сварки от скорости не зависит.</li>
           <li>«Состояние станков» — пятно цвета сигнальной колонны под каждым станком (простой и вызов мастера пульсируют), метки «Простой · 12 мин» над станками, которым нужно внимание, и бегущие стрелки потока продукции по проходам: склад → сборка → отгрузка.</li>
+          <li>«Карта перемещений» — цифровая диаграмма спагетти: тепловая карта проходов, где погрузчики, AGV и люди проводят больше времени за смену, и красные кольца там, где плотный поток погрузчиков встречается с потоком людей. Считается один раз по маршрутам, на экране — одна плоскость.</li>
+          <li>«OEE участков» — столбик над каждым станком: высота — OEE с начала смены, цвет — относительно цели 85 %; над участком — среднее. Столбики вырастают волной и следуют за шкалой времени.</li>
           <li>Цех — одна сетка из карты высот плана (184 тыс. вершин): пол, стены и крыши. Тени статичного цеха считаются один раз при загрузке.</li>
           <li>Станки, стеллажи, поддоны, столы, а на крышах — вытяжки, вентиляторы и кондиционеры: около 200 моделей из двух общих форм (куб и цилиндр) — всего два вызова отрисовки на все. Стоят там же, где на плане; «коробки» карты высот под ними при загрузке сплющиваются в пол, а пятна на текстуре заливаются цветом соседнего пола.</li>
           <li>Погрузчики, люди, AGV, сигнальные колонны и светильники — сотни деталей, но рисуются экземплярами: один вызов отрисовки на вид детали, около 30 на весь кадр.</li>

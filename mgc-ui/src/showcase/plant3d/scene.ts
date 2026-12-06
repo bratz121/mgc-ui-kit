@@ -2,13 +2,14 @@
  * 3D-лэйаут цеха — модель из ролика «300 секунд» со свободной камерой. Этот модуль — рендер, цикл кадров и связка:
  *   ground.ts    — сетка и материал цеха;          machines.ts — станки, кран, крыши (неподвижное и подвижное);
  *   life.ts      — погрузчики, люди, AGV, колонны;  instancer.ts — сотни деталей → вызов отрисовки на вид детали;
- *   camera.ts    — перелёты, пролёт, экскурсия, WASD; status.ts — режим «Состояние»; hover.ts — наведение.
+ *   camera.ts    — перелёты, пролёт, экскурсия, WASD; status.ts — режим «Состояние»; hover.ts — наведение;
+ *   timeline.ts  — смена во времени (машина времени); traffic.ts — карта перемещений; kpi.ts — столбики OEE.
  *
  * Производительность (threejs-performance):
- * - кадр рисуется только когда что-то меняется: камера, перелёт, ночь, «живой цех», «Состояние»; в покое — ни одного;
+ * - кадр рисуется только когда что-то меняется: камера, перелёт, ночь, идёт время смены, анимируются слои; в покое — ни одного;
  * - тени статичного цеха и станков считаются один раз (shadowMap.autoUpdate = false), подвижное теней не отбрасывает;
  * - MSAA самого холста, плотность пикселей не выше 1,25, MeshLambertMaterial;
- * - «живой цех» и «Состояние» рисуются не чаще 30 кадров в секунду, камера — с частотой экрана;
+ * - идущее время и слои («Состояние», карта перемещений, OEE) рисуются не чаще 30 кадров в секунду, камера — с частотой экрана;
  * - в кадре нет новых объектов, экземпляры обновляются, только когда что-то сдвинулось;
  * - программный WebGL (нет видеокарты, удалённый стол, тесты) — меньше пикселей и не чаще 10 кадров в секунду;
  * - пока сцену не видно (прокрутили, другая вкладка) — цикл стоит.
@@ -21,9 +22,12 @@ import { areaAt, MACHINE_INFO, PLANT_BOUNDS, PLANT_VIEWS } from "./data"
 import { createGround } from "./ground"
 import { createHover } from "./hover"
 import { createInstancer } from "./instancer"
+import { createKpiLayer, type KpiArea } from "./kpi"
 import { agentState, type Agents, buildLife, lifeAt } from "./life"
 import { buildMachines, disposeMachines, type MachineType } from "./machines"
 import { createStatusOverlay, type StatusSpot } from "./status"
+import { buildSchedule, downtimeLoad, modeAt, oeeAt, SHIFT, SHIFT_START_AT } from "./timeline"
+import { createTrafficLayer } from "./traffic"
 import { approach, clamp } from "./util"
 
 export type { PlantAuto }
@@ -35,8 +39,11 @@ const MODE = ["работает", "нужен мастер", "простой"]
 
 /** Что выбрано кликом. n — номер объекта своего вида (с нуля). */
 export type PlantSelection =
-  /** mode — режим сигнальной колонны (0 работает, 1 вызов мастера, 2 простой); null — у оснастки колонны нет. */
-  | { kind: "machine"; n: number; area: string; type: MachineType; mode: number | null }
+  /**
+   * mode — режим сигнальной колонны (0 работает, 1 вызов мастера, 2 простой); null — у оснастки колонны нет.
+   * minutes — сколько минут длится режим, oee — OEE с начала смены (0…1); всё — на текущий момент смены.
+   */
+  | { kind: "machine"; n: number; area: string; type: MachineType; mode: number | null; minutes: number | null; oee: number | null }
   | { kind: "fork" | "agv"; n: number; area: string; moving: boolean }
   | { kind: "worker"; n: number; area: string; moving: boolean; role: "operator" | "master" | "setter" }
   | { kind: "area"; area: string }
@@ -52,6 +59,8 @@ export type PlantSceneOptions = {
   onAuto?: (auto: PlantAuto | null) => void
   /** Выбор кликом сменился (null — сняли); для подвижных — и когда объект поехал или встал. */
   onSelect?: (selection: PlantSelection | null) => void
+  /** Время смены сдвинулось само (идёт воспроизведение; не чаще 4 раз в секунду) или воспроизведение встало в конце смены. */
+  onClock?: (clock: number, playing: boolean) => void
 }
 
 export type PlantScene = {
@@ -60,7 +69,17 @@ export type PlantScene = {
   /** Приблизить (>1) или отдалить (<1). */
   zoom: (factor: number) => void
   night: (on: boolean, instant?: boolean) => void
-  life: (on: boolean) => void
+  /** Машина времени: идёт ли время смены (люди, техника, станки двигаются), с какой скоростью и какой сейчас момент. */
+  play: (on: boolean) => void
+  speed: (times: number) => void
+  /** Перейти к моменту смены, секунды от её начала (SHIFT). */
+  seek: (clock: number) => void
+  /** Сколько станков стоит в каждом отрезке смены (0…1) — полоска под шкалой времени. */
+  downtimes: number[]
+  /** Карта перемещений: тепловая карта проходов и зоны пересечения погрузчиков с людьми. */
+  traffic: (on: boolean) => void
+  /** Столбики OEE над станками и среднее по участкам. */
+  kpi: (on: boolean) => void
   /** Режим «Состояние»: пятна статуса под станками, метки простоев, поток продукции. */
   status: (on: boolean) => void
   /** Экскурсия по участкам — камера облетает их сама, пока пользователь не возьмёт управление. */
@@ -145,7 +164,7 @@ function buildLamps(parent: THREE.Object3D, soft: THREE.Texture) {
   }
 }
 
-export async function createPlantScene({ base, host, intro = false, onAuto, onSelect }: PlantSceneOptions): Promise<PlantScene> {
+export async function createPlantScene({ base, host, intro = false, onAuto, onSelect, onClock }: PlantSceneOptions): Promise<PlantScene> {
   const lite = softwareGL()
   const data = await load(base)
 
@@ -215,15 +234,28 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
   scene.add(dynamic)
   const instancer = createInstancer(dynamic, scene)
 
-  const status = createStatusOverlay({
+  /* ── смена во времени и слои поверх цеха: номер колонны k — одинаковый в LIFE.andon, расписании и слоях ── */
+  const schedule = buildSchedule(LIFE.andon.length)
+  const spots = [...andonOf].map(([n, a]): StatusSpot => {
+    const m = MACHINES[n]
+    const an = LIFE.andon[a].g.position
+    return { x: m.g.position.x, z: m.g.position.z, rot: m.g.rotation.y, w: m.w, d: m.d, top: an.clone().setY(an.y + 18) }
+  })
+  const status = createStatusOverlay({ scene, host, camera, spots, modeOf: (k) => modeAt(schedule, k, clock) })
+  const traffic = createTrafficLayer({ scene, host, camera, agents: data.agents })
+  const areas = new Map<string, KpiArea>()
+  spots.forEach((s, k) => {
+    const name = areaAt(s.x + 960, s.z + 540)
+    if (!areas.has(name)) areas.set(name, { name, members: [] })
+    areas.get(name)!.members.push(k)
+  })
+  const kpi = createKpiLayer({
     scene,
     host,
     camera,
-    spots: [...andonOf].map(([n, a]): StatusSpot => {
-      const m = MACHINES[n]
-      const an = LIFE.andon[a]
-      return { x: m.g.position.x, z: m.g.position.z, rot: m.g.rotation.y, w: m.w, d: m.d, mode: an.mode, i: an.i, top: an.g.position.clone().setY(an.g.position.y + 18) }
-    }),
+    bars: spots.map((s) => ({ x: s.x, z: s.z, size: clamp(Math.min(s.w, s.d) * 0.45, 8, 22) })),
+    areas: [...areas.values()],
+    oeeOf: (k) => oeeAt(schedule, k, clock),
   })
 
   /* ── что под лучом: экземпляры деталей (люди, техника, станки, их подвижные части) и — для клика — сетка цеха ── */
@@ -259,9 +291,11 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
     const area = areaAt(obj.position.x + 960, obj.position.z + 540)
     if (d.kind === "machine") {
       const a = andonOf.get(d.n)
-      return { kind: "machine", n: d.n, area, type: MACHINES[d.n].type, mode: a === undefined ? null : LIFE.andon[a].mode }
+      if (a === undefined) return { kind: "machine", n: d.n, area, type: MACHINES[d.n].type, mode: null, minutes: null, oee: null }
+      const now = modeAt(schedule, a, clock)
+      return { kind: "machine", n: d.n, area, type: MACHINES[d.n].type, mode: now.mode, minutes: Math.round(now.since / 60), oee: oeeAt(schedule, a, clock) }
     }
-    const { moving } = agentState(LIFE, d.kind, d.n, t)
+    const { moving } = agentState(LIFE, d.kind, d.n, clock)
     if (d.kind === "worker") return { kind: "worker", n: d.n, area, moving, role: d.role ?? "operator" }
     return { kind: d.kind as "fork" | "agv", n: d.n, area, moving }
   }
@@ -308,9 +342,18 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
     onSelect?.(sel)
     wake()
   }
-  /** Подвижный выбранный объект: кольцо едет следом, карточка узнаёт, когда он поехал или встал. */
+  /** Подвижный выбранный объект: кольцо едет следом, карточка узнаёт, когда он поехал или встал; станок — когда сменился режим. */
   function follow() {
-    if (!selected?.obj || selected.sel.kind === "machine" || selected.sel.kind === "area") return
+    if (selected?.obj && selected.sel.kind === "machine") {
+      const next = describe(selected.obj)
+      const prev = selected.sel
+      if (next?.kind === "machine" && (next.mode !== prev.mode || next.minutes !== prev.minutes || Math.round((next.oee ?? 0) * 100) !== Math.round((prev.oee ?? 0) * 100))) {
+        selected.sel = next
+        onSelect?.(next)
+      }
+      return
+    }
+    if (!selected?.obj || selected.sel.kind === "area") return
     if (!selected.obj.visible || !LIFE.root.visible) return select(null)
     marker.position.set(selected.obj.position.x, 1.6, selected.obj.position.z)
     const next = describe(selected.obj)
@@ -372,11 +415,17 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
 
   /* ── состояние ── */
   let reduced = false
-  let lifeOn = true
+  let playing = false
+  let speed = 1
+  /** Момент смены, секунды от её начала: по нему стоят люди и техника, горят колонны, считается OEE. */
+  let clock = SHIFT_START_AT
+  /** Время подвижных частей станков (свои циклы, не ускоряются: иначе вспышки сварки мигали бы стробоскопом). */
+  let tm = 0
+  let clockDirty = true
+  let clockSent = 0
   let nightTarget = 0
   let night = 0
   let nightAt = -Infinity
-  let t = 0
   let dirty = true
   /** Детали (жизнь, светильники, станки) поменялись — переложить в экземпляры. */
   let needSync = true
@@ -412,22 +461,40 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
     if (lampsMoving) busy = true
     lampsAt(night, since)
 
-    const live = lifeOn && !reduced
-    const statusBusy = status.update(time, dt, reduced)
-    ambientOnly = !busy && (live || statusBusy)
-    if (live) t += dt
-    if (live || statusBusy) busy = true
+    const live = playing && !reduced
+    if (live) {
+      tm += dt
+      clock += dt * speed
+      clockDirty = true
+      if (clock >= SHIFT.length) {
+        clock = SHIFT.length
+        playing = false
+        clockSent = -Infinity
+      }
+    }
+    if (clockDirty) {
+      LIFE.andon.forEach((s, k) => (s.mode = modeAt(schedule, k, clock).mode))
+      needSync = true
+      clockDirty = false
+      if (time - clockSent > 0.25) {
+        clockSent = time
+        onClock?.(clock, playing)
+      }
+    }
+    // слои ставят свои метки сами, пока видны
+    const layersBusy = [status.update(time, dt, reduced), traffic.update(time, dt, reduced), kpi.update(dt, reduced)].some(Boolean)
+    ambientOnly = !busy && (live || layersBusy)
+    if (live || layersBusy) busy = true
     if (live || lampsMoving || needSync) {
-      park.animate(t, live)
+      park.animate(tm, live)
       rigRoot.updateMatrixWorld(true)
       rigParts.sync()
-      lifeAt(LIFE, t, night) // погрузчики и люди видны всегда; «жизнь» — это движение
+      lifeAt(LIFE, clock, night, tm) // погрузчики и люди видны всегда; идущее время — это движение
       dynamic.updateMatrixWorld(true)
       instancer.sync()
       needSync = false
       follow()
     }
-    if (!statusBusy) status.place() // метки идут за камерой и без анимации
 
     renderer.render(scene, camera)
     // для проверки и отладки: вызовы отрисовки в кадре и сколько кадров нарисовано
@@ -597,9 +664,28 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
       needSync = true
       wake()
     },
-    life(on) {
-      lifeOn = on
-      needSync = true
+    play(on) {
+      if (on && clock >= SHIFT.length) clock = 0
+      playing = on
+      clockDirty = true
+      wake()
+    },
+    speed(times) {
+      speed = times
+    },
+    seek(at) {
+      clock = clamp(at, 0, SHIFT.length)
+      clockDirty = true
+      clockSent = now() // сам же и сдвинул — странице не сообщаем
+      wake()
+    },
+    downtimes: downtimeLoad(schedule),
+    traffic(on) {
+      traffic.set(on)
+      wake()
+    },
+    kpi(on) {
+      kpi.set(on)
       wake()
     },
     status(on) {
@@ -634,6 +720,8 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
       hover.dispose()
       pilot.dispose()
       status.dispose()
+      traffic.dispose()
+      kpi.dispose()
       marker.geometry.dispose()
       marker.material.dispose()
       controls.stopListenToKeyEvents()

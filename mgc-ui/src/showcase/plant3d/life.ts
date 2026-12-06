@@ -277,7 +277,11 @@ export function buildLife(parent: THREE.Object3D, A: Agents): Life {
   return L
 }
 
-export function lifeAt(L: Life, t: number, night: number) {
+/**
+ * Положение всего живого в момент t (время смены). blink — своё время для мигания и движений на месте:
+ * при ускоренной перемотке смены колонны и руки не превращаются в стробоскоп.
+ */
+export function lifeAt(L: Life, t: number, night: number, blink = t) {
   for (const f of L.forks) {
     const st = f.tr.state(t)
     const p = f.tr.at(st.s, pos)
@@ -285,7 +289,7 @@ export function lifeAt(L: Life, t: number, night: number) {
     f.g.rotation.y = f.tr.heading(st.s + (st.moving ? 0 : 0.01))
     const fl = st.moving ? 0 : Math.sin(Math.PI * Math.min(1, st.u * 1.15)) // на стоянке вилы поднимаются и опускаются
     f.car.position.y = 9 * fl
-    f.beacon.visible = Math.floor(t * 3.2 + f.tr.ph) % 2 === 0
+    f.beacon.visible = Math.floor(blink * 3.2 + f.tr.ph) % 2 === 0
     f.head.material.opacity = 0.16 * night
   }
   for (const w of L.ppl) {
@@ -306,12 +310,12 @@ export function lifeAt(L: Life, t: number, night: number) {
       w.upper.rotation.z = -0.05
     } else {
       // работает у станка: наклоняется, руки тянутся к пульту и что-то делают
-      const k = Math.max(0, Math.sin(t * 2.1 + w.seed))
+      const k = Math.max(0, Math.sin(blink * 2.1 + w.seed))
       lL.rotation.z = lR.rotation.z = 0
       w.body.position.y = 0
       w.upper.rotation.z = -0.16 - 0.1 * k
-      aL.rotation.z = 0.95 + 0.25 * Math.sin(t * 3.3 + w.seed)
-      aR.rotation.z = 0.95 + 0.25 * Math.sin(t * 3.3 + w.seed + 1.7)
+      aL.rotation.z = 0.95 + 0.25 * Math.sin(blink * 3.3 + w.seed)
+      aR.rotation.z = 0.95 + 0.25 * Math.sin(blink * 3.3 + w.seed + 1.7)
     }
   }
   for (const a of L.agv) {
@@ -323,7 +327,7 @@ export function lifeAt(L: Life, t: number, night: number) {
   }
   for (const s of L.andon) {
     for (let k = 0; k < 3; k++) {
-      const on = k !== s.mode ? 0 : s.mode === 0 ? 1 : Math.floor(t * (s.mode + 1) + s.i) % 2
+      const on = k !== s.mode ? 0 : s.mode === 0 ? 1 : Math.floor(blink * (s.mode + 1) + s.i) % 2
       const c = s.cols[k]
       s.ls[k].material.color.setRGB(0.12 + c[0] * on, 0.12 + c[1] * on, 0.12 + c[2] * on)
     }

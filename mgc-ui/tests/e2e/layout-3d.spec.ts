@@ -83,3 +83,28 @@ test("состояние станков, экскурсия и полёт на W
   await expect.poll(async () => (await shot(page)).equals(before), { timeout: 20_000 }).toBe(false)
   expect(errors).toEqual([])
 })
+
+test("машина времени, карта перемещений и OEE участков", async ({ page }) => {
+  const errors = collectErrors(page)
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await openPage(page, "layout-3d")
+  await expect(stage(page)).toHaveAttribute("data-status", "ready", { timeout: 60_000 })
+  const panel = page.getByRole("group", { name: "Машина времени" })
+  await expect(panel.locator("output")).toHaveText("10:30")
+
+  // перемотка в конец смены — цех перерисовывается
+  const before = await shot(page)
+  await panel.getByRole("slider").focus()
+  await page.keyboard.press("End")
+  await expect(panel.locator("output")).toHaveText("20:00")
+  await expect.poll(async () => (await shot(page)).equals(before), { timeout: 20_000 }).toBe(false)
+
+  await page.getByRole("switch", { name: "OEE участков" }).click()
+  await expect(stage(page).getByText(/· OEE \d+ %$/).first()).toBeVisible()
+  await expect(stage(page).getByRole("list", { name: "Легенда OEE" })).toBeVisible()
+
+  await page.getByRole("switch", { name: "Карта перемещений" }).click()
+  await expect(stage(page).getByRole("group", { name: "Легенда карты перемещений" })).toBeVisible()
+  await expect(stage(page).getByText("Риск пересечения").first()).toBeVisible()
+  expect(errors).toEqual([])
+})

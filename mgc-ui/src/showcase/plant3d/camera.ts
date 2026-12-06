@@ -192,8 +192,11 @@ export function createCameraPilot({
       onAuto?.({ kind: "intro" })
     },
     tour(on) {
-      if (on) tourStop(0)
-      else stop()
+      if (on) return tourStop(0)
+      // «Пропустить» пролёт — коротким перелётом к его концу, а не оставить камеру посреди пути
+      const end = auto?.kind === "intro" ? { position: auto.P.points.at(-1)!.toArray(), target: auto.T.points.at(-1)!.toArray() } : null
+      stop()
+      if (end) startFly(end, false)
     },
     stop,
     dispose() {

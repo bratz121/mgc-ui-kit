@@ -3,16 +3,19 @@
  * - пятно цвета сигнальной колонны под каждым станком — один InstancedMesh (вызов отрисовки на все);
  *   простой и вызов мастера пульсируют, работающий станок светится ровно;
  * - метки «Простой · 12 мин» над станками, которым нужно внимание — HTML поверх холста (только они, без шума);
+ *   режим и минуты — на текущий момент смены (машина времени): двигаете шкалу — метки и пятна меняются;
  * - поток продукции по проходам — одна лента со стрелками, стрелки бегут сдвигом текстуры (без пересборки сетки).
  * В выключенном режиме ничего из этого не рисуется и не пересчитывается.
  */
 import * as THREE from "three"
 
 import { PLANT_FLOWS } from "./data"
+import { createLabelLayer } from "./labels"
+import type { Mode } from "./timeline"
 import { approach } from "./util"
 
-/** Станок с колонной: где пятно, какой режим колонны (0 работает, 1 вызов мастера, 2 простой), где метка. */
-export type StatusSpot = { x: number; z: number; rot: number; w: number; d: number; mode: number; i: number; top: THREE.Vector3 }
+/** Станок с колонной: где пятно и где метка. */
+export type StatusSpot = { x: number; z: number; rot: number; w: number; d: number; top: THREE.Vector3 }
 
 export type StatusOverlay = {
   set: (on: boolean) => void
@@ -67,7 +70,20 @@ function ribbon(paths: [number, number][][]) {
   return g
 }
 
-export function createStatusOverlay({ scene, host, camera, spots }: { scene: THREE.Scene; host: HTMLElement; camera: THREE.Camera; spots: StatusSpot[] }): StatusOverlay {
+export function createStatusOverlay({
+  scene,
+  host,
+  camera,
+  spots,
+  modeOf,
+}: {
+  scene: THREE.Scene
+  host: HTMLElement
+  camera: THREE.Camera
+  spots: StatusSpot[]
+  /** Режим станка k сейчас и сколько секунд он длится. */
+  modeOf: (k: number) => { mode: Mode; since: number }
+}): StatusOverlay {
   const glow = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false } as const
 
   /* пятна */
@@ -84,7 +100,7 @@ export function createStatusOverlay({ scene, host, camera, spots }: { scene: THR
     o.scale.set(s.w + 16, 1, s.d + 16)
     o.updateMatrix()
     pads.setMatrixAt(k, o.matrix)
-    pads.setColorAt(k, COLORS[s.mode])
+    pads.setColorAt(k, COLORS[0])
   })
   pads.visible = false
   pads.renderOrder = 1
@@ -110,34 +126,14 @@ export function createStatusOverlay({ scene, host, camera, spots }: { scene: THR
   scene.add(pads, flow)
 
   /* метки — только у станков, которым нужно внимание */
-  const layer = document.createElement("div")
-  layer.className = "pointer-events-none absolute inset-0 overflow-hidden"
-  layer.setAttribute("aria-hidden", "true")
-  layer.hidden = true
-  host.append(layer)
-  const labels = spots
-    .filter((s) => s.mode !== 0)
-    .map((s) => {
-      const el = document.createElement("div")
-      el.className =
-        "absolute top-0 left-0 flex items-center gap-1.5 whitespace-nowrap rounded-full bg-popover/95 px-2.5 py-1 text-xs font-medium text-popover-foreground shadow-md ring-1 ring-foreground/10"
-      const dot = document.createElement("span")
-      dot.className = `size-2 shrink-0 rounded-full ${s.mode === 2 ? "bg-destructive" : "bg-warning"}`
-      el.append(dot, `${s.mode === 2 ? "Простой" : "Вызов мастера"} · ${3 + ((s.i * 7) % 19)} мин`)
-      layer.append(el)
-      return { el, at: s.top }
+  const layer = createLabelLayer(host, camera)
+  const labels = spots.map((s) => layer.add(s.top))
+  function relabel() {
+    labels.forEach((label, k) => {
+      const { mode, since } = modeOf(k)
+      label.show(mode !== 0)
+      if (mode) label.set(`${mode === 2 ? "Простой" : "Вызов мастера"} · ${Math.max(1, Math.round(since / 60))} мин`, mode === 2 ? "bg-destructive" : "bg-warning")
     })
-  const p = new THREE.Vector3()
-  function place() {
-    if (layer.hidden) return
-    const w = host.clientWidth
-    const h = host.clientHeight
-    for (const { el, at } of labels) {
-      p.copy(at).project(camera)
-      const off = p.z > 1 || Math.abs(p.x) > 1.05 || Math.abs(p.y) > 1.05
-      el.style.visibility = off ? "hidden" : ""
-      if (!off) el.style.transform = `translate(${((p.x + 1) / 2) * w}px, ${((1 - p.y) / 2) * h}px) translate(-50%, -100%)`
-    }
   }
 
   let on = false
@@ -156,20 +152,21 @@ export function createStatusOverlay({ scene, host, camera, spots }: { scene: THR
       }
       const shown = fade > 0
       pads.visible = flow.visible = shown
-      layer.hidden = !shown
+      layer.fade(fade)
       if (!shown) return fading
-      layer.style.opacity = String(fade)
+      relabel()
       flowMat.color.copy(FLOW).multiplyScalar(0.9 * fade)
       if (!reduced) arrowTex.offset.x -= dt * 1.6
-      spots.forEach((s, k) => {
-        const pulse = s.mode === 0 || reduced ? 0.55 : 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(time * (s.mode === 2 ? 5 : 3) + k))
-        pads.setColorAt(k, c.copy(COLORS[s.mode]).multiplyScalar(pulse * fade))
+      spots.forEach((_, k) => {
+        const { mode } = modeOf(k)
+        const pulse = mode === 0 || reduced ? 0.55 : 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(time * (mode === 2 ? 5 : 3) + k))
+        pads.setColorAt(k, c.copy(COLORS[mode]).multiplyScalar(pulse * fade))
       })
       pads.instanceColor!.needsUpdate = true
-      place()
+      layer.place()
       return fading || !reduced
     },
-    place,
+    place: () => layer.place(),
     dispose() {
       pads.removeFromParent()
       flow.removeFromParent()
@@ -180,7 +177,7 @@ export function createStatusOverlay({ scene, host, camera, spots }: { scene: THR
       flowMat.dispose()
       padTex.dispose()
       arrowTex.dispose()
-      layer.remove()
+      layer.dispose()
     },
   }
 }
