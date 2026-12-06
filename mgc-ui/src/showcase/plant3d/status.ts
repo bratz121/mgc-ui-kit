@@ -4,14 +4,12 @@
  *   простой и вызов мастера пульсируют, работающий станок светится ровно;
  * - метки «Простой · 12 мин» над станками, которым нужно внимание — HTML поверх холста (только они, без шума);
  *   режим и минуты — на текущий момент смены (машина времени): двигаете шкалу — метки и пятна меняются;
- * - поток продукции по проходам — одна лента со стрелками, стрелки бегут сдвигом текстуры (без пересборки сетки).
+ * Поток продукции в этом режиме — «река» деталей (river.ts), сцена включает её вместе с режимом.
  * В выключенном режиме ничего из этого не рисуется и не пересчитывается.
  */
 import * as THREE from "three"
 
-import { PLANT_FLOWS } from "./data"
 import { createLabelLayer } from "./labels"
-import { ribbon } from "./ribbon"
 import type { Mode } from "./timeline"
 import { approach } from "./util"
 
@@ -28,10 +26,6 @@ export type StatusOverlay = {
 }
 
 const COLORS = [new THREE.Color(0.15, 0.85, 0.35), new THREE.Color(1, 0.72, 0.12), new THREE.Color(1, 0.22, 0.16)]
-const FLOW = new THREE.Color("#3fa2ff")
-const RIBBON = 7
-/** Длина одной стрелки на ленте, в единицах сцены. */
-const ARROW = 14
 
 function canvasTexture(w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void) {
   const c = document.createElement("canvas")
@@ -76,25 +70,7 @@ export function createStatusOverlay({
   pads.visible = false
   pads.renderOrder = 1
 
-  /* поток продукции */
-  const arrowTex = canvasTexture(64, 32, (ctx) => {
-    ctx.strokeStyle = ctx.fillStyle = "#fff"
-    ctx.lineWidth = 6
-    ctx.lineJoin = "round"
-    ctx.beginPath()
-    ctx.moveTo(22, 5)
-    ctx.lineTo(40, 16)
-    ctx.lineTo(22, 27)
-    ctx.stroke()
-    ctx.globalAlpha = 0.35
-    ctx.fillRect(0, 13, 64, 6)
-  })
-  arrowTex.wrapS = THREE.RepeatWrapping
-  const flowMat = new THREE.MeshBasicMaterial({ map: arrowTex, side: THREE.DoubleSide, ...glow })
-  const flow = new THREE.Mesh(ribbon(PLANT_FLOWS.map((f) => f.path), { width: RIBBON, y: 1.3, uvScale: 1 / ARROW }), flowMat)
-  flow.visible = false
-  flow.renderOrder = 1
-  scene.add(pads, flow)
+  scene.add(pads)
 
   /* метки — только у станков, которым нужно внимание */
   const layer = createLabelLayer(host, camera)
@@ -122,12 +98,10 @@ export function createStatusOverlay({
         if (Math.abs(fade - target) < 0.01) fade = target
       }
       const shown = fade > 0
-      pads.visible = flow.visible = shown
+      pads.visible = shown
       layer.fade(fade)
       if (!shown) return fading
       relabel()
-      flowMat.color.copy(FLOW).multiplyScalar(0.9 * fade)
-      if (!reduced) arrowTex.offset.x -= dt * 1.6
       spots.forEach((_, k) => {
         const { mode } = modeOf(k)
         const pulse = mode === 0 || reduced ? 0.55 : 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(time * (mode === 2 ? 5 : 3) + k))
@@ -140,14 +114,10 @@ export function createStatusOverlay({
     place: () => layer.place(),
     dispose() {
       pads.removeFromParent()
-      flow.removeFromParent()
       pads.geometry.dispose()
       ;(pads.material as THREE.Material).dispose()
       pads.dispose()
-      flow.geometry.dispose()
-      flowMat.dispose()
       padTex.dispose()
-      arrowTex.dispose()
       layer.dispose()
     },
   }

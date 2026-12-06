@@ -66,7 +66,7 @@ test("состояние станков, экскурсия и полёт на W
   await expect(stage(page)).toHaveAttribute("data-status", "ready", { timeout: 60_000 })
 
   await page.getByRole("switch", { name: "Состояние станков" }).click()
-  await expect(stage(page).getByText("Поток продукции")).toBeVisible()
+  await expect(stage(page).getByText("Детали на линии · красные — затор")).toBeVisible()
   await expect(stage(page).getByText(/^(Простой|Вызов мастера) · \d+ мин$/).first()).toBeVisible()
 
   await page.getByRole("button", { name: "Экскурсия" }).click()
@@ -116,5 +116,28 @@ test("машина времени, карта перемещений и OEE уч
   await page.getByRole("switch", { name: "Карта перемещений" }).click()
   await expect(stage(page).getByRole("group", { name: "Легенда карты перемещений" })).toBeVisible()
   await expect(stage(page).getByText("Риск пересечения").first()).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test("цех превращается в диаграмму OEE и обратно, сутки за 20 секунд", async ({ page }) => {
+  const errors = collectErrors(page)
+  await page.emulateMedia({ reducedMotion: "reduce" }) // перелёт станков — сразу, без анимации
+  await openPage(page, "layout-3d")
+  await expect(stage(page)).toHaveAttribute("data-status", "ready", { timeout: 60_000 })
+
+  const before = await shot(page)
+  await page.getByRole("button", { name: "Цех → диаграмма OEE" }).click()
+  await expect(stage(page).getByText(/^Хуже всех: .+ · \d+ %$/)).toHaveCount(3)
+  await expect(stage(page).getByText("Цель OEE 85 %").last()).toBeVisible()
+  await expect.poll(async () => (await shot(page)).equals(before), { timeout: 20_000 }).toBe(false)
+  await page.getByRole("button", { name: "Вернуть станки на места" }).click()
+  await expect(stage(page).getByText(/^Хуже всех:/).first()).toBeHidden()
+
+  // сутки недоступны при уменьшении движения — включаем обычное движение
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await page.getByRole("button", { name: "Сутки за 20 секунд" }).click()
+  await expect(stage(page).getByText(/^Сутки · \d\d:\d\d$/)).toBeVisible()
+  await page.getByRole("button", { name: "Остановить сутки" }).click()
+  await expect(stage(page).getByText(/^Сутки ·/)).toBeHidden()
   expect(errors).toEqual([])
 })

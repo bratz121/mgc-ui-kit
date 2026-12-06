@@ -2,7 +2,7 @@
  * 3D-лэйаут — цех из ролика «300 секунд» со свободной камерой: облететь, рассмотреть, перелететь к участку.
  * Сцена — src/showcase/plant3d (three.js грузится отдельным куском только на этой странице).
  */
-import { BellRingIcon, CompassIcon, MaximizeIcon, MinimizeIcon, MinusIcon, PauseIcon, PlayIcon, PlusIcon, ScanIcon, SquareIcon, XIcon } from "lucide-react"
+import { BellRingIcon, ChartColumnBigIcon, CompassIcon, MoonIcon, SunriseIcon, MaximizeIcon, MinimizeIcon, MinusIcon, PauseIcon, PlayIcon, PlusIcon, ScanIcon, SquareIcon, XIcon } from "lucide-react"
 import * as React from "react"
 
 import { type Status, StatusBadge } from "@/components/mgc/status-badge"
@@ -14,6 +14,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { DocPage, DocSection, Rules } from "@/showcase/doc"
 import { MACHINE_INFO, type MachineType, PLANT_VIEWS } from "@/showcase/plant3d/data"
 import type { KpiStats, PlantAuto, PlantScene, PlantSelection } from "@/showcase/plant3d/scene"
+import { hourLabel } from "@/showcase/plant3d/day"
 import { clockLabel, OEE_TARGET, SHIFT, SHIFT_START_AT } from "@/showcase/plant3d/timeline"
 
 const BASE = `${import.meta.env.BASE_URL}3d/plant`.replace(/\/{2,}/g, "/")
@@ -137,7 +138,7 @@ const LEGEND = [
   { dot: "bg-success", label: "Работает" },
   { dot: "bg-warning", label: "Нужен мастер" },
   { dot: "bg-destructive", label: "Простой" },
-  { dot: "bg-info", label: "Поток продукции" },
+  { dot: "bg-white", label: "Детали на линии · красные — затор" },
 ]
 const OEE_LEGEND = [
   { dot: "bg-muted-foreground", label: "Цель 85 % выполнена" },
@@ -335,6 +336,8 @@ function PlantStage() {
   const [full, setFull] = React.useState(false)
   const [hint, setHint] = React.useState(false)
   const [selection, setSelection] = React.useState<PlantSelection | null>(null)
+  const [chart, setChart] = React.useState(false)
+  const [dayHour, setDayHour] = React.useState<number | null>(null)
   const seek = (c: number) => {
     setClock(c)
     sceneRef.current?.seek(c)
@@ -356,6 +359,8 @@ function PlantStage() {
     s.status(statusMode)
     s.traffic(traffic)
     s.kpi(kpi)
+    s.chart(chart)
+    setDayHour(null)
     setDowntimes(s.downtimes)
     setKpiOf({ at: s.kpiStats })
     s.wheelZoom(document.activeElement === hostRef.current || full)
@@ -377,6 +382,7 @@ function PlantStage() {
           // сцена, которую уже закрыли (StrictMode, «Повторить»), в состояние страницы не пишет
           onAuto: (a) => alive && setAuto(a),
           onSelect: (sel) => alive && setSelection(sel),
+          onDay: (h) => alive && setDayHour(h),
           onClock: (c, p) => {
             if (!alive) return
             setClock(c)
@@ -504,6 +510,30 @@ function PlantStage() {
           {auto?.kind === "story" ? <SquareIcon /> : <BellRingIcon />}
           {auto?.kind === "story" ? "Остановить сюжет" : "Сюжет: вызов мастера"}
         </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          aria-pressed={chart}
+          disabled={status !== "ready"}
+          onClick={() => {
+            setChart(!chart)
+            sceneRef.current?.chart(!chart)
+          }}
+        >
+          <ChartColumnBigIcon />
+          {chart ? "Вернуть станки на места" : "Цех → диаграмма OEE"}
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          aria-pressed={dayHour !== null}
+          disabled={status !== "ready" || reduced}
+          title={reduced ? "Недоступно при уменьшении движения" : undefined}
+          onClick={() => sceneRef.current?.day(dayHour === null)}
+        >
+          {dayHour !== null ? <SquareIcon /> : <SunriseIcon />}
+          {dayHour !== null ? "Остановить сутки" : "Сутки за 20 секунд"}
+        </Button>
       </div>
 
       <div
@@ -549,6 +579,15 @@ function PlantStage() {
               {auto && <AutoCard auto={auto} onStop={() => (auto.kind === "story" ? sceneRef.current?.story(false) : sceneRef.current?.tour(false))} />}
             </div>
             <Legends status={statusMode} traffic={traffic} kpi={kpi} />
+            {dayHour !== null && (
+              <p
+                aria-live="off"
+                className="pointer-events-none absolute top-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/70 px-3 py-1.5 text-sm font-medium text-white tabular-nums backdrop-blur-sm"
+              >
+                {dayHour >= 6 && dayHour < 19 ? <SunriseIcon aria-hidden className="size-4" /> : <MoonIcon aria-hidden className="size-4" />}
+                Сутки · {hourLabel(dayHour)}
+              </p>
+            )}
             <p
               aria-hidden
               className={`pointer-events-none absolute inset-x-0 bottom-4 mx-auto w-fit rounded-full bg-black/75 px-3 py-1.5 text-xs text-white transition-opacity ${hint ? "opacity-100" : "opacity-0"}`}
@@ -679,7 +718,9 @@ export function Layout3dPage() {
           <li>При открытии — пролёт по цеху: камера идёт по сплайну через участки и отдаёт управление при первом же движении мыши или клавише. «Экскурсия» облетает участки по очереди с карточкой о каждом.</li>
           <li>Машина времени — шкала смены 08:00–20:00 под сценой. Тяните её — цех перематывается: люди и техника встают туда, где были, колонны горят как в тот момент, OEE пересчитывается; красные отметки на шкале — простои. «Пуск» — время идёт со скоростью ×1, ×10 или ×60. Всё живое — функция момента смены, поэтому перемотка ничего не стоит.</li>
           <li>Пока время идёт, двигаются и станки: роботы варят (вспышка и искры), прессы штампуют, по конвейерам едут коробки, над сборкой ходит мостовой кран. Подвижные детали — отдельные экземпляры: их пересчитывают, только пока время идёт; мигание колонн и сварки от скорости не зависит.</li>
-          <li>«Состояние станков» — пятно цвета сигнальной колонны под каждым станком (простой и вызов мастера пульсируют), метки «Простой · 12 мин» над станками, которым нужно внимание, и бегущие стрелки потока продукции по проходам: склад → сборка → отгрузка.</li>
+          <li>«Состояние станков» — пятно цвета сигнальной колонны под каждым станком (простой и вызов мастера пульсируют), метки «Простой · 12 мин» над станками, которым нужно внимание, и «река продукции» — сотни светящихся деталей текут по маршрутам склад → сборка → отгрузка. Скорость в каждой точке задаёт ближайший станок: у вставшего детали почти стоят, не обгоняют и держат дистанцию — перед ним сама собирается очередь, и затор краснеет.</li>
+          <li>«Цех → диаграмма OEE» — станки снимаются с мест, взлетают по дугам волной и выстраиваются над крышами в объёмную диаграмму: ряд на участок, в ряду от худшего к лучшему, под каждым вырастает столб высотой OEE, поперёк — плоскость цели 85 %. Двигаются те же объекты, что стоят в цехе, поэтому наведение и карточка станка работают и в диаграмме; время идёт — столбы растут и проседают. «Вернуть станки на места» — обратный перелёт.</li>
+          <li>«Сутки за 20 секунд» — солнце встаёт на востоке, проходит над цехом и садится на западе: у горизонта свет тёплый и тени длинные (тени перерисовываются каждый кадр только в этом режиме), небо меняет цвет, ночью — луна, светильники и фары погрузчиков. Свет — чистая функция часа (day.ts, с юнит-тестом).</li>
           <li>«Карта перемещений» — цифровая диаграмма спагетти: тепловая карта проходов, где погрузчики, AGV и люди проводят больше времени за смену, и красные кольца там, где плотный поток погрузчиков встречается с потоком людей. Считается один раз по маршрутам, на экране — одна плоскость.</li>
           <li>«OEE участков» — столбик над каждым станком: высота — OEE с начала смены, ниже цели 85 % — красный, в норме — светло-серый, цель — полупрозрачная плоскость; над участком — среднее. Столбики вырастают волной и следуют за шкалой времени. Под сценой — панель «OEE смены»: главное число и отставание от цели, тренд за смену (щелчок — перемотка), разложение на доступность × производительность × качество и участки от худшего; наведение на участок подсвечивает его столбики.</li>
           <li>Цех — одна сетка из карты высот плана (184 тыс. вершин): пол, стены и крыши. Тени статичного цеха считаются один раз при загрузке.</li>

@@ -3,7 +3,8 @@
  *   ground.ts    — сетка и материал цеха;          machines.ts — станки, кран, крыши (неподвижное и подвижное);
  *   life.ts      — погрузчики, люди, AGV, колонны;  instancer.ts — сотни деталей → вызов отрисовки на вид детали;
  *   camera.ts    — перелёты, пролёт, экскурсия, WASD; status.ts — режим «Состояние»; hover.ts — наведение;
- *   timeline.ts  — смена во времени (машина времени); traffic.ts — карта перемещений; kpi.ts — столбики OEE.
+ *   timeline.ts  — смена во времени (машина времени); traffic.ts — карта перемещений; kpi.ts — столбики OEE;
+ *   chart.ts     — «цех → диаграмма»; river.ts — река продукции; day.ts — сутки за 20 секунд.
  *
  * Производительность (threejs-performance):
  * - кадр рисуется только когда что-то меняется: камера, перелёт, ночь, идёт время смены, анимируются слои; в покое — ни одного;
@@ -19,16 +20,19 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js"
 
 import { type BuildUp, createBuildUp } from "./build"
 import { createCameraPilot, type PlantAuto } from "./camera"
+import { createChartLayer } from "./chart"
 import { areaAt, MACHINE_INFO, PLANT_BOUNDS, PLANT_VIEWS } from "./data"
+import { DAY_SECONDS, dayHour, dayLight } from "./day"
 import { createGround } from "./ground"
 import { createHover } from "./hover"
 import { createInstancer } from "./instancer"
 import { createKpiLayer, type KpiArea } from "./kpi"
 import { agentState, type Agents, buildLife, lifeAt, roleOf } from "./life"
 import { buildMachines, disposeMachines, type MachineType } from "./machines"
+import { createRiver } from "./river"
 import { createStatusOverlay, type StatusSpot } from "./status"
 import { createStory } from "./story"
-import { buildSchedule, downtimeLoad, modeAt, oeeAt, oeeMean, SHIFT, SHIFT_START_AT, type OeeParts } from "./timeline"
+import { buildSchedule, downtimeLoad, modeAt, oeeAt, oeeMean, SHIFT, SHIFT_START_AT, type Mode, type OeeParts } from "./timeline"
 import { createTrafficLayer } from "./traffic"
 import { approach, clamp } from "./util"
 
@@ -69,6 +73,8 @@ export type PlantSceneOptions = {
   onSelect?: (selection: PlantSelection | null) => void
   /** Время смены сдвинулось само (идёт воспроизведение; не чаще 4 раз в секунду) или воспроизведение встало в конце смены. */
   onClock?: (clock: number, playing: boolean) => void
+  /** Режим «Сутки»: час суток (не чаще 10 раз в секунду); null — сутки прошли или остановлены. */
+  onDay?: (hour: number | null) => void
 }
 
 export type PlantScene = {
@@ -94,8 +100,13 @@ export type PlantScene = {
   kpiStats: (clock?: number) => KpiStats
   /** Подсветить участок на столбиках (остальные гаснут); null — снять. */
   kpiFocus: (area: string | null) => void
-  /** Режим «Состояние»: пятна статуса под станками, метки простоев, поток продукции. */
+  /** Режим «Состояние»: пятна статуса под станками, метки простоев, река продукции. */
   status: (on: boolean) => void
+  /** «Цех → диаграмма»: станки взлетают и выстраиваются в объёмную диаграмму OEE; false — возвращаются. */
+  chart: (on: boolean) => void
+  /** «Сутки за 20 секунд»: солнце проходит по небу, ночью — светильники и фары. */
+  day: (on: boolean) => void
+
   /** Экскурсия по участкам — камера облетает их сама, пока пользователь не возьмёт управление. */
   tour: (on: boolean) => void
   /** Приближение колесом: только когда сцена в фокусе или на весь экран — иначе колесо листает страницу. */
@@ -178,7 +189,7 @@ function buildLamps(parent: THREE.Object3D, soft: THREE.Texture) {
   }
 }
 
-export async function createPlantScene({ base, host, intro = false, onAuto, onSelect, onClock }: PlantSceneOptions): Promise<PlantScene> {
+export async function createPlantScene({ base, host, intro = false, onAuto, onSelect, onClock, onDay }: PlantSceneOptions): Promise<PlantScene> {
   const lite = softwareGL()
   const data = await load(base)
 
@@ -278,6 +289,23 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
     oeeOf: (k) => oeeAt(schedule, k, clock),
   })
   const machineOfAndon = [...andonOf.keys()]
+  const river = createRiver({ scene, spots, modeOf: (k) => LIFE.andon[k].mode as Mode })
+  let kpiWanted = false
+  const chart = createChartLayer({
+    scene,
+    host,
+    camera,
+    items: spots.map((sp, k) => {
+      const m = MACHINES[machineOfAndon[k]]
+      return { obj: m.g, w: m.w, d: m.d, area: areaAt(sp.x + 960, sp.z + 540), title: MACHINE_INFO[m.type].title }
+    }),
+    oeeOf: (k) => oeeAt(schedule, k, clock),
+  })
+  /** Режим «Сутки»: прогресс 0…1; −1 — выключен. */
+  let dayAt = -1
+  let daySent = 0
+  const SUN_HOME = sun.position.clone()
+  const SHADOW_BOX = { left: -800, right: 800, top: 700, bottom: -700 }
   const story = createStory({
     scene,
     host,
@@ -476,6 +504,7 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
   let needSync = true
   /** Кадр нужен только фоновому движению («живой цех», «Состояние») — хватит 30 в секунду. */
   let ambientOnly = false
+  let chartClock = -1
 
   let last = now()
   let frames = 0
@@ -499,18 +528,43 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
     }
     if (controls.update(dt)) busy = true
 
-    if (Math.abs(night - nightTarget) > 0.002) {
+    if (dayAt >= 0) {
+      // ночь ведут сутки
+    } else if (Math.abs(night - nightTarget) > 0.002) {
       night = reduced ? nightTarget : approach(night, nightTarget, dt, 3)
       busy = true
     } else if (night !== nightTarget) {
       night = nightTarget
       needSync = true
     }
-    hemi.intensity = 1.4 - 0.95 * night
-    sun.intensity = 2.6 - 2.0 * night
-    sun.color.copy(SUN_DAY).lerp(SUN_NIGHT, night)
+    let since = reduced ? 9 : time - nightAt
+    if (dayAt >= 0) {
+      // сутки: свет — функция часа; тени перерисовываются каждый кадр (солнце движется)
+      dayAt = Math.min(1, dayAt + dt / DAY_SECONDS)
+      const hour = dayHour(dayAt)
+      const L = dayLight(hour)
+      night = L.night
+      since = 9
+      sun.position.set(L.sun[0] * 1700, L.sun[1] * 1700, L.sun[2] * 1700)
+      sun.color.setRGB(...L.sunColor)
+      sun.intensity = L.sunIntensity
+      hemi.intensity = L.hemiIntensity
+      ;(scene.background as THREE.Color).setRGB(...L.sky, THREE.SRGBColorSpace)
+      scene.fog!.color.copy(scene.background as THREE.Color)
+      if (!lite) renderer.shadowMap.needsUpdate = true
+      needSync = true
+      busy = true
+      if (time - daySent > 0.1) {
+        daySent = time
+        onDay?.(hour)
+      }
+      if (dayAt >= 1) endDay()
+    } else {
+      hemi.intensity = 1.4 - 0.95 * night
+      sun.intensity = 2.6 - 2.0 * night
+      sun.color.copy(SUN_DAY).lerp(SUN_NIGHT, night)
+    }
     ground.grade.value.set(0.72 - 0.26 * night, 0.72, 1.08)
-    const since = reduced ? 9 : time - nightAt
     const lampsMoving = night !== nightTarget || (nightTarget > 0 && since < 2.5)
     if (lampsMoving) busy = true
     lampsAt(night, since)
@@ -537,7 +591,23 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
     }
     if (story.active) LIFE.andon.forEach((s, k) => (s.mode = story.modeOf(k) ?? s.mode))
     // слои ставят свои метки сами, пока видны
-    const layersBusy = [status.update(time, dt, reduced), traffic.update(time, dt, reduced), kpi.update(dt, reduced)].some(Boolean)
+    const layersBusy = [status.update(time, dt, reduced), traffic.update(time, dt, reduced), kpi.update(dt, reduced), river.update(dt, reduced)].some(Boolean)
+    const ch = chart.update(dt, reduced)
+    if (ch.moving || (ch.shown && (live || chartClock !== clock))) {
+      chartClock = clock
+      machineRoot.updateMatrixWorld(true)
+      machineParts.sync()
+      if (!lite) renderer.shadowMap.needsUpdate = true
+      if (!ch.moving) for (const m of machineParts.meshes()) m.computeBoundingSphere()
+      busy = true
+    }
+    // в диаграмме колонны и подвижные части станков (руки роботов, ползуны) остались бы на полу — прячем
+    if (rigRoot.visible === ch.shown) {
+      rigRoot.visible = !ch.shown
+      LIFE.andon.forEach((a) => (a.g.visible = !ch.shown))
+      needSync = true
+    }
+
     ambientOnly = !busy && (live || layersBusy)
     if (live || layersBusy) busy = true
     if (build?.active) {
@@ -562,6 +632,20 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
     host.dataset.calls = String(renderer.info.render.calls)
     host.dataset.frames = String(++frames)
     return busy
+  }
+
+  /** Сутки прошли или остановлены: солнце и фон — на место, ночь — как на переключателе (плавно). */
+  function endDay() {
+    dayAt = -1
+    sun.position.copy(SUN_HOME)
+    Object.assign(sun.shadow.camera, SHADOW_BOX)
+    sun.shadow.camera.updateProjectionMatrix()
+    ;(scene.background as THREE.Color).set(BG)
+    scene.fog!.color.set(BG)
+    renderer.shadowMap.needsUpdate = true
+    nightAt = nightTarget ? now() - 9 : nightAt
+    onDay?.(null)
+    wake()
   }
 
   /* ── цикл: только пока сцена на экране, вкладка видна и что-то меняется ── */
@@ -640,8 +724,9 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
     onScreen = entry.isIntersecting
     wake()
   })
+  const onVisibility = () => wake()
   io.observe(host)
-  document.addEventListener("visibilitychange", wake)
+  document.addEventListener("visibilitychange", onVisibility)
 
   const resize = () => {
     const w = Math.max(1, host.clientWidth)
@@ -785,7 +870,8 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
       wake()
     },
     kpi(on) {
-      kpi.set(on)
+      kpiWanted = on
+      if (!chart.on) kpi.set(on)
       wake()
     },
     kpiStats(at = clock) {
@@ -804,8 +890,33 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
     },
     status(on) {
       status.set(on)
+      river.set(on)
       wake()
     },
+    chart(on) {
+      if (on === chart.on) return // страница передаёт состояние новой сцене — сборку цеха при открытии не обрываем
+      finishBuild()
+      story.stop()
+      if (on) {
+        kpi.set(false) // столбики над пустыми местами не нужны — OEE теперь сама диаграмма
+        pilot.flyTo(chart.view)
+      } else {
+        kpi.set(kpiWanted)
+        pilot.flyTo(start)
+      }
+      chart.set(on)
+      wake()
+    },
+    day(on) {
+      finishBuild()
+      if (on) {
+        dayAt = 0
+        Object.assign(sun.shadow.camera, { left: -1050, right: 1050, top: 950, bottom: -950 }) // низкое солнце — длинные тени
+        sun.shadow.camera.updateProjectionMatrix()
+      } else if (dayAt >= 0) endDay()
+      wake()
+    },
+
     tour(on) {
       finishBuild()
       story.stop()
@@ -836,7 +947,7 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
       onScreen = false
       io.disconnect()
       ro.disconnect()
-      document.removeEventListener("visibilitychange", wake)
+      document.removeEventListener("visibilitychange", onVisibility)
       canvas.removeEventListener("pointerdown", onDown)
       canvas.removeEventListener("pointerup", onUp)
       hover.dispose()
@@ -845,6 +956,8 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
       story.dispose()
       traffic.dispose()
       kpi.dispose()
+      chart.dispose()
+      river.dispose()
       marker.geometry.dispose()
       marker.material.dispose()
       controls.stopListenToKeyEvents()
