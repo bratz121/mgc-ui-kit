@@ -5,7 +5,8 @@ import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
 
-import { mobile as mobileClasses } from "@/recipes/mobile"
+import { formatElapsed, pressQuantityKey, QUANTITY_KEYS, quantityHint, settleSwipe } from "@/components/mgc/logic"
+import { choiceTiles, elapsedTimer, kpiHero, mobile as mobileClasses, mobileListItem, mobileTone, quantityPad, swipeRow } from "@/recipes/mobile"
 
 /*
  * Мобильные компоненты кита. Для телефонов и планшетов мастеров/наладчиков
@@ -234,6 +235,326 @@ export function Numpad({ onDigit, onBackspace, onSubmit, submitLabel = "Войт
       <button type="button" className={cls} onClick={onBackspace}><DeleteIcon className="size-6" /><span className="sr-only">Стереть</span></button>
       <button type="button" className={cls} onClick={() => onDigit("0")}>0</button>
       <button type="button" className={cn(cls, "bg-primary text-base text-primary-foreground active:bg-primary/80")} onClick={onSubmit}>{submitLabel}</button>
+    </div>
+  )
+}
+
+/* ── Главный показатель экрана ── */
+
+export type KpiHeroMetric = { label: string; value: number }
+
+export function KpiHero({
+  label,
+  value,
+  unit,
+  note,
+  aside,
+  bars,
+  barsLow,
+  current,
+  metrics,
+  className,
+}: {
+  label: string
+  /** Уже отформатированное значение: «78,4». */
+  value: React.ReactNode
+  unit?: string
+  note?: React.ReactNode
+  /** Справа сверху: «до конца» + «03:12». */
+  aside?: { label: string; value: React.ReactNode }
+  /** Столбики по часам, 0–100; null — час ещё не наступил. */
+  bars?: (number | null)[]
+  /** Столбики ниже порога — янтарные (отклонение). */
+  barsLow?: number
+  /** Индекс текущего часа — выделен. */
+  current?: number
+  /** Составляющие в процентах — подпись, число и полоса. */
+  metrics?: KpiHeroMetric[]
+  className?: string
+}) {
+  return (
+    <section data-slot="kpi-hero" className={cn(kpiHero.root, className)}>
+      <div className={kpiHero.top}>
+        <div>
+          <p className={kpiHero.label}>{label}</p>
+          <p className={kpiHero.valueRow}>
+            <span className={kpiHero.value}>{value}</span>
+            {unit && <span className={kpiHero.unit}>{unit}</span>}
+          </p>
+          {note && <p className={kpiHero.note}>{note}</p>}
+        </div>
+        {aside && (
+          <div className={kpiHero.aside}>
+            <p className={kpiHero.asideLabel}>{aside.label}</p>
+            <p className={kpiHero.asideValue}>{aside.value}</p>
+          </div>
+        )}
+      </div>
+      {bars && bars.length > 0 && (
+        <div className={kpiHero.bars} aria-hidden>
+          {bars.map((b, i) => (
+            <span
+              key={i}
+              className={cn(kpiHero.bar, b === null ? kpiHero.barEmpty : barsLow !== undefined && b < barsLow ? kpiHero.barLow : i === current && kpiHero.barCurrent)}
+              style={{ height: `${b === null ? 0 : Math.min(100, Math.max(0, b))}%` }}
+            />
+          ))}
+        </div>
+      )}
+      {metrics && metrics.length > 0 && (
+        <dl className={kpiHero.metrics} style={{ gridTemplateColumns: `repeat(${metrics.length}, minmax(0, 1fr))` }}>
+          {metrics.map((m) => (
+            <div key={m.label}>
+              <dt className={kpiHero.metricLabel}>{m.label}</dt>
+              <dd className={kpiHero.metricValue}>{m.value.toLocaleString("ru-RU")} %</dd>
+              <div className={kpiHero.track} aria-hidden><div className={kpiHero.fill} style={{ width: `${Math.min(100, Math.max(0, m.value))}%` }} /></div>
+            </div>
+          ))}
+        </dl>
+      )}
+    </section>
+  )
+}
+
+/* ── Строка мобильного списка ── */
+
+export type MobileTone = "success" | "warning" | "info" | "critical" | "neutral"
+
+export function MobileListItem({
+  code,
+  title,
+  description,
+  label,
+  tone = "neutral",
+  value,
+  onClick,
+  className,
+}: {
+  /** Короткий код в плитке слева: «П-04». */
+  code?: string
+  title: React.ReactNode
+  description?: React.ReactNode
+  /** Метка состояния справа: «Авария», «Работает». */
+  label?: string
+  /** Цвет плитки и метки. critical — только авария. */
+  tone?: MobileTone
+  value?: React.ReactNode
+  onClick?: () => void
+  className?: string
+}) {
+  const Root = onClick ? "button" : "div"
+  return (
+    <Root
+      data-slot="mobile-list-item"
+      {...(onClick ? { type: "button" as const, onClick } : {})}
+      className={cn(mobileListItem.root, onClick && mobileListItem.interactive, className)}
+    >
+      {code && <span className={cn(mobileListItem.tile, tone === "critical" ? mobileListItem.tileCritical : mobileTone[tone])}>{code}</span>}
+      <span className={mobileListItem.body}>
+        <span className={mobileListItem.title}>{title}</span>
+        {description && <span className={mobileListItem.description}>{description}</span>}
+      </span>
+      {(label || value) && (
+        <span className={mobileListItem.end}>
+          {label && <span className={cn(mobileListItem.label, mobileTone[tone])}>{label}</span>}
+          {value && <span className={mobileListItem.value}>{value}</span>}
+        </span>
+      )}
+    </Root>
+  )
+}
+
+/* ── Строка со свайпом ── */
+
+export type SwipeAction = { id: string; label: string; icon?: LucideIcon; tone?: "default" | "secondary" | "destructive"; onClick: () => void }
+
+const ACTION_WIDTH = 76
+
+export function SwipeRow({ actions, children, className }: { actions: SwipeAction[]; children: React.ReactNode; className?: string }) {
+  const width = actions.length * ACTION_WIDTH
+  const [offset, setOffset] = React.useState(0)
+  const [dragging, setDragging] = React.useState(false)
+  const start = React.useRef<{ x: number; y: number; from: number; horizontal: boolean | null } | null>(null)
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    start.current = { x: e.clientX, y: e.clientY, from: offset, horizontal: null }
+  }
+  const onPointerMove = (e: React.PointerEvent) => {
+    const s = start.current
+    if (!s) return
+    const dx = e.clientX - s.x
+    if (s.horizontal === null) {
+      if (Math.abs(dx) < 6 && Math.abs(e.clientY - s.y) < 6) return
+      s.horizontal = Math.abs(dx) > Math.abs(e.clientY - s.y)
+      if (s.horizontal) {
+        setDragging(true)
+        e.currentTarget.setPointerCapture(e.pointerId)
+      }
+    }
+    if (s.horizontal) setOffset(Math.min(0, Math.max(-width, s.from + dx)))
+  }
+  const onPointerUp = () => {
+    // после свайпа — доводка; касание открытой строки — закрывает её
+    const swiped = start.current?.horizontal
+    setOffset((o) => (swiped ? settleSwipe(o, width) : 0))
+    start.current = null
+    setDragging(false)
+  }
+
+  return (
+    <div data-slot="swipe-row" data-open={offset !== 0 || undefined} className={cn(swipeRow.root, className)}>
+      <div className={swipeRow.actions} style={{ width }}>
+        {actions.map(({ id, label, icon: Icon, tone = "default", onClick }) => (
+          <button
+            key={id}
+            type="button"
+            className={cn(swipeRow.action, tone === "destructive" ? swipeRow.actionDestructive : tone === "secondary" ? swipeRow.actionSecondary : swipeRow.actionDefault)}
+            onFocus={() => setOffset(-width)}
+            onClick={() => {
+              setOffset(0)
+              onClick()
+            }}
+          >
+            {Icon && <Icon aria-hidden />}
+            {label}
+          </button>
+        ))}
+      </div>
+      <div
+        className={cn(swipeRow.content, !dragging && swipeRow.settle)}
+        style={{ transform: `translateX(${offset}px)` }}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onFocus={() => setOffset(0)}
+      >
+        {children}
+      </div>
+    </div>
+  )
+}
+
+/* ── Плитки выбора ── */
+
+export type ChoiceTile = { value: string; label: string; icon?: LucideIcon }
+
+export function ChoiceTiles({
+  options,
+  value,
+  onChange,
+  columns = 3,
+  "aria-label": ariaLabel,
+  className,
+}: {
+  options: ChoiceTile[]
+  value: string | null
+  onChange: (v: string) => void
+  columns?: 2 | 3 | 4
+  "aria-label"?: string
+  className?: string
+}) {
+  return (
+    <div
+      data-slot="choice-tiles"
+      role="radiogroup"
+      aria-label={ariaLabel}
+      className={cn(choiceTiles.root, className)}
+      style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
+    >
+      {options.map(({ value: v, label, icon: Icon }) => {
+        const on = v === value
+        return (
+          <button key={v} type="button" role="radio" aria-checked={on} onClick={() => onChange(v)} className={cn(choiceTiles.tile, on ? choiceTiles.on : choiceTiles.off)}>
+            {Icon && <Icon aria-hidden />}
+            {label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/* ── Ввод количества с клавиатурой ── */
+
+export function QuantityPad({
+  value,
+  onChange,
+  label = "Количество",
+  plan,
+  maxDigits = 6,
+  className,
+}: {
+  value: number
+  onChange: (v: number) => void
+  label?: string
+  /** План: подсказка «осталось N», сверх плана — янтарное предупреждение. */
+  plan?: number
+  maxDigits?: number
+  className?: string
+}) {
+  const hint = quantityHint(value, plan)
+  return (
+    <div data-slot="quantity-pad" className={cn(quantityPad.root, className)}>
+      <div className={quantityPad.display}>
+        <div>
+          <p className={quantityPad.label}>{label}</p>
+          <p className={cn(quantityPad.value, hint?.over && quantityPad.valueWarning)} aria-live="polite">{value.toLocaleString("ru-RU")}</p>
+        </div>
+        {hint && plan !== undefined && (
+          <p className={quantityPad.hint}>
+            план <span className={quantityPad.plan}>{plan.toLocaleString("ru-RU")}</span>
+            <br />
+            <span className={cn(hint.over && quantityPad.hintWarning)}>{hint.text}</span>
+          </p>
+        )}
+      </div>
+      <div className={quantityPad.keys}>
+        {QUANTITY_KEYS.map((k) => (
+          <button key={k} type="button" className={cn(quantityPad.key, (k === "00" || k === "backspace") && quantityPad.keyAlt)} onClick={() => onChange(pressQuantityKey(value, k, maxDigits))}>
+            {k === "backspace" ? <><DeleteIcon aria-hidden /><span className="sr-only">Стереть</span></> : k}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/* ── Таймер события ── */
+
+export function ElapsedTimer({
+  since,
+  now,
+  label = "Простой идёт",
+  caption,
+  tone = "critical",
+  className,
+}: {
+  /** Начало события. */
+  since: Date | number
+  /** Текущее время из приложения. Без него таймер тикает сам раз в секунду. */
+  now?: Date | number
+  label?: string
+  /** По умолчанию — «с ЧЧ:ММ». */
+  caption?: React.ReactNode
+  /** critical — авария и остановка; neutral — всё остальное. */
+  tone?: "critical" | "neutral"
+  className?: string
+}) {
+  const [tick, setTick] = React.useState(() => Date.now())
+  React.useEffect(() => {
+    if (now !== undefined) return
+    const id = window.setInterval(() => setTick(Date.now()), 1000)
+    return () => window.clearInterval(id)
+  }, [now])
+  const from = +since
+  const elapsed = (now !== undefined ? +now : tick) - from
+  const start = new Date(from).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })
+  return (
+    <div data-slot="elapsed-timer" role="timer" className={cn(elapsedTimer.root, elapsedTimer[tone], className)}>
+      <span className={elapsedTimer.label}>{label}</span>
+      <span className={elapsedTimer.time}>{formatElapsed(elapsed)}</span>
+      <span className={elapsedTimer.caption}>{caption ?? `с ${start}`}</span>
     </div>
   )
 }

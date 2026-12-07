@@ -28,7 +28,7 @@ const WHERE_AM_I = /ui\/(tabs|progress)\.tsx$|recipes\/(tabs|progress|platform-s
  * Где красный разрешён: опасные действия, «Критично», счётчик просроченного.
  * И критичные состояния мониторинга: простой, критичный приоритет, точки вне контроля и выбросы, падение на водопаде.
  */
-const RED = /mgc[/]time-scale[.]ts$|mgc\/(dispatch-monitoring|statistics-charts)\.tsx$|dispatch\/(labels\.ts|UptimeHistory\.vue)$|statistics\/(BoxPlot|ControlChart|WaterfallChart)\.vue$|ui\/(badge|button|alert|dropdown-menu|context-menu|menubar)\.tsx$|(badge|button|display)\/variants\.ts$|recipes\/(badge|button|alert|dropdown-menu|context-menu|menubar|platform-sidebar)\.ts$|(context-menu|menubar)\/index\.ts$|DropdownMenuItem\.vue$|platform-sidebar\.tsx$|PlatformSidebar\.vue$|CountPill\.vue$|mobile\/mobile\.tsx$|BottomNav\.vue$/
+const RED = /mgc[/]time-scale[.]ts$|mgc\/(dispatch-monitoring|statistics-charts)\.tsx$|dispatch\/(labels\.ts|UptimeHistory\.vue)$|statistics\/(BoxPlot|ControlChart|WaterfallChart)\.vue$|ui\/(badge|button|alert|dropdown-menu|context-menu|menubar)\.tsx$|(badge|button|display)\/variants\.ts$|recipes\/(badge|button|alert|dropdown-menu|context-menu|menubar|platform-sidebar)\.ts$|(context-menu|menubar)\/index\.ts$|DropdownMenuItem\.vue$|platform-sidebar\.tsx$|PlatformSidebar\.vue$|CountPill\.vue$|mobile\/mobile\.tsx$|recipes\/mobile\.ts$|BottomNav\.vue$/
 
 test.describe("код", () => {
   // eslint-disable-next-line no-empty-pattern

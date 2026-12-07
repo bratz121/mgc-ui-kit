@@ -25,6 +25,8 @@
 | Загрузка; пусто; прогресс | `Skeleton`; `Empty`; `Progress` (#feedback) |
 | Переход в другой модуль | `ModuleLink`, `ModuleSwitcher` (#navigation) |
 | Телефон: шапка, нижнее меню, панель действий, клавиатура | `MobileHeader`, `BottomNav`, `ActionBar`, `Numpad` (#mobile-components) |
+| Телефон: главный показатель смены; строка оборудования; действия свайпом | `KpiHero`; `MobileListItem`; `SwipeRow` (#mobile-components) |
+| Телефон: выбор причины плитками; ввод количества; таймер простоя | `ChoiceTiles`; `QuantityPad`; `ElapsedTimer` (#mobile-components) |
 | Канбан, сортировка, сетка виджетов | `KanbanBoard`, `SortableList`, `WidgetBoard` (#widgets) |
 
 Если подходящего компонента нет, собери свой из примитивов кита на его токенах и внеси его в журнал.

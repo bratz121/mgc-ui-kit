@@ -223,3 +223,34 @@ export type GalleryImage = {
 }
 export const ZOOM = { min: 1, max: 4, step: 0.5 }
 export const zoomTo = (zoom: number, delta: number) => Math.min(ZOOM.max, Math.max(ZOOM.min, zoom + delta))
+
+/* ── Мобильные: таймер, количество, свайп ── */
+
+/** Прошедшее время «ЧЧ:ММ:СС». Часы не обрезаются: 100 часов — «100:00:00». Отрицательное — ноль. */
+export function formatElapsed(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000))
+  const pad = (n: number) => String(n).padStart(2, "0")
+  return `${pad(Math.floor(total / 3600))}:${pad(Math.floor(total / 60) % 60)}:${pad(total % 60)}`
+}
+
+export type QuantityKey = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "00" | "backspace"
+/** Клавиши QuantityPad по порядку: три ряда цифр, затем «00», «0», стирание. */
+export const QUANTITY_KEYS: QuantityKey[] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "00", "0", "backspace"]
+/** Новое количество после нажатия клавиши. Лишние цифры сверх maxDigits не принимаются. */
+export function pressQuantityKey(value: number, key: QuantityKey, maxDigits = 6): number {
+  const text = String(Math.max(0, Math.trunc(value)))
+  if (key === "backspace") return text.length > 1 ? Number(text.slice(0, -1)) : 0
+  const next = (text === "0" ? "" : text) + key
+  const digits = next.replace(/^0+/, "") || "0"
+  return digits.length > maxDigits ? value : Number(digits)
+}
+/** Подсказка под количеством: сколько осталось до плана или на сколько больше плана. */
+export function quantityHint(value: number, plan?: number): { over: boolean; text: string } | null {
+  if (plan === undefined) return null
+  const n = (v: number) => v.toLocaleString("ru-RU")
+  return value > plan ? { over: true, text: `больше плана на ${n(value - plan)}` } : { over: false, text: `осталось ${n(plan - value)}` }
+}
+/** Куда встаёт строка после свайпа: открыта (−width), если сдвинута дальше половины, иначе закрыта (0). */
+export function settleSwipe(offset: number, width: number): number {
+  return offset < -width / 2 ? -width : 0
+}

@@ -1,6 +1,13 @@
 import * as React from "react"
 import {
   AlertTriangleIcon,
+  ArchiveIcon,
+  BoxIcon,
+  CheckIcon,
+  DropletIcon,
+  EllipsisIcon,
+  ShieldCheckIcon,
+  ZapIcon,
   BellIcon,
   CalendarClockIcon,
   CheckCheckIcon,
@@ -26,10 +33,16 @@ import {
   ActionBar,
   BottomNav,
   ChipScroller,
+  ChoiceTiles,
+  ElapsedTimer,
   Fab,
+  KpiHero,
   MobileHeader,
+  MobileListItem,
   MobileSection,
   Numpad,
+  QuantityPad,
+  SwipeRow,
   type BottomNavItem,
 } from "@/components/mobile/mobile"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -350,10 +363,22 @@ export function MobileScreensPage() {
   )
 }
 
+const REASONS = [
+  { value: "hydraulics", label: "Гидравлика", icon: DropletIcon },
+  { value: "electrics", label: "Электрика", icon: ZapIcon },
+  { value: "material", label: "Материал", icon: BoxIcon },
+  { value: "tooling", label: "Оснастка", icon: WrenchIcon },
+  { value: "quality", label: "Качество", icon: ShieldCheckIcon },
+  { value: "other", label: "Другое", icon: EllipsisIcon },
+]
+
 export function MobileComponentsPage() {
   const [tab, setTab] = React.useState("requests")
   const [chip, setChip] = React.useState("all")
   const [pin, setPin] = React.useState("")
+  const [reason, setReason] = React.useState<string | null>("hydraulics")
+  const [qty, setQty] = React.useState(312)
+  const [since] = React.useState(() => Date.now() - (24 * 60 + 10) * 1000)
   return (
     <DocPage
       title="Мобильные компоненты"
@@ -375,6 +400,12 @@ export function MobileComponentsPage() {
               { name: "ActionBar", values: "children", note: "Липкая панель с 1–2 кнопками size=lg во всю ширину. Вместо кнопок в шапке" },
               { name: "Fab", values: "icon, label, extended", note: "Одно главное создающее действие экрана-списка. Над BottomNav" },
               { name: "Numpad", values: "onDigit, onBackspace, onSubmit", note: "Терминал: PIN, количество. Клавиши 64px" },
+              { name: "KpiHero", values: "label, value, unit, note, aside, bars, barsLow, current, metrics", note: "Один главный показатель экрана на графитовой карточке. Столбики по часам, составляющие в процентах" },
+              { name: "MobileListItem", values: "code, title, description, label, tone, value, onClick", note: "Строка оборудования или заявки ≥ 64px. tone critical — только авария" },
+              { name: "SwipeRow", values: "actions, children", note: "Сдвиг влево открывает 1–3 действия. Дублируйте их в меню «⋯»" },
+              { name: "ChoiceTiles", values: "options, value, onChange, columns", note: "Выбор из 2–9 вариантов плитками 60px вместо Select" },
+              { name: "QuantityPad", values: "value, onChange, label, plan, maxDigits", note: "Количество без системной клавиатуры. Сверх плана — янтарное предупреждение" },
+              { name: "ElapsedTimer", values: "since, now, label, caption, tone", note: "Сколько идёт простой или авария, ЧЧ:ММ:СС" },
               { name: "Drawer", values: "—", note: "Выбор и подтверждение снизу вместо модального окна" },
             ]}
           />
@@ -398,6 +429,66 @@ export function MobileComponentsPage() {
           <div className="mx-auto flex max-w-xs flex-col gap-4">
             <div className="text-center font-mono text-3xl tracking-[0.5em] tabular-nums">{pin.padEnd(4, "·")}</div>
             <Numpad onDigit={(d) => setPin((p) => (p.length < 4 ? p + d : p))} onBackspace={() => setPin((p) => p.slice(0, -1))} onSubmit={() => { toast.success("PIN принят"); setPin("") }} />
+          </div>
+        </Example>
+      </DocSection>
+
+      <DocSection title="Главный показатель">
+        <Example
+          className="block"
+          code={`<KpiHero\n  label="OEE смены" value="78,4" unit="%"\n  note="план 80 % · +2,1 к вчера"\n  aside={{ label: "до конца", value: "03:12" }}\n  bars={[62, 70, 74, 40, 81, 86, 79, 83, null, null, null, null]}\n  barsLow={50} current={7}\n  metrics={[{ label: "Доступность", value: 86 }, { label: "Скорость", value: 93 }, { label: "Качество", value: 98 }]}\n/>`}
+        >
+          <KpiHero
+            className="mx-auto w-full max-w-sm"
+            label="OEE смены"
+            value="78,4"
+            unit="%"
+            note="план 80 % · +2,1 к вчера"
+            aside={{ label: "до конца", value: "03:12" }}
+            bars={[62, 70, 74, 40, 81, 86, 79, 83, null, null, null, null]}
+            barsLow={50}
+            current={7}
+            metrics={[{ label: "Доступность", value: 86 }, { label: "Скорость", value: 93 }, { label: "Качество", value: 98 }]}
+          />
+        </Example>
+      </DocSection>
+
+      <DocSection title="Строки списка и свайп">
+        <Example
+          className="block"
+          code={`<MobileListItem code="П-04" title="Пресс гидравлический" description="Авария 18 мин · мастер в пути"\n  label="Авария" tone="critical" value="0 шт/ч" onClick={…} />\n\n<SwipeRow actions={[\n  { id: "archive", label: "В архив", icon: ArchiveIcon, tone: "secondary", onClick: … },\n  { id: "accept", label: "Принять", icon: CheckIcon, onClick: … },\n]}>\n  <MobileListItem code="К-01" title="Конвейер сборки" label="Новая" tone="info" />\n</SwipeRow>`}
+        >
+          <div className="mx-auto flex w-full max-w-sm flex-col gap-3">
+            <div className="overflow-hidden rounded-2xl border">
+              <MobileListItem code="П-04" title="Пресс гидравлический" description="Авария 18 мин · мастер в пути" label="Авария" tone="critical" value="0 шт/ч" onClick={() => toast("Открыт П-04")} />
+              <MobileListItem code="С-12" title="Сварочный робот KR-12" description="Заказ 4471 · 312 из 400" label="Работает" tone="success" value="96 шт/ч" onClick={() => toast("Открыт С-12")} />
+              <MobileListItem code="Л-02" title="Линия окраски" description="Ждёт материал · 7 мин" label="Простой" tone="warning" value="0 шт/ч" onClick={() => toast("Открыт Л-02")} />
+              <MobileListItem code="Ф-07" title="Фрезерный центр DMU" description="Смена оснастки · 12 из 25 мин" label="Наладка" tone="info" value="—" onClick={() => toast("Открыт Ф-07")} />
+            </div>
+            <div className="overflow-hidden rounded-2xl border">
+              <SwipeRow
+                actions={[
+                  { id: "archive", label: "В архив", icon: ArchiveIcon, tone: "secondary", onClick: () => toast("Заявка в архиве") },
+                  { id: "accept", label: "Принять", icon: CheckIcon, onClick: () => toast.success("Заявка принята") },
+                ]}
+              >
+                <MobileListItem code="К-01" title="Конвейер сборки" description="Сдвиньте влево" label="Новая" tone="info" />
+              </SwipeRow>
+            </div>
+          </div>
+        </Example>
+      </DocSection>
+
+      <DocSection title="Закрытие простоя: таймер, причина, количество">
+        <Example
+          className="block"
+          code={`<ElapsedTimer since={downtime.start} />\n<ChoiceTiles options={REASONS} value={reason} onChange={setReason} aria-label="Причина простоя" />\n<QuantityPad value={qty} onChange={setQty} label="Выпуск за смену, шт" plan={400} />`}
+        >
+          <div className="mx-auto flex w-full max-w-sm flex-col gap-4">
+            <ElapsedTimer since={since} />
+            <ChoiceTiles options={REASONS} value={reason} onChange={setReason} aria-label="Причина простоя" />
+            <QuantityPad value={qty} onChange={setQty} label="Выпуск за смену, шт" plan={400} />
+            <Button size="lg" onClick={() => toast.success("Простой закрыт", { description: `${REASONS.find((r) => r.value === reason)?.label} · ${qty.toLocaleString("ru-RU")} шт` })}>Закрыть простой</Button>
           </div>
         </Example>
       </DocSection>
