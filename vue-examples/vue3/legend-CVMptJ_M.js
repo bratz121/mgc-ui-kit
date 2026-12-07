@@ -1,0 +1,461 @@
+import { Ct as e, J as t, K as n, Kt as r, Lt as i, St as a, V as o, X as s, Zt as c, at as l, dt as u, en as d, et as f, nn as p, nt as m, st as h, xt as g } from "./PopperRoot-B1MCp0uD.js";
+import { A as _, C as v, E as y, F as ee, I as b, L as x, M as S, N as C, P as w, T as te, _ as ne, a as re, b as ie, c as ae, f as T, h as E, i as D, l as O, m as k, n as A, p as j, r as M, s as N, t as P } from "./chartRoot-FRXX8RU_.js";
+import { a as F, i as I, n as L, o as R, r as z, t as B } from "./ActivePoints-IWMoAn5N.js";
+import { Kc as V, Ls as H, Nr as U, Rc as W, Rs as oe, Xs as G, ds as K, dt as q, gs as J, ks as Y, lt as se, nc as ce, ns as le, tc as ue, zs as de } from "./isolated-CwRmNRyr.js";
+import { t as fe } from "./delegateItemEvents-JbnNll3h.js";
+// packages/ui-vue/node_modules/vccs/dist/es/cartesian/line/type.mjs
+var pe = {
+	activeDot: {
+		type: [Boolean, Object],
+		default: !0
+	},
+	isAnimationActive: {
+		type: Boolean,
+		default: void 0
+	},
+	connectNulls: {
+		type: Boolean,
+		default: !1
+	},
+	data: {
+		type: Array,
+		default: void 0
+	},
+	dataKey: {
+		type: [
+			String,
+			Number,
+			Function
+		],
+		required: !0
+	},
+	dot: {
+		type: [Boolean, Object],
+		default: !0
+	},
+	hide: {
+		type: Boolean,
+		default: !1
+	},
+	label: { type: [Boolean, Object] },
+	legendType: {
+		type: String,
+		default: "line"
+	},
+	stroke: {
+		type: String,
+		default: void 0
+	},
+	strokeWidth: {
+		type: Number,
+		default: 1
+	},
+	tooltipType: { type: String },
+	transition: {
+		type: Object,
+		default: void 0
+	},
+	type: { type: [String, Function] },
+	unit: { type: [String, Number] },
+	xAxisId: {
+		type: [String, Number],
+		default: 0
+	},
+	yAxisId: {
+		type: [String, Number],
+		default: 0
+	},
+	id: { type: String },
+	name: { type: [String, Number] },
+	class: W
+};
+// packages/ui-vue/node_modules/vccs/dist/es/core/line.mjs
+function me({ layout: e, xAxis: t, yAxis: n, xAxisTicks: r, yAxisTicks: i, dataKey: a, bandSize: o, displayedData: s }) {
+	return s.map((s, c) => {
+		let l = V(H(s, a));
+		return e === "horizontal" ? {
+			x: v({
+				axis: t,
+				ticks: r,
+				bandSize: o,
+				entry: s,
+				index: c
+			}),
+			y: l == null ? null : n.scale(l),
+			value: l,
+			payload: s
+		} : {
+			x: l == null ? null : t.scale(l),
+			y: v({
+				axis: n,
+				ticks: i,
+				bandSize: o,
+				entry: s,
+				index: c
+			}),
+			value: l,
+			payload: s
+		};
+	});
+}
+// packages/ui-vue/node_modules/vccs/dist/es/cartesian/line/hooks/useLine.mjs
+var X = Symbol("LineContext");
+function he(e) {
+	a(X, e);
+}
+function Z() {
+	let e = h(X);
+	if (!e) throw Error("useLineContext must be used within Line component");
+	return e;
+}
+function ge(e, t = {}, r, i, a) {
+	let o = J(), s = Y().layout, l = Y().capabilities, u = ue("v-charts-line"), d = n(() => e.id || u), { needClip: f } = ie(() => e.xAxisId, () => e.yAxisId), p = n(() => (s.value === "horizontal" || s.value === "vertical") && l.value.series.includes("line")), m = n(() => o.axis("xAxis", e.xAxisId)), h = n(() => o.axis("yAxis", e.yAxisId)), g = n(() => {
+		let t = m.value.withScale.value, n = h.value.withScale.value, r = m.value.graphicalTicks.value, i = h.value.graphicalTicks.value, a = o.dataRange.displayedData(e);
+		if (t && n && r?.length && i?.length && a) return me({
+			layout: s.value,
+			xAxis: t,
+			yAxis: n,
+			xAxisTicks: r,
+			yAxisTicks: i,
+			dataKey: e.dataKey,
+			bandSize: (s.value === "horizontal" ? m.value : h.value).bandSize.value,
+			displayedData: a
+		});
+	}), _ = n(() => te(e.dot)), v = {
+		clipPathId: d,
+		layout: s,
+		points: n(() => g.value),
+		props: e,
+		attrs: t,
+		lineData: g,
+		needClip: f,
+		clipDot: _,
+		shapeSlot: r,
+		dotSlot: i,
+		labelSlot: a,
+		labelData: c(void 0)
+	};
+	return he(v), {
+		shouldRender: p,
+		needClip: f,
+		lineData: g,
+		points: v.points,
+		clipPathId: d,
+		labelData: n(() => v.labelData.value?.value)
+	};
+}
+// packages/ui-vue/node_modules/vccs/dist/es/cartesian/line/StaticLine.mjs
+var _e = /* @__PURE__ */ m({
+	name: "LineDots",
+	props: {
+		keys: {
+			type: Array,
+			default: () => []
+		},
+		indices: {
+			type: Array,
+			default: () => []
+		},
+		exiting: {
+			type: Array,
+			default: () => []
+		},
+		opacities: {
+			type: Array,
+			default: () => []
+		},
+		points: {
+			type: Array,
+			default: () => []
+		}
+	},
+	setup(e) {
+		let t = _.use(), { clipPathId: n, clipDot: r, props: i, attrs: a, needClip: o, dotSlot: s } = Z(), c = I(t), l = fe((t) => {
+			let n = e.points[t];
+			if (n && !e.exiting[t]) return {
+				point: n,
+				index: e.indices[t] ?? t
+			};
+		}, {
+			click: ({ point: e, index: t }, n, r) => c(e, t).onClick(r),
+			mouseenter: ({ point: e, index: t }, n, r) => c(e, t).onMouseenter(r),
+			mouseleave: ({ point: e, index: t }, n, r) => c(e, t).onMouseleave(r)
+		});
+		return () => {
+			let { points: t } = e;
+			if (!y(t, i.dot)) return null;
+			let c = typeof i.dot == "object" && i.dot !== null ? i.dot : {}, d = {
+				fill: "var(--v-charts-background, #fff)",
+				stroke: i.stroke,
+				"stroke-width": i.strokeWidth,
+				...c
+			};
+			return f(b, u({ class: "v-charts-line-dots" }, l, { "clip-path": o.value ? `url(#clipPath-${r.value ? "" : "dots-"}${n.value})` : void 0 }), { default: () => [t?.map((t, n) => {
+				let i = e.indices[n] ?? n, o = e.exiting[n];
+				return f("g", {
+					key: e.keys[n],
+					"data-v-charts-item-index": o ? void 0 : n,
+					opacity: e.opacities[n],
+					"pointer-events": o ? "none" : void 0
+				}, [s ? s({
+					...d,
+					...a,
+					cx: t.x,
+					cy: t.y,
+					index: i,
+					value: t.value,
+					payload: t.payload
+				}) : f(R, u({ r: 3 }, d, a, {
+					cx: t.x,
+					cy: t.y,
+					class: "v-charts-line-dot",
+					clipDot: r.value
+				}), null)]);
+			})] });
+		};
+	}
+}), Q = /* @__PURE__ */ m({
+	name: "StaticLine",
+	setup() {
+		let e = _.use(), { points: t, clipPathId: r, layout: i, attrs: a, props: s, needClip: c, shapeSlot: l, labelSlot: d, labelData: p } = Z(), m = F(e, () => t.value ?? []), h = Y().offset, g = J(), v = n(() => i.value === "vertical" ? g.axis("yAxis", s.yAxisId).settings.value : g.axis("xAxis", s.xAxisId).settings.value), y = z(() => s.hide ? [] : t.value, {
+			key: (e, t) => {
+				let n = v.value?.dataKey, r = n == null ? void 0 : ee(e.payload, n);
+				return r == null ? t : String(r);
+			},
+			isActive: () => s.isAnimationActive !== !1,
+			transition: () => s.transition,
+			entrance: () => K(E(t.value ?? [])),
+			entranceAfterHydration: !0,
+			onStart: () => e("animation-start"),
+			onEnd: () => e("animation-end")
+		}), x = n(() => k(y.points.value)), S = n(() => ne(y.items.value.map((e) => {
+			let t = j(e);
+			return {
+				...e.value.point,
+				key: e.key,
+				...t == null ? {} : { opacity: t }
+			};
+		}), y.reveal.value, (e, t) => x.value[t]));
+		p.value = S;
+		let w = n(() => {
+			let e = y.reveal.value;
+			return e >= 1 ? [] : x.value.map((t) => t == null ? 0 : Math.min(1, Math.max(0, (e - t) / .04)));
+		});
+		return () => {
+			let e = {
+				...a,
+				fill: "none",
+				stroke: s.stroke,
+				"stroke-width": s.strokeWidth,
+				points: y.points.value,
+				connectNulls: s.connectNulls,
+				type: s.type,
+				layout: i.value === "vertical" ? "vertical" : "horizontal",
+				class: "v-charts-line-curve"
+			}, t = y.reveal.value, n = t < 1 && !l ? {
+				...e,
+				pathLength: 1,
+				"stroke-dasharray": `${t} 1`
+			} : e, p = `line-anim-${r.value}`, g = typeof s.label == "object" ? s.label : {};
+			return f(o, null, [
+				f("defs", null, [f(L, {
+					id: p,
+					progress: y.reveal.value,
+					vertical: i.value === "vertical",
+					x: h.value.left - 8,
+					y: h.value.top - 8,
+					width: h.value.width + 16,
+					height: h.value.height + 16
+				}, null)]),
+				f("g", { "clip-path": t < 1 && l ? `url(#${p})` : void 0 }, [f(b, u(m, { "clip-path": c.value ? `url(#clipPath-${r.value})` : void 0 }), { default: () => [y.points.value.length > 1 && (l ? l(e) : f(ce, n, null))] }), f(_e, {
+					points: y.points.value,
+					keys: y.items.value.map((e) => e.key),
+					indices: y.items.value.map((e) => e.value.index),
+					exiting: y.items.value.map((e) => e.phase === "exit"),
+					opacities: w.value
+				}, null)]),
+				(s.label || d) && f(C, u(g, {
+					data: S.value,
+					dataKey: s.dataKey
+				}), d ? { label: d } : void 0)
+			]);
+		};
+	}
+}), ve = /* @__PURE__ */ m({
+	name: "LineView",
+	inheritAttrs: !1,
+	props: {
+		item: {
+			type: Object,
+			required: !0
+		},
+		svgAttrs: {
+			type: Object,
+			required: !0
+		},
+		data: {
+			type: Object,
+			required: !0
+		}
+	},
+	slots: Object,
+	setup(e, { slots: t }) {
+		let n = e.item, i = e.svgAttrs, a = e.data, { shouldRender: s, needClip: c, clipPathId: l, lineData: u, points: p, labelData: m } = ge(r({
+			...d(n),
+			data: a
+		}), i, t.shape, t.dot, t.label), h = F(_.use(), () => u.value ?? []), g = oe(), v = G("graphical");
+		return w(m), () => {
+			if (!s.value) return null;
+			let e = n.hide ? void 0 : t.default?.(), r = f(o, null, [f(b, {
+				"data-slot": "series",
+				class: ["v-charts-line", n.class]
+			}, { default: () => [
+				c.value && f("defs", null, [f(ae, {
+					clipPathId: l.value,
+					xAxisId: n.xAxisId,
+					yAxisId: n.yAxisId
+				}, null), f(N, {
+					clipPathId: l.value,
+					dot: n.dot
+				}, null)]),
+				f(Q, null, null),
+				e
+			] }), f(b, h, { default: () => [!n.hide && f(B, {
+				points: u.value ?? [],
+				mainColor: T("line", n),
+				itemDataKey: n.dataKey,
+				activeDot: n.activeDot,
+				isAnimationActive: n.isAnimationActive
+			}, { activeDot: t.activeDot })] })]);
+			return g(r, v);
+		};
+	}
+}), ye = /* @__PURE__ */ x(/* @__PURE__ */ m({
+	name: "Line",
+	emits: _.emits,
+	props: pe,
+	inheritAttrs: !1,
+	slots: Object,
+	setup(e, { attrs: t, slots: n, emit: r }) {
+		let i = S(e, ["stroke"]);
+		_.provide(r);
+		let { data: a } = O(i, "line"), o = de(ve);
+		return () => l(o, {
+			item: i,
+			svgAttrs: t,
+			data: a
+		}, n);
+	}
+})), $ = P({
+	chartName: "LineChart",
+	categoryScale: "point",
+	series: ["line"],
+	defaultTooltipEventType: "axis",
+	validateTooltipEventTypes: ["axis", "item"]
+}), be = /* @__PURE__ */ x(m({
+	...$,
+	props: A,
+	setup: (e, t) => $.setup(e, t)
+})), xe = { class: "mgc:flex mgc:w-full mgc:flex-col mgc:gap-3" }, Se = /* @__PURE__ */ m({
+	__name: "legend",
+	setup(r) {
+		let a = [
+			"Пн",
+			"Вт",
+			"Ср",
+			"Чт",
+			"Пт"
+		].map((e, t) => ({
+			day: e,
+			line1: 78 + t,
+			line2: 84 - t * 2,
+			line3: 70 + t * 5 % 9
+		})), c = [
+			{
+				key: "line1",
+				label: "Линия 1",
+				color: "var(--chart-1)"
+			},
+			{
+				key: "line2",
+				label: "Линия 2",
+				color: "var(--chart-2)"
+			},
+			{
+				key: "line3",
+				label: "Линия 3",
+				color: "var(--chart-3)"
+			}
+		], l = {
+			line1: { label: "Линия 1" },
+			line2: { label: "Линия 2" },
+			line3: { label: "Линия 3" }
+		}, { hidden: u, toggle: d, only: m, reset: h, setHover: _, opacity: v } = le(c.map((e) => e.key)), y = n(() => c.filter((e) => !u.value.has(e.key)));
+		return (n, r) => (g(), s("div", xe, [f(p(U), {
+			items: c,
+			hidden: p(u),
+			mark: "line",
+			onToggle: p(d),
+			onOnly: p(m),
+			onHover: p(_),
+			onReset: p(h)
+		}, null, 8, [
+			"hidden",
+			"onToggle",
+			"onOnly",
+			"onHover",
+			"onReset"
+		]), f(p(se), {
+			config: l,
+			class: "mgc:aspect-auto mgc:h-64 mgc:w-full"
+		}, {
+			default: i(() => [f(p(be), {
+				data: p(a),
+				margin: {
+					top: 8,
+					right: 8,
+					bottom: 0,
+					left: 0
+				}
+			}, {
+				default: i(() => [
+					f(p(M), { vertical: !1 }),
+					f(p(re), {
+						"data-key": "day",
+						"tick-line": !1,
+						"axis-line": !1
+					}),
+					f(p(D), {
+						"tick-line": !1,
+						"axis-line": !1,
+						width: 40,
+						domain: [60, 90],
+						ticks: [
+							60,
+							70,
+							80,
+							90
+						]
+					}),
+					f(p(q)),
+					(g(!0), s(o, null, e(y.value, (e) => (g(), t(p(ye), {
+						key: e.key,
+						type: "linear",
+						"data-key": e.key,
+						stroke: e.color,
+						"stroke-width": 2,
+						"stroke-opacity": p(v)(e.key),
+						dot: !1
+					}, null, 8, [
+						"data-key",
+						"stroke",
+						"stroke-opacity"
+					]))), 128))
+				]),
+				_: 1
+			}, 8, ["data"])]),
+			_: 1
+		})]));
+	}
+});
+export { Se as default };
