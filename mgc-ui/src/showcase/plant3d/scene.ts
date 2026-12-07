@@ -554,8 +554,6 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
   let dirty = true
   /** Детали (жизнь, светильники, станки) поменялись — переложить в экземпляры. */
   let needSync = true
-  /** Кадр нужен только фоновому движению («живой цех», «Состояние») — хватит 30 в секунду. */
-  let ambientOnly = false
   let chartClock = -1
 
   let last = now()
@@ -662,7 +660,6 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
       needSync = true
     }
 
-    ambientOnly = !busy && (live || layersBusy)
     if (live || layersBusy) busy = true
     if (build?.active) {
       if (build.update(dt)) busy = true
@@ -728,7 +725,8 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
   const step = () => {
     const t0 = performance.now()
     const interval = t0 - drawnAt
-    const minGap = lite ? 100 : ambientOnly ? 32 : 0
+    // живой цех — тоже полные кадры: 30 в секунду и скачки 60↔30 при вращении глаз видел как мерцание
+    const minGap = lite ? 100 : 0
     if (interval < minGap) {
       raf = requestAnimationFrame(loop)
       return
@@ -757,6 +755,8 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
     renderer.setSize(w, h, false)
     camera.aspect = w / h
     camera.updateProjectionMatrix()
+    // setSize очищает холст: рисуем сразу, иначе до следующего кадра мелькнёт пустой
+    renderer.render(scene, camera)
     wake()
   }
   const ro = new ResizeObserver(resize)
