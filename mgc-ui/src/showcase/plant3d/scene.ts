@@ -29,6 +29,7 @@ import { createInstancer } from "./instancer"
 import { createKpiLayer, type KpiArea } from "./kpi"
 import { agentState, type Agents, buildLife, lifeAt, roleOf } from "./life"
 import { buildMachines, disposeMachines, type MachineType } from "./machines"
+import { createMaleev } from "./maleev"
 import { createRiver } from "./river"
 import { createStatusOverlay, type StatusSpot } from "./status"
 import { createStory } from "./story"
@@ -260,6 +261,8 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
   const lampsAt = buildLamps(dynamic, soft)
   scene.add(dynamic)
   const instancer = createInstancer(dynamic, scene)
+  const maleev = createMaleev(LIFE.maleev)
+  const maleevAt = new THREE.Vector3()
 
   /* ── смена во времени и слои поверх цеха: номер колонны k — одинаковый в LIFE.andon, расписании и слоях ── */
   const schedule = buildSchedule(LIFE.andon.length)
@@ -366,6 +369,7 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
     return { kind: d.kind as "fork" | "agv", n: d.n, area, moving }
   }
   function hoverText(o: THREE.Object3D) {
+    if (o.userData.kind === "maleev") return maleev.jailed() ? "Малеев · сидит, хочет выбраться — схватите и перенесите" : "Малеев · на свободе — схватите и перенесите"
     const sel = describe(o)
     if (sel?.kind === "machine") return MACHINE_INFO[sel.type].title + (sel.mode === null ? "" : ` · ${MODE[sel.mode]}`)
     if (sel?.kind === "worker") return sel.moving ? "Сотрудник · идёт" : "Сотрудник · у станка"
@@ -431,15 +435,63 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
   }
   // клик — это нажать и отпустить почти на месте; иначе это было вращение камеры
   let down: { x: number; y: number; at: number } | null = null
+  /* Малеева (и только его) можно схватить и бросить куда угодно: пока держим, камера не крутится. */
+  const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
+  const floorAt = new THREE.Vector3()
+  const rayAt = (clientX: number, clientY: number) => {
+    const r = canvas.getBoundingClientRect()
+    ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1)
+    raycaster.setFromCamera(ndc, camera)
+  }
+  const onDragMove = (e: PointerEvent) => {
+    if (!maleev.held()) return
+    rayAt(e.clientX, e.clientY)
+    if (raycaster.ray.intersectPlane(floor, floorAt)) {
+      floorAt.x = clamp(floorAt.x, -PLANT_BOUNDS.x, PLANT_BOUNDS.x)
+      floorAt.z = clamp(floorAt.z, -PLANT_BOUNDS.z, PLANT_BOUNDS.z)
+      maleev.drag(floorAt)
+      wake()
+    }
+  }
+  /** Нажали рядом с Малеевым (издалека он в пару пикселей — хватаем с запасом в 22 px). */
+  const nearMaleev = (x: number, y: number) => {
+    const r = canvas.getBoundingClientRect()
+    const p = maleevAt.copy(maleev.group.position).setY(maleev.group.position.y + 8).project(camera)
+    if (p.z > 1) return false
+    return Math.hypot(r.left + ((p.x + 1) / 2) * r.width - x, r.top + ((1 - p.y) / 2) * r.height - y) < 22
+  }
   const onDown = (e: PointerEvent) => {
     down = e.button === 0 ? { x: e.clientX, y: e.clientY, at: performance.now() } : null
+    if (e.button !== 0 || !LIFE.root.visible) return
+    rayAt(e.clientX, e.clientY)
+    if (!nearMaleev(e.clientX, e.clientY) && objectAt(raycaster, false).obj?.userData.kind !== "maleev") return
+    // раньше OrbitControls (он подписан позже): выключенный, он это нажатие не возьмёт
+    controls.enabled = false
+    down = null
+    try {
+      canvas.setPointerCapture(e.pointerId) // тащим и за краем холста
+    } catch {
+      // указатель уже отпущен — тащим без захвата
+    }
+    canvas.style.cursor = "grabbing"
+    maleev.grab()
+    onDragMove(e)
   }
   const onUp = (e: PointerEvent) => {
+    if (maleev.held()) {
+      maleev.drop()
+      controls.enabled = true
+      canvas.style.cursor = ""
+      wake()
+      return
+    }
     if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 5 && performance.now() - down.at < 500) pick(e.clientX, e.clientY)
     down = null
   }
   canvas.addEventListener("pointerdown", onDown)
+  canvas.addEventListener("pointermove", onDragMove)
   canvas.addEventListener("pointerup", onUp)
+  canvas.addEventListener("pointercancel", onUp)
 
   const hover = createHover({
     canvas,
@@ -591,7 +643,9 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
     }
     if (story.active) LIFE.andon.forEach((s, k) => (s.mode = story.modeOf(k) ?? s.mode))
     // слои ставят свои метки сами, пока видны
-    const layersBusy = [status.update(time, dt, reduced), traffic.update(time, dt, reduced), kpi.update(dt, reduced), river.update(dt, reduced)].some(Boolean)
+    const maleevBusy = LIFE.root.visible && maleev.update(dt, reduced)
+    if (maleevBusy) needSync = true
+    const layersBusy = [maleevBusy, status.update(time, dt, reduced), traffic.update(time, dt, reduced), kpi.update(dt, reduced), river.update(dt, reduced)].some(Boolean)
     const ch = chart.update(dt, reduced)
     if (ch.moving || (ch.shown && (live || chartClock !== clock))) {
       chartClock = clock
@@ -631,6 +685,9 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
     // для проверки и отладки: вызовы отрисовки в кадре и сколько кадров нарисовано
     host.dataset.calls = String(renderer.info.render.calls)
     host.dataset.frames = String(++frames)
+    // где на холсте Малеев (доли ширины и высоты) и сидит ли он — для автотестов
+    const mp = maleevAt.copy(maleev.group.position).setY(maleev.group.position.y + 10).project(camera)
+    host.dataset.maleev = `${((mp.x + 1) / 2).toFixed(3)},${((1 - mp.y) / 2).toFixed(3)},${maleev.jailed() ? "jail" : "free"}`
     return busy
   }
 
@@ -650,23 +707,12 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
 
   /* ── цикл: только пока сцена на экране, вкладка видна и что-то меняется ── */
   /*
-   * Адаптивное разрешение: пока камера летит и кадр не успевает за экраном — меньше пикселей (до 55 %),
-   * успевает с запасом — обратно. Остановились — один чёткий кадр в полном разрешении.
+   * Разрешение постоянное: раньше в полёте оно падало до 55 % и подстраивалось на ходу — резкость
+   * прыгала при каждом повороте и приближении, картинка мерцала. Слабым машинам — режим lite.
    */
   let raf = 0
   let onScreen = true
   let drawnAt = 0
-  let moving = false
-  let motionScale = 1
-  let scale = 1
-  let ema = 16
-  let counted = 0
-  const applyScale = (k: number) => {
-    if (Math.abs(k - scale) < 0.02) return
-    scale = k
-    renderer.setPixelRatio(BASE_PR * k)
-    renderer.setSize(Math.max(1, host.clientWidth), Math.max(1, host.clientHeight), false)
-  }
   /** Кадр в работе: controls.update() внутри кадра шлёт «change» → wake() не должен заводить второй цикл. */
   let running = false
   const loop = () => {
@@ -688,30 +734,7 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
       return
     }
     drawnAt = t0
-    if (frame()) {
-      if (!moving) {
-        moving = true
-        counted = 0
-        ema = minGap || 16.7
-        applyScale(motionScale)
-      } else if (interval < 200 && !lite) {
-        ema = ema * 0.85 + interval * 0.15
-        const target = Math.max(16.7, minGap)
-        if (++counted % 12 === 0) {
-          if (ema > target * 1.3) motionScale = Math.max(0.55, motionScale * 0.85)
-          else if (ema < target * 1.08) motionScale = Math.min(1, motionScale * 1.08)
-          applyScale(motionScale)
-        }
-      }
-      raf = requestAnimationFrame(loop)
-    } else {
-      // сцена успокоилась: если в полёте снижали разрешение — один кадр в полном
-      moving = false
-      if (scale !== 1) {
-        applyScale(1)
-        frame()
-      }
-    }
+    if (frame()) raf = requestAnimationFrame(loop)
   }
   function wake() {
     dirty = true
@@ -766,8 +789,7 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
 
   /**
    * Прогрев до показа (пока на экране «Загружаем модель цеха…»): всё тяжёлое — сейчас, а не на первом движении.
-   * Шейдеры собираются параллельно, текстуры уходят в видеокарту, тени рисуются один раз, а пробный облёт
-   * (24 кадра) меряет видеокарту и сразу выбирает разрешение для полёта — без подстройки на ходу.
+   * Шейдеры собираются параллельно, текстуры уходят в видеокарту, тени рисуются один раз.
    */
   async function warmup() {
     for (const tx of [data.tex, data.side, soft]) renderer.initTexture(tx)
@@ -777,36 +799,6 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
     instancer.sync()
     rigParts.sync()
     renderer.render(scene, camera)
-    if (lite || document.hidden) return
-    const nextFrame = () =>
-      new Promise<number>((r) => {
-        const id = setTimeout(() => r(performance.now()), 100) // вкладку свернули — не ждём кадра вечно
-        requestAnimationFrame((ts) => {
-          clearTimeout(id)
-          r(ts)
-        })
-      })
-    const p0 = camera.position.clone()
-    const offset = new THREE.Vector3()
-    const axis = new THREE.Vector3(0, 1, 0)
-    let prev = await nextFrame()
-    const gaps: number[] = []
-    for (let i = 0; i < 24; i++) {
-      offset.subVectors(p0, controls.target).applyAxisAngle(axis, (i + 1) * 0.02)
-      camera.position.copy(controls.target).add(offset)
-      camera.lookAt(controls.target)
-      renderer.render(scene, camera)
-      const ts = await nextFrame()
-      if (i >= 4) gaps.push(ts - prev) // первые кадры — разгон драйвера
-      prev = ts
-    }
-    camera.position.copy(p0)
-    camera.lookAt(controls.target)
-    gaps.sort((a, b) => a - b)
-    const typical = gaps[Math.floor(gaps.length / 2)]
-    // пикселей ∝ квадрату масштаба: успеть в 60 кадров/с → масштаб = √(16,7 / время кадра)
-    motionScale = typical < 19 ? 1 : clamp(Math.sqrt(16.7 / typical) * 0.95, 0.55, 1)
-    host.dataset.motionScale = motionScale.toFixed(2)
   }
 
   return {
@@ -949,7 +941,9 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
       ro.disconnect()
       document.removeEventListener("visibilitychange", onVisibility)
       canvas.removeEventListener("pointerdown", onDown)
+      canvas.removeEventListener("pointermove", onDragMove)
       canvas.removeEventListener("pointerup", onUp)
+      canvas.removeEventListener("pointercancel", onUp)
       hover.dispose()
       pilot.dispose()
       status.dispose()

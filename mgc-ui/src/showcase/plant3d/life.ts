@@ -222,7 +222,8 @@ type Agv = ReturnType<typeof makeAGV> & { tr: Track }
 type Andon = { g: THREE.Group; ls: THREE.Mesh<THREE.CylinderGeometry, THREE.MeshBasicMaterial>[]; cols: number[][]; mode: number; i: number }
 export type Figure = ReturnType<typeof makeWorker>
 /** actor — мастер для сюжетов (story.ts): скрыт, пока сюжет не идёт; его двигает сюжет, а не маршрут. */
-export type Life = { root: THREE.Group; forks: Fork[]; ppl: Worker[]; agv: Agv[]; andon: Andon[]; actor: Figure }
+/** maleev — Малеев (maleev.ts): ниже остальных, двигается сам, его можно схватить и перенести. */
+export type Life = { root: THREE.Group; forks: Fork[]; ppl: Worker[]; agv: Agv[]; andon: Andon[]; actor: Figure; maleev: Figure }
 
 /**
  * Поза человека: идёт (phase — фаза шага, растёт с пройденным путём) или работает на месте (blink — время).
@@ -267,7 +268,11 @@ export function buildLife(parent: THREE.Object3D, A: Agents): Life {
   actor.g.scale.setScalar(1.45)
   actor.g.visible = false
   root.add(actor.g)
-  const L: Life = { root, forks: [], ppl: [], agv: [], andon: [], actor }
+  const maleev = makeWorker(4242)
+  maleev.g.scale.setScalar(1.05) // на голову ниже остальных (у них 1,45)
+  maleev.g.userData = { kind: "maleev" }
+  root.add(maleev.g)
+  const L: Life = { root, forks: [], ppl: [], agv: [], andon: [], actor, maleev }
   A.fork.forEach((r, i) => {
     const f = makeFork(i + 31)
     f.g.scale.setScalar(1.3)
