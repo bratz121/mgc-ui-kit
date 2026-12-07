@@ -1,0 +1,1 @@
+import{Ao as e,Ga as t,Ya as n}from"./index-CdQlFK8R.js";var r=t();function i({className:t,...i}){return(0,r.jsx)(e,{"data-slot":`spinner`,role:`status`,"aria-label":`Загрузка`,className:n(`size-4 animate-spin`,t),...i})}export{i as t};
