@@ -515,7 +515,9 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
   controls.screenSpacePanning = false // сдвиг — по полу цеха, а не по плоскости экрана
   controls.minDistance = 60
   controls.maxDistance = 3200
-  controls.maxPolarAngle = THREE.MathUtils.degToRad(86) // не уходить под пол
+  const MAX_POLAR = THREE.MathUtils.degToRad(86) // не уходить под пол
+  const ORBIT_MIN_H = 55 // выше станков с запасом
+  controls.maxPolarAngle = MAX_POLAR
   controls.zoomToCursor = true
   controls.enableZoom = false
   controls.keyPanSpeed = 14
@@ -526,6 +528,10 @@ export async function createPlantScene({ base, host, intro = false, onAuto, onSe
     tg.x = clamp(tg.x, -PLANT_BOUNDS.x, PLANT_BOUNDS.x)
     tg.z = clamp(tg.z, -PLANT_BOUNDS.z, PLANT_BOUNDS.z)
     tg.y = clamp(tg.y, 0, 200)
+    // вблизи не даём лечь к полу: станки пролетали сквозь объектив и на кадр закрывали весь экран — вспышка.
+    // Высота над целью = расстояние · cos(наклона) — держим её не ниже ORBIT_MIN_H
+    const d = camera.position.distanceTo(tg)
+    controls.maxPolarAngle = Math.min(MAX_POLAR, Math.acos(Math.min(1, ORBIT_MIN_H / Math.max(d, 1))))
     wake()
   })
   const pilot = createCameraPilot({ camera, controls, host, reduced: () => reduced, onAuto, wake: () => wake() })
