@@ -15,6 +15,7 @@ import {
 import { cn } from "cn"
 
 import { DocPage, DocSection, Rules } from "../doc"
+import { ScreenBuilder } from "../screen-builder/screen-builder"
 
 /*
  * «Макеты и расположение» — где что стоит на экране. Одинаково во всех модулях платформы:
@@ -751,6 +752,13 @@ export function LayoutsPage() {
         description="Почти любой экран модуля — один из четырёх типов. Начинайте с подходящего шаблона, а не с чистого листа."
       >
         <ScreenTypes />
+      </DocSection>
+
+      <DocSection
+        title="Конструктор экрана"
+        description="Соберите свой экран: выберите компоненты и поставьте их в сетку 12 колонок. Меню и шапка платформы на своих местах — двигается только рабочая область. Под экраном — проверка по правилам этой страницы и код раскладки для разработчика."
+      >
+        <ScreenBuilder />
       </DocSection>
 
       <DocSection
