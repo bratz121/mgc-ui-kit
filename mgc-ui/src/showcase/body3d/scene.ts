@@ -38,11 +38,11 @@ export type BodyView = { id: string; title: string; position: [number, number, n
 export const BODY_VIEWS: BodyView[] = [
   { id: "overview", title: "Общий вид", position: [0, 62, 66], target: [0, 0, -4] },
   { id: "top", title: "Сверху", position: [0, 118, 0.1], target: [0, 0, -1] },
-  { id: "eye", title: "Из прохода", position: [-17, 2.1, 21], target: [-9.5, 1.8, -6] },
-  { id: "line1", title: "Линия 1", position: [-24, 16, 22], target: [-38, 1, -4] },
-  { id: "line2", title: "Линия 2", position: [8, 12, 18], target: [-6, 1, -4] },
-  { id: "line3", title: "Линия 3", position: [36, 11, 4], target: [22, 1, -12] },
-  { id: "cells", title: "Ячейки", position: [32, 13, 12], target: [47, 1, -8] },
+  { id: "eye", title: "Из прохода", position: [-23, 2.1, 19], target: [-8, 1.6, -4] },
+  { id: "line1", title: "Линия 1", position: [-27, 15, 14], target: [-43, 1, -10] },
+  { id: "line2", title: "Линия 2", position: [9, 12, 12], target: [-6, 1, -8] },
+  { id: "line3", title: "Линия 3", position: [38, 12, 6], target: [23, 1, -10] },
+  { id: "cells", title: "Ячейки", position: [35, 13, 10], target: [47, 1, -9] },
 ]
 
 export type BodyShop = {

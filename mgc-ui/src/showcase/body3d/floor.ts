@@ -7,6 +7,8 @@ import * as THREE from "three"
 
 import { hash } from "@/showcase/plant3d/util"
 
+import { LANE, SPOTS, ZONES } from "./layout"
+
 export const HALL = { x0: -60, x1: 60, z0: -36, z1: 34, h: 11 }
 const W = HALL.x1 - HALL.x0
 const D = HALL.z1 - HALL.z0
@@ -51,17 +53,23 @@ export function createFloor(s: number, maps: FloorMaps | null, patch?: (sh: THRE
       ctx.fillStyle = g
       ctx.fillRect(X(x) - r, Z(z) - r, r * 2, r * 2)
     }
-  /* следы шин по проездам */
+  /* следы шин по проездам AGV */
   ctx.strokeStyle = "rgba(25,27,30,0.10)"
   ctx.lineWidth = 0.25 * s
-  for (const off of [-0.6, 0.6]) {
+  for (const off of [-0.45, 0.45]) {
     ctx.beginPath()
-    ctx.moveTo(X(-50), Z(24 + off))
-    ctx.lineTo(X(50), Z(24 + off))
-    ctx.moveTo(X(-23 + off), Z(-33))
-    ctx.lineTo(X(-23 + off), Z(24))
-    ctx.moveTo(X(35 + off), Z(-33))
-    ctx.lineTo(X(35 + off), Z(24))
+    for (const z of LANE.z) {
+      ctx.moveTo(X(-56), Z(z + off))
+      ctx.lineTo(X(56), Z(z + off))
+    }
+    for (const x of LANE.loopX) {
+      ctx.moveTo(X(x + off), Z(LANE.loopZ[0]))
+      ctx.lineTo(X(x + off), Z(LANE.loopZ[1]))
+    }
+    for (const z of LANE.loopZ) {
+      ctx.moveTo(X(LANE.loopX[0]), Z(z + off))
+      ctx.lineTo(X(LANE.loopX[1]), Z(z + off))
+    }
     ctx.stroke()
   }
   /* деформационные швы плит 6×6 м */
@@ -86,7 +94,7 @@ export function createFloor(s: number, maps: FloorMaps | null, patch?: (sh: THRE
     ctx.fillRect(hash(i * 7.3) * c.width, hash(i * 1.7 + 4) * c.height, 2, 2)
   }
 
-  /* разметка */
+  /* разметка: зоны участков, места тары, полоса AGV и пешеходная дорожка вдоль фронта */
   const line = (color: string, w: number, dash: number[] = []) => {
     ctx.strokeStyle = color
     ctx.lineWidth = w * s
@@ -97,56 +105,39 @@ export function createFloor(s: number, maps: FloorMaps | null, patch?: (sh: THRE
     ctx.roundRect(X(x0), Z(z0), (x1 - x0) * s, (z1 - z0) * s, r * s)
     ctx.stroke()
   }
-  const seg = (pts: [number, number][]) => {
-    ctx.beginPath()
-    pts.forEach(([x, z], i) => (i ? ctx.lineTo(X(x), Z(z)) : ctx.moveTo(X(x), Z(z))))
-    ctx.stroke()
-  }
   const YEL = "#e8b10e"
   const WHT = "rgba(236,238,240,0.92)"
-
-  // пешеходные дорожки вдоль стен
-  line(YEL, 0.14)
-  seg([[-56, 32], [-56, -33.5], [56, -33.5], [56, 32]])
-  // линия 1 — жёлтая зона вокруг
+  for (const zn of ZONES) {
+    line(zn.color === "yellow" ? YEL : WHT, zn.color === "yellow" ? 0.14 : 0.1, zn.dash ? [1.2, 0.6] : [])
+    rect(zn.x0, zn.z0, zn.x1, zn.z1, 0.4)
+  }
+  line(WHT, 0.08)
+  for (const r of Object.values(SPOTS).flat()) rect(r.x - r.w / 2 + 0.1, r.z - r.d / 2 + 0.1, r.x + r.w / 2 - 0.1, r.z + r.d / 2 - 0.1)
+  // полоса AGV: жёлтые края, стрелки по ходу
   line(YEL, 0.12)
-  rect(-51, -27.5, -26, 21, 0.6)
-  line(WHT, 0.08)
-  rect(-46.2, -21, -42.6, 13.6)
-  rect(-33.4, -21, -29.8, 13.6)
-  // линия 2 — белые места под тару слева и справа
-  line(WHT, 0.1)
-  rect(-20, -24, 9, 23.5, 0.4)
-  for (let z = -19; z <= 12; z += 3.1) {
-    rect(-17.6, z, -15.6, z + 2.3)
-    rect(-15.1, z, -13.1, z + 2.3)
-    rect(2.4, z, 4.6, z + 2.3)
-    rect(5.0, z, 7.2, z + 2.3)
-  }
-  // линия 3 — тонкая белая рамка
-  line(WHT, 0.08)
-  rect(13.5, -24.5, 31.5, 21.5, 0.3)
-  line(WHT, 0.07, [0.6, 0.4])
-  rect(14.6, -21.5, 17.6, 16)
-  // ячейки — белая пунктирная рамка и жёлтая «стоп-линия»
-  line(WHT, 0.1, [1, 0.6])
-  rect(38.5, -27, 58, 15, 1.2)
-  line(YEL, 0.25, [0.8, 0.5])
-  seg([[43, 11], [54, 11]])
-  // стоянка AGV у фронта
-  line(YEL, 0.1)
-  rect(-11.5, 17.5, -3, 23)
-  ctx.setLineDash([])
-  // стрелки направления движения в проезде
-  ctx.fillStyle = "rgba(236,238,240,0.75)"
-  for (let x = -40; x <= 30; x += 14) {
+  for (const z of [LANE.z[0] - 0.8, LANE.z[1] + 0.8]) {
     ctx.beginPath()
-    ctx.moveTo(X(x + 1.4), Z(26.3))
-    ctx.lineTo(X(x), Z(25.6))
-    ctx.lineTo(X(x), Z(27))
-    ctx.fill()
-    ctx.fillRect(X(x - 1.6), Z(26.15), 1.6 * s, 0.3 * s)
+    ctx.moveTo(X(-57), Z(z))
+    ctx.lineTo(X(57), Z(z))
+    ctx.stroke()
   }
+  // пешеходная дорожка: белый пунктир
+  line(WHT, 0.1, [0.9, 0.6])
+  ctx.beginPath()
+  ctx.moveTo(X(-57), Z(30.2))
+  ctx.lineTo(X(57), Z(30.2))
+  ctx.stroke()
+  ctx.setLineDash([])
+  ctx.fillStyle = "rgba(236,238,240,0.75)"
+  for (let x = -48; x <= 48; x += 16)
+    for (const [z, dir] of [[LANE.z[0], 1], [LANE.z[1], -1]] as const) {
+      ctx.beginPath()
+      ctx.moveTo(X(x + dir * 1.4), Z(z))
+      ctx.lineTo(X(x), Z(z - 0.7))
+      ctx.lineTo(X(x), Z(z + 0.7))
+      ctx.fill()
+      ctx.fillRect(X(dir > 0 ? x - 1.6 : x), Z(z - 0.15), 1.6 * s, 0.3 * s)
+    }
 
   const map = new THREE.CanvasTexture(c)
   map.colorSpace = THREE.SRGBColorSpace

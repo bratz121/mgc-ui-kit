@@ -1,9 +1,9 @@
 /*
- * Цех «Системы кузова»: зал, четыре участка сварки и всё живое в нём.
- *   Линия 1 — основание пола; линия 2 — боковины и каркас; линия 3 — каркас кузова; ячейки — мелкие узлы на поворотных столах.
- * Неподвижное строится в statics, подвижное (роботы, кузова, прижимы, AGV, люди) — в dynamics; оба — «скелеты» для instancer.ts.
- * Такт линии: кузова едут на один пост (move секунд), стоят, роботы варят; прижимы закрываются на время стоянки.
- * На каждом посту к кузову «привариваются» новые детали — видно, как он собирается по ходу линии.
+ * Цех «Системы кузова»: зал, три линии сварки, ячейки мелких узлов и всё живое в нём. План — layout.ts (по эталонной схеме).
+ * Линии не едут: вдоль каждой стоят кондукторы — столы с прижимами, на которых лежит свариваемый узел. Робот на центральной
+ * дорожке поворачивается к своему кондуктору, проходит шов точками (горелка точно в точке — обратная задача по суставам),
+ * поворачивается ко второму; пока он у другого, прижимы открыты и оператор меняет узел.
+ * Неподвижное строится в statics, подвижное (роботы, узлы, прижимы, AGV, люди) — в dynamics; оба — «скелеты» для instancer.ts.
  */
 import * as THREE from "three"
 
@@ -11,10 +11,10 @@ import { clamp, hash } from "@/showcase/plant3d/util"
 
 import { HALL } from "./floor"
 import type { Kit, V3 } from "./kit"
+import { CELLS, LINE1, LINE2, LINE3, LINES, type LinePlan, type Rect, SPOTS } from "./layout"
 
 const ORANGE = "#e66d12"
 const YELLOW = "#f0b90f"
-const GREEN = "#2f6b45"
 const BLUE = "#2f5fb3"
 const DARK = "#3a3e44"
 const RAW = "#a8b0b8"
@@ -28,8 +28,10 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 
 /* ───────────── робот ───────────── */
 
-type Pose = { yaw: number; a: number; e: number }
+/** Поза: поворот колонны, плечо, локоть; z — где основание на рельсе (у робота без рельса — его место). */
+type Pose = { yaw: number; a: number; e: number; z?: number }
 export type Robot = {
+  base: THREE.Group
   j1: THREE.Group
   j2: THREE.Group
   j3: THREE.Group
@@ -38,12 +40,17 @@ export type Robot = {
   flash: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>
   seed: number
   welding: boolean
-  points: Pose[]
+  /** Где стоит и куда смотрит основание, масштаб (большие роботы линий — 1,3). */
+  x: number
+  z: number
+  face: number
+  scale: number
 }
 const HOME: Pose = { yaw: 0, a: 0.05, e: 0.55 }
 
-function robot(k: Kit, parent: THREE.Object3D, flashParent: THREE.Object3D, pos: V3, face: number, seed: number): Robot {
+function robot(k: Kit, parent: THREE.Object3D, flashParent: THREE.Object3D, pos: V3, face: number, seed: number, scale = 1): Robot {
   const base = k.group(parent, pos, face)
+  base.scale.setScalar(scale)
   // постамент: плита с анкерами, «зебра» по краю, фланец
   k.rput(base, "paint", DARK, [1.05, 0.3, 1.05], [0, 0, 0])
   k.put(base, "hazard", "#ffffff", [1.08, 0.06, 1.08], [0, 0.3, 0])
@@ -85,92 +92,16 @@ function robot(k: Kit, parent: THREE.Object3D, flashParent: THREE.Object3D, pos:
   tip.position.set(0.08, -0.68, 0)
   j5.add(tip)
   const flash = k.ball(flashParent, "add", "#bcd8ff", 0.16, [0, -50, 0]) as Robot["flash"]
-  const r = (n: number) => hash(seed * 13.7 + n)
-  const points: Pose[] = [0, 1, 2, 3].map((i) => ({ yaw: lerp(-0.55, 0.55, (i + r(i)) / 4), a: 0.5 + r(i + 10) * 0.25, e: -0.05 + r(i + 20) * 0.2 }))
-  return { j1, j2, j3, j5, tip, flash, seed, welding: false, points }
+  return { base, j1, j2, j3, j5, tip, flash, seed, welding: false, x: pos[0], z: pos[2], face, scale }
 }
 
 function pose(rb: Robot, p: Pose) {
+  rb.base.position.z = p.z ?? rb.z
   rb.j1.rotation.y = p.yaw
   rb.j2.rotation.z = -p.a
   rb.j3.rotation.z = p.e
   // кисть держит горелку почти вертикально, с лёгким наклоном
   rb.j5.rotation.z = p.a - p.e - 0.15
-}
-
-/** Работа робота за стоянку: u 0…1 — доля стоянки; −1 — линия едет, робот дома. */
-function robotAt(rb: Robot, u: number, t: number) {
-  rb.welding = false
-  if (u < 0) return pose(rb, HOME)
-  const K = rb.points.length
-  const inU = (u - 0.08) / 0.82
-  if (inU < 0 || inU >= 1) {
-    const back = inU < 0 ? smooth(u / 0.08) : 1 - smooth((u - 0.9) / 0.1)
-    const p = inU < 0 ? rb.points[0] : rb.points[K - 1]
-    return pose(rb, { yaw: lerp(HOME.yaw, p.yaw, back), a: lerp(HOME.a, p.a, back), e: lerp(HOME.e, p.e, back) })
-  }
-  const i = Math.min(K - 1, Math.floor(inU * K))
-  const f = inU * K - i
-  const from = rb.points[Math.max(0, i - 1)]
-  const to = rb.points[i]
-  const m = i === 0 ? 1 : smooth(f / 0.25)
-  const sway = Math.sin(t * 9 + rb.seed) * 0.015
-  pose(rb, { yaw: lerp(from.yaw, to.yaw, m) + sway, a: lerp(from.a, to.a, m), e: lerp(from.e, to.e, m) })
-  rb.welding = f > 0.3 && Math.sin(t * 23 + rb.seed * 5) > -0.6
-}
-
-/* ───────────── кузов ───────────── */
-
-type Part = { o: THREE.Object3D; stage: number }
-type Body = { g: THREE.Group; parts: Part[] }
-
-/** Кузов «в белом»: z — вперёд по ходу линии, начало — середина пола на высоте лонжеронов. stages — сколько постов на линии. */
-function body(k: Kit, parent: THREE.Object3D, kind: "floor" | "full", stages: number): Body {
-  const g = k.group(parent)
-  const parts: Part[] = []
-  const st = (f: number) => Math.max(0, Math.round(f * stages))
-  const add = (f: number, ...o: THREE.Object3D[]) => o.forEach((x) => parts.push({ o: x, stage: st(f) }))
-  // салазки-скид — всегда
-  k.put(g, "metal", "#2a2c30", [0.12, 0.12, 4.4], [-0.55, -0.12, 0])
-  k.put(g, "metal", "#2a2c30", [0.12, 0.12, 4.4], [0.55, -0.12, 0])
-  // пол
-  add(0, k.put(g, "metal", RAW, [1.56, 0.05, 3.9], [0, 0.06, 0]), k.put(g, "metal", "#949ca5", [0.3, 0.16, 2.2], [0, 0.1, 0.1]))
-  for (const sx of [-1, 1]) {
-    add(0, k.put(g, "metal", "#8f98a1", [0.12, 0.2, 3.9], [sx * 0.78, 0, 0]))
-    add(0.2, k.put(g, "metal", "#9aa3ac", [0.1, 0.14, 1.2], [sx * 0.42, 0.02, 1.75]), k.put(g, "metal", "#9aa3ac", [0.1, 0.14, 1.0], [sx * 0.42, 0.02, -1.6]))
-  }
-  for (const z of [-0.9, 0, 0.9]) add(0.35, k.put(g, "metal", "#8a939c", [1.5, 0.08, 0.1], [0, 0.11, z]))
-  if (kind === "floor") {
-    for (const sx of [-1, 1]) add(0.6, k.put(g, "metal", "#a3abb3", [0.3, 0.06, 0.5], [sx * 0.35, 0.12, -0.4]), k.put(g, "metal", "#a3abb3", [0.3, 0.06, 0.5], [sx * 0.35, 0.12, 0.5]))
-    add(0.8, k.put(g, "metal", "#97a0a9", [1.5, 0.35, 0.06], [0, 0.06, 1.3]), k.put(g, "metal", "#97a0a9", [1.4, 0.3, 0.06], [0, 0.06, -1.9]))
-    return { g, parts }
-  }
-  // моторный щит, задняя панель, арки
-  add(0.15, k.put(g, "metal", "#9aa2ab", [1.5, 0.62, 0.05], [0, 0.08, 1.05]), k.put(g, "metal", "#9aa2ab", [1.5, 0.5, 0.05], [0, 0.08, -1.92]))
-  for (const sx of [-1, 1]) for (const z of [-1.35, 1.45]) add(0.15, k.put(g, "metal", "#8d969f", [0.24, 0.42, 0.8], [sx * 0.62, 0.08, z]))
-  // боковины: стойки, порог, крыло, задняя четверть
-  for (const sx of [-1, 1]) {
-    const x = sx * 0.78
-    add(
-      0.4,
-      k.beam(g, "metal", RAW, [x, 0.2, 1.0], [sx * 0.72, 1.22, 0.55], 0.08),
-      k.beam(g, "metal", RAW, [x, 0.2, -0.15], [sx * 0.74, 1.27, -0.15], 0.11, 0.14),
-      k.beam(g, "metal", RAW, [x, 0.2, -1.6], [sx * 0.72, 1.22, -1.05], 0.1),
-      k.beam(g, "metal", RAW, [sx * 0.72, 1.24, 0.55], [sx * 0.72, 1.25, -1.05], 0.08),
-      k.put(g, "metal", "#9ca5ae", [0.05, 0.45, 1.05], [x, 0.18, 1.55]),
-      k.put(g, "metal", "#9ca5ae", [0.05, 0.55, 1.1], [x, 0.18, -1.45])
-    )
-  }
-  // крыша: дуги, рамка стекла, панель
-  for (const z of [-0.95, -0.25, 0.45]) add(0.6, k.put(g, "metal", "#8f98a1", [1.44, 0.05, 0.06], [0, 1.24, z]))
-  add(0.6, k.put(g, "metal", "#8f98a1", [1.44, 0.07, 0.08], [0, 1.22, 0.57]))
-  add(0.75, k.put(g, "metal", "#b1b9c1", [1.46, 0.03, 1.66], [0, 1.28, -0.24]))
-  // двери, капот, крышка багажника
-  for (const sx of [-1, 1]) add(0.9, k.put(g, "metal", "#a6aeb6", [0.05, 0.6, 1.05], [sx * 0.82, 0.24, 0.42]), k.put(g, "metal", "#a6aeb6", [0.05, 0.58, 0.9], [sx * 0.82, 0.24, -0.6]))
-  const hood = k.box(g, "metal", "#aab2ba", [1.4, 0.04, 1.0], [0, 0.72, 1.55])
-  hood.rotation.x = 0.12
-  add(1, hood, k.put(g, "metal", "#aab2ba", [1.36, 0.04, 0.55], [0, 0.74, -1.72]))
-  return { g, parts }
 }
 
 /* ───────────── оснастка и тара ───────────── */
@@ -194,10 +125,6 @@ function fence(k: Kit, p: THREE.Object3D, a: [number, number], b: [number, numbe
   k.panel(p, "wire", "#3c4146", len, h - 0.3, [mx, (h + 0.1) / 2 + 0.05, mz], rot)
 }
 
-/** Ограждение по ломаной с проходами: gaps — номера отрезков, которые пропустить. */
-function fenceLoop(k: Kit, p: THREE.Object3D, pts: [number, number][], gaps: number[] = []) {
-  for (let i = 0; i < pts.length - 1; i++) if (!gaps.includes(i)) fence(k, p, pts[i], pts[i + 1])
-}
 
 function wireBox(k: Kit, p: THREE.Object3D, x: number, y: number, z: number, frame: string, mesh: string, w = 1.2, d = 1.0, h = 0.95, load = "#8e959c", rot = 0) {
   const g = k.group(p, [x, y, z], rot)
@@ -218,9 +145,6 @@ function wireBox(k: Kit, p: THREE.Object3D, x: number, y: number, z: number, fra
   return g
 }
 
-function rackColumn(k: Kit, p: THREE.Object3D, x: number, z0: number, z1: number, step: number, frame: string, mesh: string, levels = 2, rot = 0) {
-  for (let z = z0, i = 0; z <= z1; z += step, i++) for (let l = 0; l < levels; l++) if (hash(x * 3 + i * 7 + l) > 0.12 || l === 0) wireBox(k, p, x, l * 1.02, z, frame, mesh, 1.2, 1.0, 0.95, hash(i + l) > 0.5 ? "#8e959c" : "#a5acb3", rot)
-}
 
 function pallet(k: Kit, p: THREE.Object3D, x: number, z: number, load: "sheets" | "boxes" | "none" = "sheets", rot = 0) {
   const g = k.group(p, [x, 0, z], rot)
@@ -244,66 +168,6 @@ function cabinet(k: Kit, p: THREE.Object3D, x: number, z: number, color: string,
   k.put(g, "metal", "#9aa1a8", [0.5, 0.12, 0.4], [0, h + 0.1, 0])
 }
 
-/** Пульт оператора с экраном и сигнальной колонной. */
-function hmi(k: Kit, p: THREE.Object3D, x: number, z: number, rot = 0) {
-  const g = k.group(p, [x, 0, z], rot)
-  k.put(g, "paint", "#5d636a", [0.12, 1.2, 0.12], [0, 0, 0])
-  k.put(g, "paint", "#d8dbde", [0.5, 0.36, 0.12], [0, 1.2, 0])
-  k.box(g, "glow", "#5ab0ff", [0.4, 0.26, 0.01], [0, 1.38, 0.065])
-  k.cyl(g, "paint", "#3a3d42", 0.04, 0.4, [0.2, 1.75, 0])
-  k.cyl(g, "glow", "#38d26a", 0.05, 0.1, [0.2, 2.0, 0])
-  k.cyl(g, "paint", "#b48a1a", 0.05, 0.1, [0.2, 2.1, 0])
-  k.cyl(g, "paint", "#8a2a24", 0.05, 0.1, [0.2, 2.2, 0])
-}
-
-function platform(k: Kit, p: THREE.Object3D, x: number, z: number, w: number, d: number, h: number, stairSide: 1 | -1) {
-  const g = k.group(p, [x, 0, z])
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.put(g, "paint", YELLOW, [0.1, h, 0.1], [(sx * w) / 2, 0, (sz * d) / 2])
-  k.put(g, "metal", "#7d848b", [w, 0.08, d], [0, h, 0])
-  const rail = (a: V3, b: V3) => k.beam(g, "paint", YELLOW, a, b, 0.05)
-  for (const yy of [h + 0.55, h + 1.1]) {
-    rail([-w / 2, yy, -d / 2], [w / 2, yy, -d / 2])
-    rail([-w / 2, yy, d / 2], [w / 2, yy, d / 2])
-    rail([(-stairSide * w) / 2, yy, -d / 2], [(-stairSide * w) / 2, yy, d / 2])
-  }
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.put(g, "paint", YELLOW, [0.05, 1.1, 0.05], [(sx * w) / 2, h, (sz * d) / 2])
-  const steps = Math.round(h / 0.22)
-  for (let i = 0; i < steps; i++) k.put(g, "metal", "#80878e", [0.9, 0.05, 0.28], [(stairSide * w) / 2 + stairSide * (0.15 + (steps - i) * 0.25), (i + 1) * 0.22 - 0.05, 0])
-  rail([(stairSide * w) / 2, h + 1.0, 0.48], [(stairSide * w) / 2 + stairSide * (steps + 0.5) * 0.25, 1.0, 0.48])
-  rail([(stairSide * w) / 2, h + 1.0, -0.48], [(stairSide * w) / 2 + stairSide * (steps + 0.5) * 0.25, 1.0, -0.48])
-}
-
-/** Закрытый пост (зелёная кабина у входа линии или станция выгрузки): проём к линии со стороны open. */
-function booth(k: Kit, p: THREE.Object3D, x: number, z: number, color: string, open: 1 | -1, w = 5.4, d = 6.2, h = 4.4) {
-  const g = k.group(p, [x, 0, z])
-  const t = 0.1
-  k.put(g, "paint", color, [t, h, d], [-w / 2, 0, 0])
-  k.put(g, "paint", color, [t, h, d], [w / 2, 0, 0])
-  k.put(g, "paint", color, [w, h, t], [0, 0, (-open * d) / 2])
-  // стена с проёмом под кузов
-  const ow = 2.6
-  const oh = 2.6
-  k.put(g, "paint", color, [(w - ow) / 2, h, t], [-(w + ow) / 4, 0, (open * d) / 2])
-  k.put(g, "paint", color, [(w - ow) / 2, h, t], [(w + ow) / 4, 0, (open * d) / 2])
-  k.put(g, "paint", color, [ow, h - oh, t], [0, oh, (open * d) / 2])
-  k.put(g, "hazard", "#ffffff", [ow + 0.1, 0.12, t + 0.04], [0, oh - 0.12, (open * d) / 2])
-  // рёбра жёсткости и крыша
-  for (let i = -2; i <= 2; i++) {
-    k.put(g, "paint", "#244f35", [0.06, h, 0.12], [-w / 2 - 0.05, 0, (i * d) / 5])
-    k.put(g, "paint", "#244f35", [0.06, h, 0.12], [w / 2 + 0.05, 0, (i * d) / 5])
-  }
-  k.put(g, "metal", "#6f767d", [w + 0.1, 0.1, d + 0.1], [0, h, 0])
-  k.put(g, "metal", "#9aa1a8", [1.4, 0.6, 1.0], [-1, h + 0.1, -1])
-  k.cyl(g, "metal", "#7c838a", 0.35, 0.5, [1.2, h + 0.35, 1.2])
-  for (const sx of [-1, 1]) {
-    k.beam(g, "paint", YELLOW, [(sx * w) / 2, h + 1.0, -d / 2], [(sx * w) / 2, h + 1.0, d / 2], 0.05)
-    for (let i = 0; i <= 4; i++) k.put(g, "paint", YELLOW, [0.05, 1.0, 0.05], [(sx * w) / 2, h, -d / 2 + (i * d) / 4])
-  }
-  k.beam(g, "paint", YELLOW, [-w / 2, h + 1.0, -d / 2], [w / 2, h + 1.0, -d / 2], 0.05)
-  k.beam(g, "paint", YELLOW, [-w / 2, h + 1.0, d / 2], [w / 2, h + 1.0, d / 2], 0.05)
-  // световая полоса над проёмом
-  k.box(g, "glow", "#ffe9b8", [1.6, 0.06, 0.04], [0, oh + 0.3, (open * d) / 2 + open * 0.07])
-}
 
 /* ───────────── зал ───────────── */
 
@@ -403,7 +267,7 @@ export function buildEnvelope(k: Kit, statics: THREE.Object3D, front: THREE.Obje
   for (let x = x0 + 15; x < x1; x += 30)
     for (let z = HALL.z0 + 5; z < z1; z += 10) k.put(roof, "glow", "#cfe0f0", [4, 0.05, 2.4], [x, h + 2.4, z])
   // подвесные светильники над линиями
-  for (const x of [-38, -6, 22, 47])
+  for (const x of [LINE1.robotX, LINE2.robotX, LINE3.robotX, CELLS.x])
     for (let z = -26; z <= 18; z += 7) {
       k.cyl(roof, "metal", "#2d3034", 0.015, 2.0, [x, h - 0.2, z], "y", true)
       k.cone(roof, "paint", "#3a3e44", 0.38, 0.28, [x, h - 1.3, z])
@@ -411,164 +275,315 @@ export function buildEnvelope(k: Kit, statics: THREE.Object3D, front: THREE.Obje
     }
 }
 
-/* ───────────── линии ───────────── */
+/* ───────────── кондуктор, ячейка, ширма ───────────── */
 
-type LineDef = {
-  name: string
+/** Цикл робота: отрезки между позами (суставы — плавно), на сварке — искры. */
+type Seg = { t0: number; t1: number; a: Pose; b: Pose; weld: boolean }
+type Plan = { segs: Seg[]; T: number; offset: number }
+
+/** Кондуктор: стол, штыри, свариваемый узел (рамка с раскосами — «серая штука» на схеме) и четыре прижима. */
+type Fixture = {
   x: number
-  /** Вход (кабина) — слот 0; посты 1…n; выход — слот n+1. */
-  z0: number
-  n: number
-  pitch: number
-  /** Такт и сколько из него линия едет. */
-  T: number
-  move: number
+  z: number
+  rot: number
+  w: number
+  d: number
+  part: THREE.Group
+  clamps: THREE.Group[]
+  /** Чей робот его варит и когда (окно в цикле робота); без робота — варят вручную по своему циклу. */
+  plan: Plan | null
+  busy: [number, number]
   offset: number
-  body: "floor" | "full"
-  robots: [station: number, side: 1 | -1][]
-  exit: string
 }
 
-export const LINES: LineDef[] = [
-  { name: "Линия 1 · основание пола", x: -38, z0: -27, n: 7, pitch: 5, T: 13, move: 3.2, offset: 0, body: "floor", robots: [[2, 1], [3, -1], [5, 1]], exit: WHITE },
-  { name: "Линия 2 · боковины", x: -6, z0: -27, n: 8, pitch: 4.6, T: 12, move: 3, offset: 4.1, body: "full", robots: [[2, -1], [3, -1], [4, -1], [5, -1], [6, 1]], exit: "#c9cdd1" },
-  { name: "Линия 3 · каркас кузова", x: 22, z0: -26, n: 8, pitch: 4.8, T: 14, move: 3.4, offset: 8.3, body: "full", robots: [[2, 1], [3, 1], [4, -1], [5, 1], [6, 1]], exit: BLUE },
-]
+const PART_Y = 1.04
 
-type Line = Omit<LineDef, "robots"> & { bodies: Body[]; robots: Robot[]; clamps: THREE.Group[] }
-
-function buildLine(k: Kit, st: THREE.Object3D, dyn: THREE.Object3D, fx: THREE.Object3D, def: LineDef, li: number): Line {
-  const { x, z0, n, pitch } = def
-  const zEnd = z0 + (n + 1) * pitch
-  booth(k, st, x, z0, GREEN, 1)
-  booth(k, st, x, zEnd, def.exit, -1, 5.0, 5.4, 3.6)
-  platform(k, st, x - 4.4, z0 + 1.2, 2.2, 2.4, 2.6, -1)
-  // путь конвейера: рельсы, шпалы, мостки по бокам
-  const len = zEnd - z0
-  const zc = (z0 + zEnd) / 2
-  for (const sx of [-1, 1]) {
-    k.put(st, "metal", "#5f666d", [0.16, 0.55, len], [x + sx * 0.55, 0, zc])
-    k.put(st, "metal", "#b4bac0", [0.1, 0.06, len], [x + sx * 0.55, 0.55, zc])
-    k.put(st, "metal", "#a8aeb4", [1.15, 0.14, len - 4], [x + sx * 1.55, 0, zc])
-    k.put(st, "paint", YELLOW, [0.06, 0.02, len - 4], [x + sx * 2.1, 0.14, zc])
-  }
-  for (let z = z0 + 1; z < zEnd; z += 1.2) k.put(st, "metal", "#4d5359", [1.3, 0.12, 0.16], [x, 0, z])
+function fixture(k: Kit, st: THREE.Object3D, dyn: THREE.Object3D, x: number, z: number, [w, d]: [number, number], rot = 0, offset = 0): Fixture {
+  const g = k.group(st, [x, 0, z], rot)
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.put(g, "paint", "#3d4248", [0.12, 0.8, 0.12], [sx * (w / 2 - 0.12), 0, sz * (d / 2 - 0.12)])
+  for (const sz of [-1, 1]) k.put(g, "paint", "#3d4248", [w - 0.24, 0.08, 0.08], [0, 0.2, sz * (d / 2 - 0.12)])
+  k.put(g, "metal", "#6d747b", [w, 0.1, d], [0, 0.8, 0])
+  for (const [sx, sz] of [[-0.3, -0.3], [0.3, 0.3]]) k.put(g, "metal", "#c7a352", [0.07, 0.16, 0.07], [sx * w, 0.9, sz * d])
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.put(g, "metal", "#8a9198", [0.16, 0.1, 0.16], [sx * w * 0.28, 0.9, sz * d * 0.28])
+  // узел: лист, рёбра по краю, раскосы крест-накрест
+  const part = k.group(dyn, [x, 0, z], rot)
+  const pw = w * 0.74
+  const pd = d * 0.7
+  k.put(part, "metal", RAW, [pw, 0.04, pd], [0, 0.98, 0])
+  for (const sz of [-1, 1]) k.put(part, "metal", "#9aa3ac", [pw, 0.07, 0.08], [0, 0.98, (sz * pd) / 2])
+  for (const sx of [-1, 1]) k.put(part, "metal", "#9aa3ac", [0.08, 0.07, pd], [(sx * pw) / 2, 0.98, 0])
+  k.beam(part, "metal", "#8d969f", [-pw / 2 + 0.06, PART_Y, -pd / 2 + 0.06], [pw / 2 - 0.06, PART_Y, pd / 2 - 0.06], 0.07)
+  k.beam(part, "metal", "#8d969f", [-pw / 2 + 0.06, PART_Y, pd / 2 - 0.06], [pw / 2 - 0.06, PART_Y, -pd / 2 + 0.06], 0.07)
+  // прижимы: стойка на столе, рычаг смотрит в центр и откидывается вверх
+  const rig = k.group(dyn, [x, 0, z], rot)
   const clamps: THREE.Group[] = []
-  for (let s = 1; s <= n; s++) {
-    const z = z0 + s * pitch
-    // стол-кондуктор: рама, опоры, базирующие штыри
-    for (const sx of [-1, 1])
-      for (const sz of [-1, 1]) {
-        k.put(st, "metal", "#6d747b", [0.14, 0.62, 0.14], [x + sx * 0.75, 0, z + sz * 1.6])
-        k.put(st, "metal", "#c7a352", [0.06, 0.14, 0.06], [x + sx * 0.6, 0.66, z + sz * 1.6])
-      }
-    k.put(st, "metal", "#7b828a", [1.7, 0.1, 0.14], [x, 0.56, z - 1.6])
-    k.put(st, "metal", "#7b828a", [1.7, 0.1, 0.14], [x, 0.56, z + 1.6])
-    // прижимные стойки с поворотными прижимами
-    for (const sx of [-1, 1])
-      for (const sz of [-1.1, 0.2, 1.3]) {
-        k.put(st, "paint", "#4f565d", [0.16, 1.05, 0.16], [x + sx * 1.05, 0, z + sz])
-        const c = k.group(dyn, [x + sx * 1.05, 1.08, z + sz], sx > 0 ? Math.PI : 0)
-        k.box(c, "paint", "#1f5fa6", [0.5, 0.08, 0.1], [0.25, 0, 0])
-        k.box(c, "metal", "#c7a352", [0.06, 0.14, 0.06], [0.48, -0.08, 0])
-        clamps.push(c)
-      }
-    // пульт у каждого второго поста, пакеты кабеля
-    if (s % 2 === 0) hmi(k, st, x + (li === 1 ? 3.0 : -3.0), z + 1.7, li === 1 ? -Math.PI / 2 : Math.PI / 2)
-    k.put(st, "rubber", "#1c1e21", [0.3, 0.12, 1.4], [x - 1.55, 0.14, z])
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const px = sx * (w / 2 - 0.16)
+    const pz = sz * (d / 2 - 0.16)
+    k.put(g, "paint", "#1f5fa6", [0.12, 0.36, 0.12], [px, 0.9, pz])
+    const yawG = k.group(rig, [px, 1.27, pz], Math.atan2(pz, -px))
+    const arm = k.group(yawG, [0, 0, 0])
+    k.box(arm, "paint", "#1f5fa6", [0.42, 0.07, 0.09], [0.2, 0, 0])
+    k.box(arm, "metal", "#c7a352", [0.06, 0.12, 0.06], [0.38, -0.07, 0])
+    clamps.push(arm)
   }
-  // ограждение с проходами
-  const zf0 = z0 + 3.4
-  const zf1 = zEnd - 2.9
-  fenceLoop(k, st, [[x - 3.6, zf0], [x - 3.6, zf1]])
-  fenceLoop(k, st, [[x + 3.6, zf0], [x + 3.6, zf1]])
-  fenceLoop(k, st, [[x - 3.6, zf1], [x - 2.5, zf1]])
-  fenceLoop(k, st, [[x + 2.5, zf1], [x + 3.6, zf1]])
-  // кузова
-  const bodies: Body[] = []
-  for (let i = 0; i <= n; i++) bodies.push(body(k, dyn, def.body, n))
-  // роботы — на постаментах между столом и ограждением
-  const robots = def.robots.map(([s, side], i) => robot(k, dyn, fx, [x + side * 2.65, 0, z0 + s * pitch + (i % 2 ? 0.5 : -0.5)], side > 0 ? Math.PI : 0, li * 10 + i + 1))
-  // шкафы роботов за ограждением
-  def.robots.forEach(([s, side], i) => cabinet(k, st, x + side * 4.5, z0 + s * pitch + (i % 2 ? 0.8 : -0.8), "#d4d7da", side > 0 ? -Math.PI / 2 : Math.PI / 2, 0.9, 1.9))
-  return { ...def, bodies, robots, clamps }
+  return { x, z, rot, w, d, part, clamps, plan: null, busy: [0, 0], offset }
 }
 
-/** Такт линии на момент t: сколько постов пройдено (дробно — в движении) и доля стоянки (−1 — едет). */
-function lineClock(l: Pick<LineDef, "offset" | "T" | "move">, t: number) {
-  const tt = t + l.offset
-  const cycle = Math.floor(tt / l.T)
-  const f = tt - cycle * l.T
-  const moving = f < l.move
-  return { pos: cycle + (moving ? smooth(f / l.move) : 1), dwell: moving ? -1 : (f - l.move) / (l.T - l.move) }
-}
-
-function animateLine(l: Line, t: number) {
-  const { pos, dwell } = lineClock(l, t)
-  const slots = l.n + 1
-  l.bodies.forEach((b, i) => {
-    const s = (((i + pos) % slots) + slots) % slots
-    const station = Math.floor(s + 1e-6)
-    b.g.position.set(l.x, 0.72, l.z0 + s * l.pitch)
-    b.g.visible = s > 0.02
-    for (const p of b.parts) p.o.visible = station > p.stage || (station === p.stage && (dwell < 0 ? s - station > 0.001 || p.stage === 0 : dwell > 0.5))
-  })
-  // прижимы закрыты на время стоянки
-  const close = dwell < 0 ? 0 : smooth(dwell / 0.06) * (1 - smooth((dwell - 0.93) / 0.07))
-  for (const c of l.clamps) c.rotation.z = lerp(1.1, -0.1, close)
-  l.robots.forEach((r, i) => robotAt(r, dwell < 0 ? -1 : clamp((dwell - i * 0.02) / 0.96), t))
-}
-
-/* ───────────── ячейки мелких узлов ───────────── */
-
-type Cell = { table: THREE.Group; robot: Robot; offset: number }
-
-function buildCells(k: Kit, st: THREE.Object3D, dyn: THREE.Object3D, fx: THREE.Object3D): Cell[] {
-  const cells: Cell[] = []
-  ;[-21, -9.5, 2].forEach((z, i) => {
-    const x = 46.5
-    fenceLoop(k, st, [[x - 5, z - 4.4], [x + 4.2, z - 4.4], [x + 4.2, z + 4.4], [x - 5, z + 4.4]], [])
-    fence(k, st, [x - 5, z - 4.4], [x - 5, z - 1])
-    fence(k, st, [x - 5, z + 1.6], [x - 5, z + 4.4])
-    // световая завеса у загрузки
-    k.put(st, "paint", "#2c2f33", [0.1, 1.8, 0.1], [x - 5, 0, z - 0.6])
-    k.put(st, "paint", "#2c2f33", [0.1, 1.8, 0.1], [x - 5, 0, z + 1.2])
-    k.put(st, "glow", "#ff6a3d", [0.03, 1.6, 0.03], [x - 4.95, 0.1, z - 0.6])
-    // сварочный источник и шкаф ячейки
-    const m = k.group(st, [x + 2.6, 0, z - 2.6])
-    k.put(m, "paint", WHITE, [2.0, 2.2, 1.4], [0, 0, 0])
-    k.put(m, "paint", "#2c3035", [1.6, 0.8, 0.02], [0, 1.1, 0.71])
-    k.box(m, "glow", "#5ab0ff", [0.4, 0.3, 0.01], [-0.4, 1.5, 0.725])
-    k.put(m, "metal", "#9aa1a8", [1.2, 0.3, 1.0], [0, 2.2, 0])
-    cabinet(k, st, x + 3.4, z + 2.6, WHITE, -Math.PI / 2, 1.0, 2.1)
-    // поворотный стол: основание и кондукторы с двух сторон
-    k.cyl(st, "paint", DARK, 1.0, 0.55, [x - 1.8, 0.275, z + 0.3])
-    const table = k.group(dyn, [x - 1.8, 0.55, z + 0.3])
-    k.put(table, "metal", "#7b828a", [3.4, 0.12, 1.1], [0, 0, 0])
-    k.put(table, "paint", YELLOW, [0.12, 1.2, 1.1], [0, 0.12, 0])
-    for (const sx of [-1, 1]) {
-      k.put(table, "metal", "#a3abb3", [1.1, 0.25, 0.7], [sx * 1.1, 0.12, 0])
-      k.put(table, "metal", RAW, [0.9, 0.35, 0.12], [sx * 1.1, 0.37, 0.15])
-      k.put(table, "paint", "#1f5fa6", [0.1, 0.3, 0.1], [sx * 1.55, 0.12, -0.3])
-      k.put(table, "paint", "#1f5fa6", [0.1, 0.3, 0.1], [sx * 0.65, 0.12, -0.3])
+/** Точки шва на узле (в мире): сетка по листу; робот берёт те, до которых дотягивается. */
+function seamPoints(f: Fixture) {
+  const c = Math.cos(f.rot)
+  const s = Math.sin(f.rot)
+  const pts: THREE.Vector3[] = []
+  for (const u of [-0.42, -0.21, 0, 0.21, 0.42])
+    for (const v of [-0.4, -0.13, 0.13, 0.4]) {
+      const lx = u * f.w * 0.74
+      const lz = v * f.d * 0.7
+      pts.push(new THREE.Vector3(f.x + lx * c + lz * s, PART_Y + 0.04, f.z - lx * s + lz * c))
     }
-    const rb = robot(k, dyn, fx, [x + 0.8, 0, z + 0.3], Math.PI, 40 + i)
-    cells.push({ table, robot: rb, offset: i * 3.3 })
-    hmi(k, st, x - 5.6, z - 1.8, Math.PI / 2)
-  })
-  return cells
+  return pts
 }
 
-function animateCells(cells: Cell[], t: number) {
-  const T = 11
-  const turn = 2.2
-  for (const c of cells) {
-    const tt = t + c.offset
-    const cycle = Math.floor(tt / T)
-    const f = tt - cycle * T
-    c.table.rotation.y = Math.PI * (cycle + (f < turn ? smooth(f / turn) : 1))
-    robotAt(c.robot, f < turn ? -1 : clamp((f - turn) / (T - turn)), t)
+/** Ячейка: жёлтая рама, сетка по торцам и снаружи (к дорожке открыта), оранжевая диагональная связь по верху. */
+function cage(k: Kit, st: THREE.Object3D, x0: number, x1: number, zc: number, d: number, toward: 1 | -1) {
+  const h = 2.1
+  const z0 = zc - d / 2
+  const z1 = zc + d / 2
+  const cx = (x0 + x1) / 2
+  for (const x of [x0, x1]) for (const z of [z0, z1]) k.put(st, "paint", YELLOW, [0.08, h, 0.08], [x, 0, z])
+  for (const z of [z0, z1]) {
+    k.box(st, "paint", YELLOW, [x1 - x0, 0.06, 0.06], [cx, h, z])
+    k.box(st, "paint", YELLOW, [x1 - x0, 0.05, 0.05], [cx, 0.2, z])
+    k.panel(st, "wire", "#6f9fa8", x1 - x0, h - 0.35, [cx, h / 2 + 0.1, z])
   }
+  const outer = toward > 0 ? x0 : x1
+  const inner = toward > 0 ? x1 : x0
+  k.box(st, "paint", YELLOW, [0.06, 0.06, d], [outer, h, zc])
+  k.box(st, "paint", YELLOW, [0.06, 0.06, d], [inner, h, zc])
+  k.panel(st, "wire", "#6f9fa8", d, h - 0.35, [outer, h / 2 + 0.1, zc], Math.PI / 2)
+  k.beam(st, "paint", ORANGE, [outer, h - 0.04, z0], [inner, h - 0.04, z1], 0.05)
+}
+
+/** Сварочная ширма: одно прямое высокое полотно поперёк головы линии — стойки, зелёные шторки, верхняя штанга. */
+function screen(k: Kit, p: THREE.Object3D, x0: number, x1: number, z: number, h = 4.6) {
+  const len = x1 - x0
+  const n = Math.max(1, Math.round(len / 2))
+  const step = len / n
+  for (let i = 0; i <= n; i++) {
+    const x = x0 + step * i
+    k.put(p, "paint", "#3a3f45", [0.07, h, 0.07], [x, 0, z])
+    k.put(p, "paint", "#3a3f45", [0.5, 0.05, 0.5], [x, 0, z])
+  }
+  for (let i = 0; i < n; i++) k.panel(p, "curtain", "#2f8a52", step - 0.08, h - 0.35, [x0 + step * (i + 0.5), (h - 0.35) / 2 + 0.2, z], 0)
+  k.box(p, "paint", "#3a3f45", [len, 0.05, 0.05], [(x0 + x1) / 2, h, z])
+}
+
+/* ───────────── робот у кондукторов ───────────── */
+
+/** Геометрия руки (в долях масштаба робота): плечо, предплечье с наклоном, сдвиг плеча и горелки. */
+const ARM = { L1: 1.24, L2: Math.hypot(1.22, 0.1), tilt: Math.atan2(0.1, 1.22), sx: 0.16, sy: 1.18, tx: -0.022, ty: -0.684 }
+
+/** Поза, в которой горелка касается точки p (обратная задача: поворот колонны, плечо, локоть; кисть держит горелку вниз). */
+function reachPose(rb: Robot, p: THREE.Vector3, lift = 0, z = rb.z) {
+  const s = rb.scale
+  const dx = p.x - rb.x
+  const dz = p.z - z
+  let yaw = Math.atan2(-dz, dx) - rb.face
+  yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw))
+  const wx = Math.hypot(dx, dz) - (ARM.tx + ARM.sx) * s
+  const wy = p.y + lift - (ARM.ty + ARM.sy) * s
+  const L1 = ARM.L1 * s
+  const L2 = ARM.L2 * s
+  const r0 = Math.hypot(wx, wy)
+  const r = clamp(r0, Math.abs(L1 - L2) + 0.05, (L1 + L2) * 0.985)
+  const beta = Math.atan2(wy, wx)
+  const th1 = beta + Math.acos(clamp((L1 * L1 + r * r - L2 * L2) / (2 * L1 * r), -1, 1))
+  const a = Math.PI / 2 - th1
+  const psi = Math.atan2(r * Math.sin(beta) - L1 * Math.sin(th1), r * Math.cos(beta) - L1 * Math.cos(th1))
+  return { pose: { yaw, a, e: psi + a - ARM.tilt, z }, ok: r0 <= (L1 + L2) * 0.96 }
+}
+
+/**
+ * Цикл робота: пауза дома → к первому кондуктору → шов из точек (подвод, сварка) → отвод → к следующему → домой.
+ * Пока робот у кондуктора, прижимы закрыты; в остальное время оператор меняет узел.
+ * track — рельс вдоль z: робот подъезжает к каждому кондуктору (так один робот варит четыре).
+ */
+function planFor(rb: Robot, fixtures: Fixture[], track?: [number, number]): Plan {
+  const station = (f: Fixture) => (track ? clamp(f.z, track[0], track[1]) : rb.z)
+  const home = (z: number): Pose => ({ ...HOME, z })
+  const segs: Seg[] = []
+  let t = 0
+  let cur = home(station(fixtures[0]))
+  const go = (b: Pose, dur: number, weld = false) => {
+    segs.push({ t0: t, t1: t + dur, a: cur, b, weld })
+    t += dur
+    cur = b
+  }
+  go(cur, 1 + hash(rb.seed) * 1.6)
+  const robotAt = new THREE.Vector3()
+  for (const f of fixtures) {
+    const z = station(f)
+    robotAt.set(rb.x, 0, z)
+    const all = seamPoints(f).map((p) => ({ p, r: reachPose(rb, p, 0, z) }))
+    let pts = all.filter((x) => x.r.ok)
+    if (pts.length < 3) pts = all.sort((m, n) => m.p.distanceTo(robotAt) - n.p.distanceTo(robotAt)).slice(0, 3)
+    pts.sort((m, n) => m.r.pose.yaw - n.r.pose.yaw)
+    const n = Math.min(5, pts.length)
+    const seam = Array.from({ length: n }, (_, i) => pts[Math.round((i * (pts.length - 1)) / Math.max(1, n - 1))])
+    const start = t
+    go(reachPose(rb, seam[0].p, 0.45, z).pose, 1.4 + Math.abs(z - (cur.z ?? z)) * 0.45)
+    for (const q of seam) {
+      go(q.r.pose, 0.45)
+      go(q.r.pose, 0.9, true)
+    }
+    go(reachPose(rb, seam[n - 1].p, 0.45, z).pose, 0.45)
+    f.busy = [start, t]
+  }
+  const first = station(fixtures[0])
+  go(home(first), 1.3 + Math.abs(first - (cur.z ?? first)) * 0.45)
+  const plan = { segs, T: t, offset: hash(rb.seed + 3) * t }
+  for (const f of fixtures) f.plan = plan
+  return plan
+}
+
+const mod = (x: number, m: number) => ((x % m) + m) % m
+
+function planAt(rb: Robot, plan: Plan, t: number) {
+  const u = mod(t + plan.offset, plan.T)
+  let s = plan.segs[plan.segs.length - 1]
+  for (const x of plan.segs)
+    if (u < x.t1) {
+      s = x
+      break
+    }
+  const f = smooth((u - s.t0) / (s.t1 - s.t0))
+  const sway = s.weld ? Math.sin(t * 9 + rb.seed) * 0.012 : 0
+  pose(rb, { yaw: lerp(s.a.yaw, s.b.yaw, f) + sway, a: lerp(s.a.a, s.b.a, f), e: lerp(s.a.e, s.b.e, f), z: lerp(s.a.z ?? rb.z, s.b.z ?? rb.z, f) })
+  rb.welding = s.weld && u - s.t0 > 0.12 && Math.sin(t * 23 + rb.seed * 5) > -0.6
+}
+
+/** 1 внутри окна [a, b] по кругу длиной T, с плавными краями ramp. */
+function windowAt(u: number, a: number, b: number, T: number, ramp: number) {
+  const len = mod(b - a, T)
+  const da = mod(u - a, T)
+  return da <= len ? smooth(da / ramp) * smooth((len - da) / ramp) : 0
+}
+
+function fixtureAt(f: Fixture, t: number) {
+  let closed: number
+  let away: boolean
+  if (f.plan) {
+    const T = f.plan.T
+    const u = mod(t + f.plan.offset, T)
+    const [a, b] = f.busy
+    closed = windowAt(u, a - 0.9, b + 0.4, T, 0.35)
+    // узел меняют посреди открытого окна
+    const open = T - (b - a + 1.3)
+    const mid = b + 0.4 + open / 2
+    away = open > 2.6 && Math.abs(mod(u - mid + T / 2, T) - T / 2) < 0.75
+  } else {
+    // ручной пост: оператор зажимает, варит, снимает
+    const T = 12
+    const u = mod(t + f.offset, T)
+    closed = windowAt(u, 0, 8, T, 0.4)
+    away = u > 9.4 && u < 10.6
+  }
+  for (const c of f.clamps) c.rotation.z = lerp(1.15, -0.12, closed)
+  f.part.visible = !away
+}
+
+/* ───────────── линии и ячейки ───────────── */
+
+type Line = { robots: Robot[]; plans: Plan[]; fixtures: Fixture[] }
+
+const minGap = (zs: number[]) => Math.min(...zs.slice(1).map((z, i) => z - zs[i]))
+
+function buildLine(k: Kit, st: THREE.Object3D, dyn: THREE.Object3D, fx: THREE.Object3D, L: LinePlan, li: number): Line {
+  const fixtures = L.fixtures.map((z, i) => fixture(k, st, dyn, L.fixtureX, z, L.fixtureSize, 0, i))
+  const d = minGap(L.fixtures) - 0.3
+  const toward: 1 | -1 = L.robotX > L.fixtureX ? 1 : -1
+  for (const z of L.fixtures) cage(k, st, L.cageX[0], L.cageX[1], z, d, toward)
+  // центральная дорожка: плита (линия 1) или рамка с перемычками
+  const [sx0, sx1] = L.spine.x
+  const [sz0, sz1] = L.spine.z
+  const SPINE = "#c3c7cb"
+  if (L.spine.solid) {
+    k.put(st, "matte", SPINE, [sx1 - sx0, 0.1, sz1 - sz0], [(sx0 + sx1) / 2, 0, (sz0 + sz1) / 2])
+    k.put(st, "paint", "#4c5157", [sx1 - sx0 - 1.4, 0.02, sz1 - sz0 - 5.4], [(sx0 + sx1) / 2 - 0.1, 0.1, (sz0 + sz1) / 2 - 2.2])
+  } else {
+    const strip = (x0: number, x1: number, z0: number, z1: number) => k.put(st, "matte", SPINE, [x1 - x0, 0.06, z1 - z0], [(x0 + x1) / 2, 0, (z0 + z1) / 2])
+    strip(sx0, sx0 + 0.8, sz0, sz1)
+    strip(sx1 - 0.7, sx1, sz0, sz1)
+    for (const z of [sz0 + 0.35, sz1 - 0.35, ...L.spine.bars]) strip(Math.min(sx0, L.cageX[1] + 0.1), sx1, z - 0.35, z + 0.35)
+  }
+  // роботы — по одному на пару кондукторов; рядом стойка зачистки электродов
+  const robots = L.robots.map((z, i) => {
+    const rb = robot(k, dyn, fx, [L.robotX, 0, z], toward > 0 ? Math.PI : 0, li * 10 + i + 1, 1.3)
+    const sx = L.robotX + toward * 1.5
+    k.put(st, "paint", "#7d848b", [0.45, 1.0, 0.45], [sx, 0, z - 1.7])
+    k.put(st, "metal", "#3a3e44", [0.6, 0.25, 0.5], [sx, 1.0, z - 1.7])
+    return rb
+  })
+  const plans = robots.map((rb, i) => planFor(rb, fixtures.slice(i * 2, i * 2 + 2)))
+  // пустые ячейки по другую сторону дорожки
+  if (L.feed) {
+    const fd = minGap(L.feed.z) - 0.3
+    const fx0 = L.feed.x[0]
+    const fx1 = L.feed.x[1]
+    for (const z of L.feed.z) cage(k, st, fx0, fx1, z, fd, toward > 0 ? -1 : 1)
+  }
+  // ограждение: от последней ячейки до фронта линии, поперёк фронта, справа
+  const cageEnd = L.fixtures[L.fixtures.length - 1] + d / 2
+  const right = L.feed ? L.feed.x[1] : sx1 + 0.9
+  const rightFrom = L.feed ? L.feed.z[L.feed.z.length - 1] + (minGap(L.feed.z) - 0.3) / 2 : sz0 - 0.6
+  fence(k, st, [L.cageX[0], cageEnd], [L.cageX[0], L.end])
+  fence(k, st, [L.cageX[0], L.end], [sx0 - 0.4, L.end])
+  fence(k, st, [sx1 + 0.4, L.end], [right, L.end])
+  fence(k, st, [right, rightFrom], [right, L.end])
+  if (L.screen) screen(k, st, L.cageX[0], right, sz0 - 0.3)
+  else fence(k, st, [L.cageX[0], sz0 - 0.6], [right, sz0 - 0.6])
+  return { robots, plans, fixtures }
+}
+
+function buildCells(k: Kit, st: THREE.Object3D, dyn: THREE.Object3D, fx: THREE.Object3D): Line {
+  const { x, z: zs, size, robotX, fixtureX, fixtureDz, fixtureSize, table } = CELLS
+  const [w, d] = size
+  const RED = "#d8453b"
+  const robots: Robot[] = []
+  const plans: Plan[] = []
+  const fixtures: Fixture[] = []
+  // жёлтая рама участка; справа — проёмы к каждой ячейке (оттуда загружают)
+  const xl = x - w / 2 - 0.9
+  const xr = x + w / 2 + 0.9
+  const top = zs[0] - d / 2 - 0.6
+  const bottom = zs[zs.length - 1] + d / 2 + 0.6
+  fence(k, st, [xl, top], [xr, top])
+  fence(k, st, [xl, bottom], [xr, bottom])
+  fence(k, st, [xl, top], [xl, bottom])
+  let zf = top
+  for (const z of zs) {
+    fence(k, st, [xr, zf], [xr, z - 1.4])
+    zf = z + 1.4
+  }
+  fence(k, st, [xr, zf], [xr, bottom])
+  zs.forEach((z, i) => {
+    // красная рама ячейки
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.put(st, "paint", RED, [0.14, 2.4, 0.14], [x + (sx * w) / 2, 0, z + (sz * d) / 2])
+    for (const sz of [-1, 1]) k.box(st, "paint", RED, [w, 0.16, 0.16], [x, 2.4, z + (sz * d) / 2])
+    for (const sx of [-1, 1]) k.box(st, "paint", RED, [0.16, 0.16, d], [x + (sx * w) / 2, 2.4, z])
+    const rb = robot(k, dyn, fx, [robotX, 0, z], 0, 40 + i, 1)
+    const pair = [fixture(k, st, dyn, fixtureX, z - fixtureDz, fixtureSize, 0, i), fixture(k, st, dyn, fixtureX, z + fixtureDz, fixtureSize, 0, i + 0.5)]
+    robots.push(rb)
+    plans.push(planFor(rb, pair))
+    fixtures.push(...pair)
+    // слева снаружи: сварочный источник и шкаф робота
+    k.put(st, "paint", WHITE, [1.2, 1.5, 1.0], [xl - 1.0, 0, z - 1.6])
+    k.put(st, "paint", "#2c3035", [0.9, 0.5, 0.02], [xl - 1.0, 0.8, z - 1.09])
+    k.put(st, "paint", "#c62f26", [0.7, 1.1, 0.6], [xl - 0.8, 0, z + 1.8])
+  })
+  k.put(st, "matte", "#c9ccd0", [table.w, 0.9, table.d], [table.x, 0, table.z])
+  for (const px of [42.6, 45, 47.4, 49.8]) k.put(st, "paint", YELLOW, [1.6, 0.04, 0.5], [px, 0, bottom + 2.4])
+  return { robots, plans, fixtures }
 }
 
 /* ───────────── люди и AGV ───────────── */
@@ -851,101 +866,127 @@ export type Shop = {
   animate: (t: number) => void
 }
 
+/** Что стоит на местах тары: по группе мест — свой набор (как на схеме). */
+function stock(k: Kit, st: THREE.Object3D, spots: Rect[], seed: number, kinds: ("blue" | "blue2" | "white" | "pallet" | "boxes" | "red" | "empty")[]) {
+  spots.forEach((r, i) => {
+    const kind = kinds[Math.floor(hash(seed + i * 3.7) * kinds.length)]
+    if (kind === "blue" || kind === "blue2") {
+      wireBox(k, st, r.x, 0, r.z, BLUE, "#24477f", 1.4, 1.2, 0.95, "#8e959c", Math.PI / 2)
+      if (kind === "blue2") wireBox(k, st, r.x, 1.02, r.z, BLUE, "#24477f", 1.4, 1.2, 0.95, "#a5acb3", Math.PI / 2)
+    }
+    if (kind === "white") wireBox(k, st, r.x, 0, r.z, "#cfd3d7", "#9aa0a6", 1.4, 1.2, 1.0, "#8e959c", Math.PI / 2)
+    if (kind === "pallet" || kind === "boxes") pallet(k, st, r.x, r.z, kind === "pallet" ? "sheets" : "boxes", Math.PI / 2)
+    if (kind === "red") wireBox(k, st, r.x, 0, r.z, "#c62f26", "#a12720", 1.4, 1.2, 0.8, "#8e959c", Math.PI / 2)
+  })
+}
+
 export function buildShop(k: Kit, statics: THREE.Object3D, dynamics: THREE.Object3D, flashes: THREE.Object3D): Shop {
   hall(k, statics)
-  const lines = LINES.map((d, i) => buildLine(k, statics, dynamics, flashes, d, i))
-  const cells = buildCells(k, statics, dynamics, flashes)
+  const lines = [...LINES.map((L, i) => buildLine(k, statics, dynamics, flashes, L, i)), buildCells(k, statics, dynamics, flashes)]
+  const st = statics
 
-  /* участок линии 1: колонны синей тары по обе стороны, шкаф выгрузки, красная тележка */
-  rackColumn(k, statics, -44.4, -20, 12.5, 2.35, BLUE, "#24477f")
-  rackColumn(k, statics, -31.6, -20, 12.5, 2.35, BLUE, "#24477f", 1)
-  for (let z = -19.5; z <= 11; z += 4.7) pallet(k, statics, -48.6, z, hash(z) > 0.5 ? "sheets" : "boxes", Math.PI / 2)
-  cabinet(k, statics, -33.6, 17.2, WHITE, 0, 1.6, 2.2)
-  cabinet(k, statics, -42.6, 17.4, "#cfd3d7", 0, 1.0, 1.4)
-  k.put(statics, "paint", "#b3261e", [1.2, 0.8, 0.9], [-30.5, 0.2, 18.5])
-  for (const [dx, dz] of [[-0.45, -0.35], [0.45, -0.35], [-0.45, 0.35], [0.45, 0.35]]) k.cyl(statics, "rubber", "#151515", 0.1, 0.08, [-30.5 + dx, 0.1, 18.5 + dz], "x")
-  k.put(statics, "paint", "#1f4f9a", [1.0, 1.0, 0.8], [-42.8, 0, 19.6])
-  k.put(statics, "paint", "#d7dadd", [1.3, 1.1, 1.0], [-36.5, 0, 21.3])
-  k.put(statics, "paint", "#b5261d", [1.0, 0.35, 1.0], [-36.5, 1.1, 21.3])
+  /* тара на местах (белые рамки на полу) */
+  stock(k, st, SPOTS.line1Left, 1, ["blue", "blue", "boxes", "pallet", "empty"])
+  stock(k, st, SPOTS.line1Right, 2, ["blue", "blue", "empty"])
+  stock(k, st, SPOTS.line2Left, 3, ["white", "pallet", "boxes", "empty", "empty"])
+  stock(k, st, SPOTS.line2Right, 4, ["pallet", "empty", "empty", "empty"])
+  stock(k, st, SPOTS.line3Left, 5, ["blue2", "white", "boxes", "blue"])
+  stock(k, st, [SPOTS.cellsRight[0]], 6, ["red"])
+  stock(k, st, SPOTS.cellsRight.slice(1), 7, ["white", "boxes", "blue2", "pallet"])
 
-  /* участок линии 2: белая сетчатая тара на местах, синие шкафы справа, тара у фронта */
-  for (let z = -18.4; z <= 12; z += 3.1) {
-    wireBox(k, statics, -16.6, 0.12, z + 0.55, "#cfd3d7", "#9aa0a6", 1.4, 1.1, 1.0)
-    if (hash(z * 2) > 0.3) wireBox(k, statics, -14.1, 0.12, z + 0.55, "#cfd3d7", "#9aa0a6", 1.4, 1.1, 1.0)
-    if (hash(z * 5) > 0.55) pallet(k, statics, 3.5, z + 1.1, "sheets")
-    if (hash(z * 7) > 0.6) pallet(k, statics, 6.1, z + 1.1, "boxes")
-  }
-  for (let z = 4; z <= 13; z += 1.4) cabinet(k, statics, 1.0, z, BLUE, -Math.PI / 2, 1.2, 1.8)
-  for (let i = 0; i < 6; i++) wireBox(k, statics, -9.6 + (i % 3) * 1.6, 0, 18.6 + Math.floor(i / 3) * 1.5, "#d5d8db", "#a0a6ac", 1.3, 1.2, 1.0)
-  rackColumn(k, statics, -19, 18.5, 21, 1.4, BLUE, "#24477f", 2, Math.PI / 2)
-  // тележка-рокла в проходе
-  const cart = k.group(statics, [7.5, 0, 16.5])
-  k.put(cart, "paint", YELLOW, [1.0, 0.06, 1.4], [0, 0.25, 0])
-  for (const sx of [-1, 1]) k.put(cart, "paint", YELLOW, [0.05, 1.0, 0.05], [sx * 0.48, 0.25, -0.68])
-  k.beam(cart, "paint", YELLOW, [-0.48, 1.25, -0.68], [0.48, 1.25, -0.68], 0.05)
-  for (const [dx, dz] of [[-0.4, -0.55], [0.4, -0.55], [-0.4, 0.55], [0.4, 0.55]]) k.cyl(cart, "rubber", "#151515", 0.1, 0.06, [dx, 0.1, dz], "x")
-  pallet(k, cart, 0, 0, "sheets")
-  cart.children[cart.children.length - 1].position.y = 0.28
+  /* линия 1: шкаф в конце дорожки, синие шкафы, тележка, красный контейнер */
+  k.put(st, "paint", WHITE, [3.6, 1.6, 2.6], [-41.5, 0, 9.9])
+  k.put(st, "paint", "#1f4f9a", [1.6, 1.3, 1.4], [-51.4, 0, 7.0])
+  k.put(st, "paint", "#2f5fb3", [1.4, 1.0, 1.2], [-49.6, 0, 8.1])
+  k.box(st, "glow", "#48d06a", [0.2, 0.2, 0.05], [-51.9, 1.1, 7.72])
+  const cart = k.group(st, [-45.4, 0, 12.4])
+  k.put(cart, "paint", WHITE, [1.4, 1.0, 1.2], [0, 0.18, 0])
+  k.put(cart, "paint", "#c62f26", [1.4, 0.3, 1.2], [0, 1.18, 0])
+  for (const [dx, dz] of [[-0.5, -0.45], [0.5, -0.45], [-0.5, 0.45], [0.5, 0.45]]) k.cyl(cart, "rubber", "#151515", 0.09, 0.08, [dx, 0.09, dz], "x")
+  wireBox(k, st, -32.4, 0, 9.8, "#c62f26", "#a12720", 1.4, 1.2, 0.8)
 
-  /* участок линии 3: колонна синих стеллажей слева, белые шкафы справа, станция выгрузки и красный контейнер */
-  rackColumn(k, statics, 16.1, -21, 15, 2.25, BLUE, "#24477f", 2)
-  for (let z = -20; z <= 12; z += 2.6) cabinet(k, statics, 28.7, z, "#dfe2e5", -Math.PI / 2, 1.3, 1.7)
-  k.put(statics, "paint", "#b3261e", [1.3, 0.9, 1.1], [18.6, 0.15, 20.6])
-  for (let z = -18; z <= 12; z += 5) for (const sx of [-1, 1]) k.put(statics, "paint", YELLOW, [0.15, 1.1, 0.15], [32.5 + sx * 0.0, 0, z + sx * 0.6])
+  /* линия 2: белые шкафы между ячейками, синий шкаф справа, ручной пост внизу, тара у фронта */
+  for (const z of LINE2.spine.bars) k.put(st, "paint", WHITE, [1.3, 1.3, 1.3], [LINE2.fixtureX - 0.3, 0, z])
+  k.put(st, "paint", BLUE, [1.5, 1.9, 9.4], [-0.2, 0, 8.4])
+  k.box(st, "glow", "#5ab0ff", [0.02, 0.3, 0.5], [0.56, 1.5, 6])
+  k.put(st, "paint", "#d9dcdf", [0.9, 0.8, 0.7], [2.3, 0, 4.6])
+  k.put(st, "paint", BLUE, [0.9, 0.3, 0.7], [2.3, 0.8, 4.6])
+  // два кондуктора внизу варит последний робот линии 2: он на рельсе и подъезжает к каждому из четырёх
+  const bottom = [fixture(k, st, dynamics, -6.6, 13.7, [1.9, 1.7], Math.PI / 2, 3), fixture(k, st, dynamics, -4.2, 13.7, [1.9, 1.7], Math.PI / 2, 7.5)]
+  const l2 = lines[1]
+  const last = l2.robots.length - 1
+  const TRACK: [number, number] = [6.0, 11.4]
+  l2.plans[last] = planFor(l2.robots[last], [...l2.fixtures.slice(last * 2, last * 2 + 2), ...bottom], TRACK)
+  l2.fixtures.push(...bottom)
+  for (const dx of [-0.45, 0.45]) k.put(st, "metal", "#5f666d", [0.16, 0.12, TRACK[1] - TRACK[0] + 2.2], [LINE2.robotX + dx, 0, (TRACK[0] + TRACK[1]) / 2])
+  for (let z = TRACK[0] - 1; z <= TRACK[1] + 1; z += 0.8) k.put(st, "metal", "#3e4349", [1.2, 0.06, 0.14], [LINE2.robotX, 0, z])
+  for (const x of [-7.4, -5.4, -3.4]) k.cone(st, "paint", ORANGE, 0.16, 0.7, [x, 0.35, 15.4])
+  for (const [x, z] of [[-15.2, 13.6], [-13.6, 13.6], [-15.2, 15.2]]) wireBox(k, st, x, 0, z, "#cfd3d7", "#9aa0a6", 1.4, 1.2, 1.0)
+  for (const x of [-11.6, -8.6, -5.6])
+    for (const z of [18.2, 20.6]) {
+      pallet(k, st, x, z, "none")
+      wireBox(k, st, x, 0.13, z, "#d5d8db", "#a0a6ac", 1.2, 0.9, 0.9)
+    }
+  wireBox(k, st, -14.2, 0, 19.4, BLUE, "#24477f", 1.4, 1.2, 0.95)
+  wireBox(k, st, -14.2, 1.02, 19.4, BLUE, "#24477f", 1.4, 1.2, 0.95)
+  const trolley = k.group(st, [7.0, 0, 14.6])
+  k.put(trolley, "paint", YELLOW, [1.0, 0.06, 1.4], [0, 0.25, 0])
+  for (const sx of [-1, 1]) k.put(trolley, "paint", YELLOW, [0.05, 1.0, 0.05], [sx * 0.48, 0.25, -0.68])
+  k.beam(trolley, "paint", YELLOW, [-0.48, 1.25, -0.68], [0.48, 1.25, -0.68], 0.05)
+  for (const [dx, dz] of [[-0.4, -0.55], [0.4, -0.55], [-0.4, 0.55], [0.4, 0.55]]) k.cyl(trolley, "rubber", "#151515", 0.1, 0.06, [dx, 0.1, dz], "x")
 
-  /* ячейки: синие стеллажи вдоль правой стены, поддоны, красный ящик */
-  rackColumn(k, statics, 55.4, -24, 10, 2.25, BLUE, "#24477f", 2)
-  for (let z = -22; z <= 8; z += 3.4) pallet(k, statics, 52.4, z, hash(z + 3) > 0.4 ? "sheets" : "none")
-  k.put(statics, "paint", "#b3261e", [1.2, 0.8, 1.0], [53.5, 0.1, -25.6])
-  for (let x = 41; x <= 51; x += 2.2) wireBox(k, statics, x, 0, 13.4, "#cfd3d7", "#9aa0a6", 1.4, 1.1, 1.0)
-
-  /* отбойники у колонн проезда */
-  for (const x of [-25, 10, 34]) {
-    k.put(statics, "hazard", "#ffffff", [0.3, 1.0, 0.3], [x, 0, 24.8])
-    k.put(statics, "hazard", "#ffffff", [0.3, 1.0, 0.3], [x, 0, 27.6])
-  }
+  /* линия 3: шкафы роботов справа, отбойники, у фронта — красный контейнер, синий шкаф, белый ящик */
+  for (const z of [-24, -19.5, -14, -9.5, -3, 1.5, 7.5]) cabinet(k, st, 30.6, z, "#dfe2e5", -Math.PI / 2, 1.3, 1.7)
+  for (let z = -26; z <= 14; z += 4.8) for (const dz of [-0.5, 0.5]) k.put(st, "paint", YELLOW, [0.15, 1.1, 0.15], [33.6, 0, z + dz])
+  wireBox(k, st, 18.6, 0, 17.6, "#c62f26", "#a12720", 1.4, 1.2, 0.8)
+  k.put(st, "paint", BLUE, [6.0, 1.6, 1.2], [23.8, 0, 16.9])
+  k.put(st, "paint", "#d9dcdf", [1.8, 1.4, 1.4], [28, 0, 16.9])
 
   /* люди и AGV */
   const BLUE_SUIT = "#2d4f8f"
   const GREY_SUIT = "#3a3f46"
+  const op = (L: LinePlan) => L.cageX[0] - 0.6
   const people: Person[] = [
-    // у постов загрузки
-    person(k, dynamics, -40.6, -12.2, Math.PI / 2, BLUE_SUIT, "work", null, 0),
-    person(k, dynamics, -35.5, 3, -Math.PI / 2, GREY_SUIT, "work", null, 1.3),
-    person(k, dynamics, -8.5, -17.6, Math.PI / 2, BLUE_SUIT, "work", null, 2.1),
-    person(k, dynamics, -3.5, 10.6, -Math.PI / 2, GREY_SUIT, "work", null, 5.2),
-    person(k, dynamics, 24.5, -15.4, -Math.PI / 2, GREY_SUIT, "work", null, 0.7),
-    person(k, dynamics, 19.5, 6.8, Math.PI / 2, BLUE_SUIT, "work", null, 3.9),
-    person(k, dynamics, 41.6, -9.2, Math.PI / 2, BLUE_SUIT, "work", null, 3.2),
-    person(k, dynamics, 41.6, 2.6, Math.PI / 2, GREY_SUIT, "work", null, 1.9),
-    person(k, dynamics, 41.6, -20.7, Math.PI / 2, BLUE_SUIT, "work", null, 4.4),
-    // подносят детали от тары к постам
-    person(k, dynamics, 0, 0, 0, BLUE_SUIT, "fetch", [[-43.2, -3], [-41.6, -3], [-41.6, -7.6]], 0.5),
-    person(k, dynamics, 0, 0, 0, GREY_SUIT, "fetch", [[-14, -6.2], [-11.2, -6.2], [-9.6, -8]], 3),
-    person(k, dynamics, 0, 0, 0, BLUE_SUIT, "fetch", [[17.3, 1.5], [19.2, 1.5], [19.4, -1.6]], 6),
-    person(k, dynamics, 0, 0, 0, GREY_SUIT, "fetch", [[52.4, -5], [49, -5], [45.3, -8.6]], 1.7),
+    // операторы у ячеек: кладут детали в кондукторы
+    person(k, dynamics, op(LINE1), LINE1.fixtures[1], Math.PI / 2, BLUE_SUIT, "work", null, 0),
+    person(k, dynamics, op(LINE1), LINE1.fixtures[5], Math.PI / 2, GREY_SUIT, "work", null, 1.3),
+    person(k, dynamics, op(LINE2), LINE2.fixtures[2], Math.PI / 2, BLUE_SUIT, "work", null, 2.1),
+    person(k, dynamics, op(LINE2), LINE2.fixtures[6], Math.PI / 2, GREY_SUIT, "work", null, 5.2),
+    person(k, dynamics, op(LINE3), LINE3.fixtures[1], Math.PI / 2, GREY_SUIT, "work", null, 0.7),
+    person(k, dynamics, op(LINE3), LINE3.fixtures[7], Math.PI / 2, BLUE_SUIT, "work", null, 3.9),
+    person(k, dynamics, CELLS.x + CELLS.size[0] / 2 + 1.6, CELLS.z[1], -Math.PI / 2, BLUE_SUIT, "work", null, 3.2),
+    person(k, dynamics, CELLS.x + CELLS.size[0] / 2 + 1.6, CELLS.z[2], -Math.PI / 2, GREY_SUIT, "work", null, 1.9),
+    // ручной пост линии 2: сварщик у двух кондукторов
+    person(k, dynamics, -5.4, 15.0, Math.PI, GREY_SUIT, "work", null, 4.4),
+    // подносят детали от тары к ячейкам
+    person(k, dynamics, 0, 0, 0, BLUE_SUIT, "fetch", [[-53.8, -12], [-51.3, -12], [-51.3, -15.2]], 0.5),
+    person(k, dynamics, 0, 0, 0, GREY_SUIT, "fetch", [[-18, -2.6], [-13.8, -2.6], [-13.8, -0.6]], 3),
+    person(k, dynamics, 0, 0, 0, BLUE_SUIT, "fetch", [[16.2, -12.6], [17.1, -12.6], [17.1, -10.1]], 6),
+    person(k, dynamics, 0, 0, 0, GREY_SUIT, "fetch", [[53.2, -6], [51.4, -6], [51.4, -11]], 1.7),
     // мастера с планшетами и проходящие по цеху
-    person(k, dynamics, -26.5, 22, Math.PI * 0.85, "#4a5562", "tablet", null, 2.4),
-    person(k, dynamics, 11, -4, -Math.PI / 2, "#4a5562", "tablet", null, 6.6),
-    person(k, dynamics, 0, 0, 0, BLUE_SUIT, "walk", [[-23.6, 23], [-23.6, -14], [-19.2, -14]], 0),
-    person(k, dynamics, 0, 0, 0, GREY_SUIT, "walk", [[34.2, -28], [34.2, 18], [30, 23]], 7),
-    person(k, dynamics, 0, 0, 0, BLUE_SUIT, "walk", [[-52, 25.5], [-12, 25.5]], 12),
-    person(k, dynamics, 0, 0, 0, GREY_SUIT, "walk", [[12, 27.5], [52, 27.5]], 4),
+    person(k, dynamics, -22.8, 19, Math.PI * 0.85, "#4a5562", "tablet", null, 2.4),
+    person(k, dynamics, 31.9, -6, Math.PI / 2, "#4a5562", "tablet", null, 6.6),
+    person(k, dynamics, 0, 0, 0, BLUE_SUIT, "walk", [[-52, 28.6], [-12, 28.6]], 12),
+    person(k, dynamics, 0, 0, 0, GREY_SUIT, "walk", [[12, 28.6], [52, 28.6]], 4),
+    person(k, dynamics, 0, 0, 0, BLUE_SUIT, "walk", [[9.0, -30], [9.0, 18]], 7),
   ]
-  // рыжая бегунья — по большому кругу цеха
-  const runner = person(k, dynamics, 0, 0, 0, "#2f8f7d", "run", [[-53, 29], [57.6, 29], [57.6, -31], [37, -31], [37, 22], [-24.5, 22], [-24.5, -34], [-53, -34], [-53, 29]], 0)
+  // рыжая бегунья — по большому кругу цеха, в обход линий
+  const runner = person(k, dynamics, 0, 0, 0, "#2f8f7d", "run", [[-58.5, 31.5], [58, 31.5], [58, -33.5], [38, -33.5], [38, 22], [-25, 22], [-25, -29], [-27.5, -29], [-27.5, 16], [-58.5, 16], [-58.5, 31.5]], 0)
   let shouting = false
-  const loop: [number, number][] = [[-23, 24], [35.5, 24], [35.5, -32.8], [-23, -32.8], [-23, 24]]
-  const agvs = [agv(k, dynamics, loop, 0), agv(k, dynamics, loop, 60)]
+  const agvs = [
+    agv(k, dynamics, [[10.2, 21], [36.2, 21], [36.2, -33.4], [10.2, -33.4], [10.2, 21]], 0),
+    agv(k, dynamics, [[-56, 23.5], [56, 23.5], [56, 26.5], [-56, 26.5], [-56, 23.5]], 40),
+  ]
 
-  const robots = [...lines.flatMap((l) => l.robots), ...cells.map((c) => c.robot)]
+  const robots = lines.flatMap((l) => l.robots)
+  const fixtures = lines.flatMap((l) => l.fixtures)
 
   return {
     wow: { head: runner.head, shouting: () => shouting },
     robots,
     animate(t) {
-      for (const l of lines) animateLine(l, t)
-      animateCells(cells, t)
+      for (const l of lines) l.robots.forEach((rb, i) => planAt(rb, l.plans[i], t))
+      for (const f of fixtures) fixtureAt(f, t)
       for (const p of people) animatePerson(p, t)
       shouting = runAt(runner, t)
       for (const a of agvs) {

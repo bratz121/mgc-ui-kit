@@ -6,7 +6,7 @@
 import * as THREE from "three"
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js"
 
-export type Kind = "paint" | "metal" | "matte" | "rubber" | "glow" | "add" | "wire" | "hazard" | "clad" | "door"
+export type Kind = "paint" | "metal" | "matte" | "rubber" | "glow" | "add" | "wire" | "curtain" | "hazard" | "clad" | "door"
 type V3 = [number, number, number]
 
 function canvasTexture(w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void, srgb = true) {
@@ -118,6 +118,10 @@ export function createKit() {
         break
       case "wire":
         m = new THREE.MeshStandardMaterial({ color: c, map: wire, transparent: true, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false, roughness: 0.6, metalness: 0.3 })
+        break
+      case "curtain":
+        // сварочная ширма: полупрозрачная зелёная плёнка
+        m = new THREE.MeshStandardMaterial({ color: c, transparent: true, opacity: 0.6, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false, roughness: 0.45, metalness: 0 })
         break
       case "hazard":
         m = new THREE.MeshStandardMaterial({ color: c, map: hazard, roughness: 0.6, metalness: 0.1 })
