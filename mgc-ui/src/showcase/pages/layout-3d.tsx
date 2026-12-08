@@ -12,6 +12,7 @@ import { Slider } from "@/components/ui/slider"
 import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { DocPage, DocSection, Rules } from "@/showcase/doc"
+import { BodyShopStage } from "@/showcase/pages/body-shop-stage"
 import { MACHINE_INFO, type MachineType, PLANT_VIEWS } from "@/showcase/plant3d/data"
 import type { KpiStats, PlantAuto, PlantScene, PlantSelection } from "@/showcase/plant3d/scene"
 import { hourLabel } from "@/showcase/plant3d/day"
@@ -711,6 +712,13 @@ export function Layout3dPage() {
         <PlantStage />
       </DocSection>
 
+      <DocSection
+        title="Системы кузова"
+        description="Сварочный цех кузова, детальнее: три линии и участок ячеек. На каждом посту кузов стоит, прижимы закрываются, роботы варят — и к кузову добавляются новые детали; потом линия переезжает на пост. Между линиями ездят AGV с тарой, у постов работают операторы. Мышь — повернуть и сдвинуть, колесо — приблизить, когда сцена в фокусе."
+      >
+        <BodyShopStage />
+      </DocSection>
+
       <DocSection title="Как устроено" description="three.js без постобработки; модель и библиотека грузятся только на этой странице.">
         <ul className="grid max-w-3xl list-disc gap-2 pl-5 text-sm">
           <li>При открытии цех собирается: луч-сканер расходится от центра и прорисовывает план сеткой, стены и крыши поднимаются из пола, станки волной падают сверху и садятся с отскоком, затем появляются люди. Это те же объекты, что рисуются всегда: двигаются их «скелеты» и одна uniform материала пола. До первого кадра сборки холст скрыт — готовый цех не мелькает.</li>
@@ -741,7 +749,7 @@ export function Layout3dPage() {
           ]}
           dont={[
             "Не перехватывайте прокрутку страницы колесом, пока сцена не в фокусе",
-            "Не включайте тяжёлую постобработку (AO, свечение) в интерфейсе, который должен открываться на любом ноутбуке",
+            "Не включайте постобработку (AO, свечение) без выключателя: на слабом ноутбуке её должно быть можно снять, AO — в половинном разрешении",
           ]}
         />
       </DocSection>
