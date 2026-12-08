@@ -6,23 +6,30 @@
  * - тысячи деталей из четырёх форм сводятся instancer.ts в несколько десятков вызовов отрисовки;
  * - тени неподвижного цеха считаются один раз; подвижное (роботы, кузова, люди) теней не перерисовывает;
  * - цикл стоит, пока сцену не видно; на паузе кадр рисуется только при движении камеры;
- * - программный WebGL — без теней, меньше пикселей.
+ * - программный WebGL — без теней, меньше пикселей;
+ * - класс машины — по базе замеров видеокарт (@pmndrs/detect-gpu, gfxbench), а не по догадке из названия;
+ * - качество подстраивается на ходу в обе стороны (лестница: разрешение и ступени эффектов), как PerformanceMonitor в drei;
+ * - затенение в углах для простого рендера посчитано один раз при загрузке (bakedao.ts);
+ * - бетон в KTX2 (Basis): в видеопамяти остаётся сжатым, в 4–8 раз меньше JPG.
  * Качество «как на рендере» (postprocessing + n8ao): затенение в углах и щелях (AO в половинном разрешении),
  * мягкое свечение ламп и искр, тон-маппинг AgX, виньетка, SMAA, отражения в полу (Reflector в половинном разрешении,
  * размытие по шероховатости). Всё это выключается переключателем «Высокое качество».
  */
+import { getGPUTier, type ModelEntry, type TierResult } from "@pmndrs/detect-gpu"
 import * as THREE from "three"
 import { N8AOPostPass } from "n8ao"
 import { BloomEffect, EffectComposer, EffectPass, RenderPass, SMAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode, VignetteEffect } from "postprocessing"
 import { OrbitControls } from "three/addons/controls/OrbitControls.js"
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js"
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js"
+import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js"
 import { Reflector } from "three/addons/objects/Reflector.js"
 
 import { createInstancer } from "@/showcase/plant3d/instancer"
 import { approach, clamp } from "@/showcase/plant3d/util"
 
-import { createFloor, type FloorMaps, HALL } from "./floor"
+import { createBakedAo } from "./bakedao"
+import { createFloor, FLOOR_SCALE, type FloorMaps, HALL } from "./floor"
 import { createKit } from "./kit"
 import { buildEnvelope, buildShop } from "./shop"
 
@@ -53,45 +60,80 @@ export type BodyShop = {
 const BG = "#16181c"
 const SPARKS = 36
 
-/**
- * Класс машины до первого кадра: soft — WebGL без видеокарты; weak — встроенная графика старых ноутбуков,
- * мало ядер или памяти (сразу без отражений, тени и разрешение меньше); strong — всё включено.
- */
 type Tier = "soft" | "tv" | "mobile" | "weak" | "strong"
 
+/* базы замеров detect-gpu — из node_modules отдельными кусками сборки: грузится только файл нужного производителя */
+const BENCHMARKS = import.meta.glob<ModelEntry[]>("/node_modules/@pmndrs/detect-gpu/dist/benchmarks/*.json", { import: "default" })
+const loadBenchmarks = async (file: string) => {
+  const load = BENCHMARKS[`/node_modules/@pmndrs/detect-gpu/dist/benchmarks/${file}`]
+  if (!load) throw new Error(`нет базы ${file}`)
+  return load()
+}
+
 /**
- * soft — WebGL без видеокарты; tv — браузер телевизора или приставки; mobile — планшет или телефон;
- * weak — старый ноутбук; strong — всё включено. От класса — стартовая ступень нагрузки (см. level).
+ * Класс машины до первого кадра. soft — WebGL без видеокарты; tv — браузер телевизора или приставки; mobile — планшет
+ * или телефон; weak — слабая видеокарта; strong — всё включено. gpu — уровень 0–3 по базе замеров gfxbench
+ * (≥15, ≥30, ≥60 кадров в эталонной сцене); не нашлась видеокарта — уровень по старым приметам.
  */
-function deviceTier(): Tier {
+async function deviceTier(): Promise<{ tier: Tier; gpu: number; info: TierResult | null }> {
   const c = document.createElement("canvas")
   const gl = c.getContext("webgl2") ?? c.getContext("webgl")
   if (!gl) throw new Error("WebGL недоступен")
-  const info = gl.getExtension("WEBGL_debug_renderer_info")
-  const name = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : ""
+  const ext = gl.getExtension("WEBGL_debug_renderer_info")
+  const name = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : ""
+  const timeout = new Promise<null>((r) => setTimeout(() => r(null), 2500))
+  const info = await Promise.race([getGPUTier({ glContext: gl, override: { loadBenchmarks } }).catch(() => null), timeout])
   gl.getExtension("WEBGL_lose_context")?.loseContext()
-  if (/swiftshader|llvmpipe|software|basic render/i.test(name)) return "soft"
+  const known = info && (info.type === "BENCHMARK" || info.type === "BLOCKLISTED")
+  if (/swiftshader|llvmpipe|software|basic render/i.test(name) || info?.type === "BLOCKLISTED") return { tier: "soft", gpu: 0, info }
   const ua = navigator.userAgent
-  if (/smart-?tv|tizen|web0s|webos|netcast|bravia|android tv|aft[a-z]|crkey|hbbtv|viera|philipstv/i.test(ua)) return "tv"
+  if (/smart-?tv|tizen|web0s|webos|netcast|bravia|android tv|aft[a-z]|crkey|hbbtv|viera|philipstv/i.test(ua)) return { tier: "tv", gpu: known ? Math.min(info.tier, 1) : 1, info }
   const touchTablet = navigator.maxTouchPoints > 1 && /macintosh/i.test(ua) // iPad притворяется Mac
-  if (/android|iphone|ipad|mobile/i.test(ua) || touchTablet) return "mobile"
+  if (/android|iphone|ipad|mobile/i.test(ua) || touchTablet || info?.isMobile) return { tier: "mobile", gpu: known ? info.tier : 2, info }
+  if (known) return { tier: info.tier >= 3 ? "strong" : "weak", gpu: info.tier, info }
   const nav = navigator as Navigator & { deviceMemory?: number }
-  // старая встроенная графика Intel (HD/UHD); новые «Intel Graphics», Iris Xe и Arc тянут всё
+  // нет в базе: старая встроенная графика Intel (HD/UHD), мало ядер или памяти — слабая; новые «Intel Graphics», Iris Xe и Arc тянут всё
   const oldIntel = /intel/i.test(name) && /\b(u?hd) graphics/i.test(name)
-  if (oldIntel || (navigator.hardwareConcurrency || 8) <= 4 || (nav.deviceMemory ?? 8) <= 4) return "weak"
-  return "strong"
+  if (oldIntel || (navigator.hardwareConcurrency || 8) <= 4 || (nav.deviceMemory ?? 8) <= 4) return { tier: "weak", gpu: 2, info }
+  return { tier: "strong", gpu: 3, info }
 }
 
-async function loadAssets(base: string, lite: boolean) {
+/** Бетон: KTX2 (сжат и в видеопамяти); браузер не потянул — JPG. */
+async function loadAssets(base: string, skipHdr: boolean, renderer: THREE.WebGLRenderer) {
+  const ktx2 = new KTX2Loader().setTranscoderPath(`${base}/../basis/`).detectSupport(renderer)
   const tl = new THREE.TextureLoader()
+  const tex = (name: string) => ktx2.loadAsync(`${base}/${name}.ktx2`).catch(() => tl.loadAsync(`${base}/${name}.jpg`)).catch(() => null)
   const [hdr, diff, nor, rough] = await Promise.all([
-    lite ? Promise.resolve(null) : new HDRLoader().loadAsync(`${base}/warehouse.hdr`).catch(() => null),
-    tl.loadAsync(`${base}/concrete_diff.jpg`).catch(() => null),
-    tl.loadAsync(`${base}/concrete_nor.jpg`).catch(() => null),
-    tl.loadAsync(`${base}/concrete_rough.jpg`).catch(() => null),
+    skipHdr ? Promise.resolve(null) : new HDRLoader().loadAsync(`${base}/warehouse.hdr`).catch(() => null),
+    tex("concrete_diff"),
+    tex("concrete_nor"),
+    tex("concrete_rough"),
   ])
+  ktx2.dispose()
   const maps: FloorMaps | null = diff && nor && rough ? { diff, nor, rough } : null
   return { hdr, maps }
+}
+
+/*
+ * Лестница качества: ступень = доля разрешения × уровень эффектов. Уровни: 3 — всё; 2 — отражения в трети разрешения,
+ * AO «Performance»; 1 — без отражений; 0 — без постобработки (тогда затенение — заранее посчитанное).
+ */
+const RUNGS = [
+  { k: 1, level: 3 },
+  { k: 1, level: 2 },
+  { k: 0.85, level: 2 },
+  { k: 0.85, level: 1 },
+  { k: 0.72, level: 1 },
+  { k: 0.72, level: 0 },
+  { k: 0.6, level: 0 },
+]
+/** С какой ступени начинать: по классу машины и уровню видеокарты. */
+function startRung(tier: Tier, gpu: number) {
+  if (tier === "soft") return RUNGS.length - 1
+  if (tier === "tv") return 5
+  if (gpu <= 1) return 5
+  if (tier === "mobile" || gpu === 2) return 3
+  return 0
 }
 
 /** Столб света из фонаря: вертикальный градиент, аддитивно. */
@@ -110,19 +152,23 @@ function shaftTexture() {
 }
 
 export async function createBodyShop({ host, base, onSafe }: { host: HTMLElement; base: string; onSafe?: () => void }): Promise<BodyShop> {
-  const tier = deviceTier()
+  const { tier, gpu, info } = await deviceTier()
   const lite = tier === "soft"
-  // планшет и старый ноутбук — одинаково: без отражений, AO попроще, тени 2048, разрешение 1×
+  // планшет и слабая видеокарта — одинаково: AO попроще, тени 2048, разрешение 1×
   const weak = tier === "weak" || tier === "mobile"
   const mobile = tier === "mobile"
   const tv = tier === "tv"
   /** Без видеокарты — не чаще 30 кадров в секунду: процессору нужно время и на страницу. */
   const minFrameMs = lite ? 1000 / 30 : 0
-  // на телефонах и ТВ — без HDR: часть мобильных видеокарт портит его свёртку, и цех выходит белым
-  const assets = await loadAssets(base, lite || tv || mobile)
   // сглаживание делает SMAA в постобработке: у холста MSAA не нужен
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" })
-  renderer.setPixelRatio(lite ? 0.5 : tv ? 0.75 : weak ? 1 : Math.min(window.devicePixelRatio, 1.25))
+  /** Разрешение на верхней ступени; лестница уменьшает его до 60 %, но не ниже dprMin. */
+  const dprMax = lite ? 0.5 : tv ? 0.75 : weak || gpu <= 2 ? 1 : Math.min(window.devicePixelRatio, 1.25)
+  const dprMin = lite ? 0.35 : 0.5
+  let rung = startRung(tier, gpu)
+  renderer.setPixelRatio(Math.max(dprMin, dprMax * RUNGS[rung].k))
+  // на телефонах и ТВ — без HDR: часть мобильных видеокарт портит его свёртку, и цех выходит белым
+  const assets = await loadAssets(base, lite || tv || mobile, renderer)
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.05
   renderer.shadowMap.enabled = !lite && !tv
@@ -132,6 +178,7 @@ export async function createBodyShop({ host, base, onSafe }: { host: HTMLElement
   canvas.className = "absolute inset-0 size-full"
   canvas.setAttribute("aria-hidden", "true")
   canvas.dataset.quality = tier
+  canvas.dataset.gpu = info ? `${info.tier} ${info.type}${info.fps ? ` ${info.fps}fps` : ""} ${info.gpu ?? ""}`.trim() : "нет данных"
   host.prepend(canvas)
 
   const scene = new THREE.Scene()
@@ -156,7 +203,7 @@ export async function createBodyShop({ host, base, onSafe }: { host: HTMLElement
   composer.addPass(new RenderPass(scene, camera))
   const ao = new N8AOPostPass(scene, camera, 512, 512)
   Object.assign(ao.configuration, { aoRadius: 1.6, distanceFalloff: 0.8, intensity: 3.2, halfRes: true, transparencyAware: false })
-  ao.setQualityMode(weak ? "Performance" : "Medium")
+  ao.setQualityMode(weak || RUNGS[rung].level < 3 ? "Performance" : "Medium")
   composer.addPass(ao)
   composer.addPass(
     new EffectPass(
@@ -170,16 +217,16 @@ export async function createBodyShop({ host, base, onSafe }: { host: HTMLElement
   // телевизор и программный WebGL — без постобработки: простой рендер
   // телефон и планшет стартуют без постобработки: «Высокое качество» включают вручную
   let hq = !lite && !tv && !mobile
-  /*
-   * Ступени нагрузки (только вниз, по одной и навсегда — без мерцания): 3 — всё; 2 — отражения в трети разрешения и AO «Performance»;
-   * 1 — без отражений; 0 — без постобработки. Ступень снижается, если 1,5 с подряд кадр идёт дольше 18 мс.
-   */
-  let level = lite || tv ? 0 : weak ? 1 : 3
-  let slow = 0
-  let ema = 16.7
+  let level = RUNGS[rung].level
+  /** Постобработка идёт, если её разрешили (переключатель) и лестница не опустилась до уровня 0. */
+  let post = false
+  const bakedAo = createBakedAo()
   const applyQuality = () => {
+    post = hq && level > 0
     // в цепочке тон-маппинг делает ToneMappingEffect; без неё — сам рендерер
-    renderer.toneMapping = hq ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping
+    renderer.toneMapping = post ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping
+    // с экранным AO — лишь дальний полумрак, без него — заранее посчитанное затенение целиком
+    bakedAo.strength(post ? 0.3 : 1)
   }
   applyQuality()
 
@@ -196,7 +243,7 @@ export async function createBodyShop({ host, base, onSafe }: { host: HTMLElement
   scene.add(hemi, sun, sun.target)
 
   /* ── цех ── */
-  const floor = createFloor(lite || tv, assets.maps)
+  const floor = createFloor(lite || tv ? FLOOR_SCALE.lite : weak || gpu <= 2 ? FLOOR_SCALE.weak : FLOOR_SCALE.full, assets.maps, bakedAo.patch)
   scene.add(floor.mesh)
   // отражение: Reflector не в сцене — рисуем его отражённую камеру сами, пол смешивает с Френелем
   const reflector = new Reflector(floor.mesh.geometry, { textureWidth: 512, textureHeight: 512, clipBias: 0.002 })
@@ -242,6 +289,11 @@ export async function createBodyShop({ host, base, onSafe }: { host: HTMLElement
   dynamics.updateMatrixWorld(true)
   const moving = createInstancer(dynamics, scene)
   for (const m of moving.meshes()) m.receiveShadow = true
+  // затенение: карта высот неподвижного цеха (слой 2 — только для неё), затем шейдеры всех деталей
+  const AO_LAYER = 2
+  for (const m of [...still.meshes(), ...frontParts.meshes()]) if (!(m.material as THREE.Material).transparent) m.layers.enable(AO_LAYER)
+  bakedAo.bake(renderer, scene, AO_LAYER)
+  for (const m of [...still.meshes(), ...moving.meshes(), ...frontParts.meshes(), ...roofParts.meshes()]) bakedAo.attach(m.material as THREE.Material)
   renderer.shadowMap.needsUpdate = true
 
   /* ── лучи из фонарей и пыль в воздухе ── */
@@ -456,23 +508,50 @@ export async function createBodyShop({ host, base, onSafe }: { host: HTMLElement
     const div = level >= 3 ? 2 : 3
     reflector.getRenderTarget().setSize(Math.max(1, Math.round((size.w * pr) / div)), Math.max(1, Math.round((size.h * pr) / div)))
   }
+  /*
+   * Подстройка качества в обе стороны (как PerformanceMonitor в drei). Средний кадр дольше 18,5 мс 1,2 с подряд — ступень вниз;
+   * 5 с подряд кадры ровные (не дольше 17,5 мс — то есть упираемся в частоту экрана) — ступень вверх. Если после подъёма
+   * за 8 с дважды пришлось спуститься, эта ступень закрывается навсегда: качество не мигает туда-сюда,
+   * а один случайный рывок (сборка мусора, переключение вкладки) её не закрывает.
+   */
+  let ema = 16.7
+  let slow = 0
+  let fast = 0
+  let settle = 0
+  let best = 0
+  const fails = RUNGS.map(() => 0)
+  let raisedAt = -Infinity
+  function setRung(i: number) {
+    rung = i
+    const r = RUNGS[i]
+    renderer.setPixelRatio(Math.max(dprMin, dprMax * r.k))
+    size = { w: 0, h: 0 } // resize() в этом же кадре пересоздаст буферы под новое разрешение
+    if (r.level !== level) {
+      level = r.level
+      ao.setQualityMode(weak || level < 3 ? "Performance" : "Medium")
+      applyQuality()
+    }
+    resize()
+    ema = 16.7
+    slow = fast = 0
+    settle = 800
+    host.dataset.level = String(level)
+    host.dataset.rung = String(rung)
+  }
   function budget(ms: number) {
     ema += (ms - ema) * 0.1
     host.dataset.ms = ema.toFixed(1)
-    if (!hq || level === 0) return
-    slow = ema > 18 ? slow + ms : 0
-    if (slow < 1500) return
-    slow = 0
-    level--
-    if (level === 2) {
-      ao.setQualityMode("Performance")
-      sizeReflection()
+    if ((settle -= ms) > 0) return
+    slow = ema > 18.5 ? slow + ms : 0
+    fast = ema < 17.5 ? fast + ms : 0
+    const now = performance.now()
+    if (slow >= 1200 && rung < RUNGS.length - 1) {
+      if (now - raisedAt < 8000 && ++fails[rung] >= 2) best = Math.max(best, rung + 1)
+      setRung(rung + 1)
+    } else if (fast >= 5000 && rung > best) {
+      raisedAt = now
+      setRung(rung - 1)
     }
-    if (level === 0) {
-      hq = false
-      applyQuality()
-    }
-    host.dataset.level = String(level)
   }
 
   /*
@@ -552,7 +631,7 @@ export async function createBodyShop({ host, base, onSafe }: { host: HTMLElement
       dust.position.set(Math.sin(t * 0.05) * 0.6, (t * 0.08) % 1.2 - 0.6, Math.cos(t * 0.04) * 0.6)
     }
     if (raf && spent > 0 && spent < 200) budget(spent)
-    if (hq && level >= 2) {
+    if (post && level >= 2) {
       // отражение: пол и пыль в нём не нужны
       floor.mesh.visible = false
       dust.visible = false
@@ -561,7 +640,7 @@ export async function createBodyShop({ host, base, onSafe }: { host: HTMLElement
       envelopeFor(camera.position)
       floor.reflect(reflector.getRenderTarget().texture, reflMatrix, 1)
     } else floor.reflect(null, null, 0)
-    if (hq) composer.render(dt)
+    if (post) composer.render(dt)
     else renderer.render(scene, camera)
     if (sane < SANE_FRAMES) checkFrame()
     placeLabels(size.w, size.h)
@@ -646,6 +725,7 @@ export async function createBodyShop({ host, base, onSafe }: { host: HTMLElement
       moving.dispose()
       kit.dispose()
       floor.dispose()
+      bakedAo.dispose()
       sparkGeo.dispose()
       sparkMat.dispose()
       composer.dispose()

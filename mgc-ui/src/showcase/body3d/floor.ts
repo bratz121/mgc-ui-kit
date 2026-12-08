@@ -1,6 +1,7 @@
 /*
  * Пол цеха «Системы кузова»: глянцевый бетон с разметкой, нарисованный на холсте.
- * Холст — план сверху: левый верхний угол — дальний левый угол цеха (x −60, z −36), 1 м = S пикселей.
+ * Холст — план сверху: левый верхний угол — дальний левый угол цеха (x −60, z −36), 1 м = scale пикселей.
+ * Холст большой (по умолчанию 4080×2380 ≈ 50 МБ видеопамяти), поэтому слабым машинам — меньше пикселей на метр.
  */
 import * as THREE from "three"
 
@@ -9,15 +10,16 @@ import { hash } from "@/showcase/plant3d/util"
 export const HALL = { x0: -60, x1: 60, z0: -36, z1: 34, h: 11 }
 const W = HALL.x1 - HALL.x0
 const D = HALL.z1 - HALL.z0
-const S = 34
+/** Пикселей холста на метр: полное качество, слабые машины, без видеокарты и ТВ. */
+export const FLOOR_SCALE = { full: 34, weak: 24, lite: 17 }
 
 export type FloorMaps = { diff: THREE.Texture; nor: THREE.Texture; rough: THREE.Texture }
 
 /** Сколько раз плитка бетона (1×1 текстуры) укладывается на пол: ~3 м на плитку. */
 const TILE: [number, number] = [W / 3, D / 3]
 
-export function createFloor(lite: boolean, maps: FloorMaps | null) {
-  const s = lite ? S / 2 : S
+export function createFloor(s: number, maps: FloorMaps | null, patch?: (sh: THREE.WebGLProgramParametersWithUniforms) => void) {
+  const lite = s <= FLOOR_SCALE.lite
   const c = document.createElement("canvas")
   c.width = W * s
   c.height = D * s
@@ -168,11 +170,13 @@ export function createFloor(lite: boolean, maps: FloorMaps | null) {
       t.anisotropy = 8
     }
     maps.diff.colorSpace = THREE.SRGBColorSpace
+    maps.nor.colorSpace = maps.rough.colorSpace = THREE.NoColorSpace
     material.normalMap = maps.nor
     material.normalScale.set(0.55, 0.55)
     material.roughnessMap = maps.rough
   }
   material.onBeforeCompile = (sh) => {
+    patch?.(sh)
     Object.assign(sh.uniforms, uniforms)
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", `#include <common>

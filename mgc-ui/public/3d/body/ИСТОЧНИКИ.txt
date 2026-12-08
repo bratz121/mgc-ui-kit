@@ -1,3 +1,5 @@
 Ассеты Poly Haven (https://polyhaven.com), лицензия CC0:
 - warehouse.hdr — HDRI empty_warehouse_01, 1k
 - concrete_diff.jpg, concrete_nor.jpg, concrete_rough.jpg — текстура hangar_concrete_floor, 1k
+- concrete_*.ktx2 — те же текстуры в KTX2 (Basis Universal, ktx2-encoder): diff и rough — ETC1S, nor — UASTC+Zstd 512×512;
+  JPG оставлены запасным вариантом, если KTX2 не загрузится
