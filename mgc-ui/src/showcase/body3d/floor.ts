@@ -11,7 +11,12 @@ const W = HALL.x1 - HALL.x0
 const D = HALL.z1 - HALL.z0
 const S = 34
 
-export function createFloor(lite: boolean) {
+export type FloorMaps = { diff: THREE.Texture; nor: THREE.Texture; rough: THREE.Texture }
+
+/** Сколько раз плитка бетона (1×1 текстуры) укладывается на пол: ~3 м на плитку. */
+const TILE: [number, number] = [W / 3, D / 3]
+
+export function createFloor(lite: boolean, maps: FloorMaps | null) {
   const s = lite ? S / 2 : S
   const c = document.createElement("canvas")
   c.width = W * s
@@ -144,19 +149,87 @@ export function createFloor(lite: boolean) {
   const map = new THREE.CanvasTexture(c)
   map.colorSpace = THREE.SRGBColorSpace
   map.anisotropy = 16
-  const mesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(W, D),
-    new THREE.MeshStandardMaterial({ map, roughness: 0.32, metalness: 0.05, envMapIntensity: 0.9 })
-  )
+  /*
+   * Бетон: разметка с холста + плитка настоящего бетона (цвет — тонкой модуляцией, нормали и шероховатость — как есть)
+   * + отражение цеха (Reflector рендерит отражённую камеру; здесь — размытие по шероховатости и Френель).
+   */
+  const material = new THREE.MeshStandardMaterial({ map, roughness: 0.62, metalness: 0.0, envMapIntensity: 0.7 })
+  const uniforms = {
+    tDetail: { value: maps?.diff ?? null },
+    detailRepeat: { value: new THREE.Vector2(...TILE) },
+    tRefl: { value: null as THREE.Texture | null },
+    reflMatrix: { value: new THREE.Matrix4() },
+    reflStrength: { value: 0 },
+  }
+  if (maps) {
+    for (const t of [maps.diff, maps.nor, maps.rough]) {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping
+      t.repeat.set(...TILE)
+      t.anisotropy = 8
+    }
+    maps.diff.colorSpace = THREE.SRGBColorSpace
+    material.normalMap = maps.nor
+    material.normalScale.set(0.55, 0.55)
+    material.roughnessMap = maps.rough
+  }
+  material.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, uniforms)
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", `#include <common>
+uniform mat4 reflMatrix;
+varying vec4 vReflCoord;
+varying vec2 vFloorUv;`)
+      .replace("#include <begin_vertex>", `#include <begin_vertex>
+vReflCoord = reflMatrix * vec4( position, 1.0 );
+vFloorUv = uv;`)
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+uniform sampler2D tDetail;
+uniform vec2 detailRepeat;
+uniform sampler2D tRefl;
+uniform float reflStrength;
+varying vec4 vReflCoord;
+varying vec2 vFloorUv;`
+      )
+      .replace(
+        "#include <map_fragment>",
+        `#include <map_fragment>
+${maps ? "vec3 det = texture2D( tDetail, vFloorUv * detailRepeat ).rgb; diffuseColor.rgb *= mix( vec3( 1.0 ), det * 2.1, 0.45 );" : ""}`
+      )
+      .replace(
+        "#include <opaque_fragment>",
+        `if ( reflStrength > 0.0 ) {
+  vec2 ruv = vReflCoord.xy / vReflCoord.w + normal.xz * 0.018;
+  float spread = 0.0025 + roughnessFactor * 0.012;
+  vec3 refl = texture2D( tRefl, ruv ).rgb * 0.36;
+  refl += texture2D( tRefl, ruv + vec2( spread, 0.0 ) ).rgb * 0.16;
+  refl += texture2D( tRefl, ruv - vec2( spread, 0.0 ) ).rgb * 0.16;
+  refl += texture2D( tRefl, ruv + vec2( 0.0, spread * 2.0 ) ).rgb * 0.16;
+  refl += texture2D( tRefl, ruv - vec2( 0.0, spread * 2.0 ) ).rgb * 0.16;
+  float fres = 0.18 + 0.62 * pow( 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ), 4.0 );
+  outgoingLight = mix( outgoingLight, outgoingLight + refl, fres * reflStrength * ( 1.0 - roughnessFactor * 0.7 ) );
+}
+#include <opaque_fragment>`
+      )
+  }
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(W, D), material)
   mesh.rotation.x = -Math.PI / 2
   mesh.position.set((HALL.x0 + HALL.x1) / 2, 0, (HALL.z0 + HALL.z1) / 2)
   mesh.receiveShadow = true
   return {
     mesh,
+    /** Отражение: текстура и матрица Reflector; strength 0 — выключено. */
+    reflect(tex: THREE.Texture | null, matrix: THREE.Matrix4 | null, strength: number) {
+      uniforms.tRefl.value = tex
+      if (matrix) uniforms.reflMatrix.value.copy(matrix)
+      uniforms.reflStrength.value = tex ? strength : 0
+    },
     dispose() {
       map.dispose()
       mesh.geometry.dispose()
-      mesh.material.dispose()
+      material.dispose()
     },
   }
 }

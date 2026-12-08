@@ -4,6 +4,11 @@ import { collectErrors, openPage } from "./helpers"
 
 /* 3D-лэйаут: цех грузится, мало вызовов отрисовки, ракурсы и клавиатура двигают камеру, в покое кадры не рисуются. */
 
+/** Первый цех грузится по кнопке — открываем страницу и нажимаем её. */
+async function openPlant(page: Page) {
+  await openPage(page, "layout-3d")
+  await page.getByRole("button", { name: "Загрузить 3D-цех" }).click()
+}
 const stage = (page: Page) => page.getByRole("group", { name: /Цех в 3D/ })
 const shot = (page: Page) => stage(page).locator("canvas").screenshot()
 const frames = (page: Page) => stage(page).evaluate((el) => Number((el as HTMLElement).dataset.frames))
@@ -14,7 +19,7 @@ test.beforeEach(({ isMobile }) => {
 
 test("цех грузится, ракурсы перелетают камерой", async ({ page }) => {
   const errors = collectErrors(page)
-  await openPage(page, "layout-3d")
+  await openPlant(page)
   await expect(stage(page)).toHaveAttribute("data-status", "ready", { timeout: 60_000 })
   await expect(stage(page).locator("canvas")).toHaveCount(1)
   // сотни деталей — экземплярами: вызовов отрисовки немного
@@ -37,7 +42,7 @@ test("цех грузится, ракурсы перелетают камеро�
 
 test("клавиатура, ночь и покой без лишних кадров", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" })
-  await openPage(page, "layout-3d")
+  await openPlant(page)
   await expect(stage(page)).toHaveAttribute("data-status", "ready", { timeout: 60_000 })
   // при уменьшении движения цех стоит — после загрузки сцена перестаёт рисовать
   await page.waitForTimeout(800)
@@ -62,7 +67,7 @@ test("клавиатура, ночь и покой без лишних кадр�
 test("состояние станков, экскурсия и полёт на WASD", async ({ page }) => {
   const errors = collectErrors(page)
   await page.emulateMedia({ reducedMotion: "reduce" }) // без вступительного пролёта
-  await openPage(page, "layout-3d")
+  await openPlant(page)
   await expect(stage(page)).toHaveAttribute("data-status", "ready", { timeout: 60_000 })
 
   await page.getByRole("switch", { name: "Состояние станков" }).click()
@@ -87,7 +92,7 @@ test("состояние станков, экскурсия и полёт на W
 test("машина времени, карта перемещений и OEE участков", async ({ page }) => {
   const errors = collectErrors(page)
   await page.emulateMedia({ reducedMotion: "reduce" })
-  await openPage(page, "layout-3d")
+  await openPlant(page)
   await expect(stage(page)).toHaveAttribute("data-status", "ready", { timeout: 60_000 })
   const panel = page.getByRole("group", { name: "Машина времени" })
   await expect(panel.locator("output")).toHaveText("10:30")
@@ -122,7 +127,7 @@ test("машина времени, карта перемещений и OEE уч
 test("цех превращается в диаграмму OEE и обратно, сутки за 20 секунд", async ({ page }) => {
   const errors = collectErrors(page)
   await page.emulateMedia({ reducedMotion: "reduce" }) // перелёт станков — сразу, без анимации
-  await openPage(page, "layout-3d")
+  await openPlant(page)
   await expect(stage(page)).toHaveAttribute("data-status", "ready", { timeout: 60_000 })
 
   const before = await shot(page)

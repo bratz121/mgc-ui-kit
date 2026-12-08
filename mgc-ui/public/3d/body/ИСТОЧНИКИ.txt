@@ -1,0 +1,3 @@
+Ассеты Poly Haven (https://polyhaven.com), лицензия CC0:
+- warehouse.hdr — HDRI empty_warehouse_01, 1k
+- concrete_diff.jpg, concrete_nor.jpg, concrete_rough.jpg — текстура hangar_concrete_floor, 1k

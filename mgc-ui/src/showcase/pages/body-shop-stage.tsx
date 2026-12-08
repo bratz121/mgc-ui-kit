@@ -10,9 +10,12 @@ import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import type { BodyShop } from "@/showcase/body3d/scene"
 
+const BASE = `${import.meta.env.BASE_URL}3d/body`.replace(/\/{2,}/g, "/")
+
 const VIEWS = [
   { id: "overview", title: "Общий вид" },
   { id: "top", title: "Сверху" },
+  { id: "eye", title: "Из прохода" },
   { id: "line1", title: "Линия 1" },
   { id: "line2", title: "Линия 2" },
   { id: "line3", title: "Линия 3" },
@@ -26,9 +29,10 @@ export function BodyShopStage() {
   const [attempt, setAttempt] = React.useState(0)
   const [view, setView] = React.useState("overview")
   const [playing, setPlaying] = React.useState(true)
-  const [labels, setLabels] = React.useState(true)
   const [quality, setQuality] = React.useState(true)
   const [full, setFull] = React.useState(false)
+  /** Сцену строим, только когда до неё долистали: при открытии страницы ничего тяжёлого. */
+  const [near, setNear] = React.useState(false)
   const [reduced, setReduced] = React.useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches)
 
   React.useEffect(() => {
@@ -41,7 +45,6 @@ export function BodyShopStage() {
   const applyState = React.useEffectEvent((s: BodyShop) => {
     s.reducedMotion(reduced)
     s.play(playing)
-    s.labels(labels)
     s.quality(quality)
     if (view !== "overview") s.view(view)
     s.wheelZoom(document.activeElement === hostRef.current || full)
@@ -49,16 +52,25 @@ export function BodyShopStage() {
 
   React.useEffect(() => {
     const host = hostRef.current
-    if (!host) return
+    if (!host || near) return
+    const io = new IntersectionObserver(([e]) => e.isIntersecting && setNear(true), { rootMargin: "200px" })
+    io.observe(host)
+    return () => io.disconnect()
+  }, [near])
+
+  React.useEffect(() => {
+    const host = hostRef.current
+    if (!host || !near) return
     let alive = true
     let scene: BodyShop | null = null
     setStatus("loading")
     import("@/showcase/body3d/scene")
-      .then(({ createBodyShop }) => {
-        if (!alive) return
-        scene = createBodyShop({ host })
-        sceneRef.current = scene
-        applyState(scene)
+      .then(({ createBodyShop }) => createBodyShop({ host, base: BASE }))
+      .then((s) => {
+        if (!alive) return s.dispose()
+        scene = s
+        sceneRef.current = s
+        applyState(s)
         setStatus("ready")
       })
       .catch(() => alive && setStatus("error"))
@@ -67,7 +79,7 @@ export function BodyShopStage() {
       sceneRef.current = null
       scene?.dispose()
     }
-  }, [attempt])
+  }, [attempt, near])
 
   React.useEffect(() => sceneRef.current?.reducedMotion(reduced), [reduced])
 
@@ -110,17 +122,6 @@ export function BodyShopStage() {
         </Button>
         <div className="flex items-center gap-2">
           <Switch
-            id="body-labels"
-            checked={labels}
-            onCheckedChange={(on) => {
-              setLabels(on)
-              sceneRef.current?.labels(on)
-            }}
-          />
-          <Label htmlFor="body-labels">Подписи участков</Label>
-        </div>
-        <div className="flex items-center gap-2">
-          <Switch
             id="body-quality"
             checked={quality}
             onCheckedChange={(on) => {
@@ -145,7 +146,7 @@ export function BodyShopStage() {
         ref={hostRef}
         role="group"
         aria-roledescription="3D-сцена"
-        aria-label="Цех «Системы кузова» в 3D: сварочные линии с роботами"
+        aria-label="Цех «Системы кузова» в 3D: сварочные линии с роботами. W, A, S, D или стрелки — лететь, Q и E — вниз и вверх, Shift — быстрее"
         tabIndex={0}
         onFocus={(e) => e.target === e.currentTarget && sceneRef.current?.wheelZoom(true)}
         onBlur={(e) => e.target === e.currentTarget && sceneRef.current?.wheelZoom(full)}

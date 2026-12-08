@@ -4,6 +4,7 @@
  * plant3d/instancer.ts сводит тысячи деталей в пару десятков вызовов отрисовки.
  */
 import * as THREE from "three"
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js"
 
 export type Kind = "paint" | "metal" | "matte" | "rubber" | "glow" | "add" | "wire" | "hazard" | "clad" | "door"
 type V3 = [number, number, number]
@@ -27,6 +28,11 @@ export function createKit() {
     sphere: new THREE.SphereGeometry(0.5, 16, 10),
     dome: new THREE.SphereGeometry(0.5, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2),
     plane: new THREE.PlaneGeometry(1, 1),
+    /** Скруглённый куб: корпуса роботов, шкафы, кабины — без «картонных» рёбер. */
+    rbox: new RoundedBoxGeometry(1, 1, 1, 3, 0.14),
+    /** Капсула: руки, ноги и туловища людей, кабели. */
+    capsule: new THREE.CapsuleGeometry(0.5, 1, 4, 12),
+    cone: new THREE.CylinderGeometry(0.31, 0.5, 1, 20),
   }
 
   /* сетка ограждения: тонкая проволока ячейкой ~5 см на панели — полупрозрачная, без муара издалека */
@@ -111,7 +117,7 @@ export function createKit() {
         m = new THREE.MeshBasicMaterial({ color: c, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })
         break
       case "wire":
-        m = new THREE.MeshStandardMaterial({ color: c, map: wire, transparent: true, side: THREE.DoubleSide, depthWrite: false, roughness: 0.6, metalness: 0.3 })
+        m = new THREE.MeshStandardMaterial({ color: c, map: wire, transparent: true, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false, roughness: 0.6, metalness: 0.3 })
         break
       case "hazard":
         m = new THREE.MeshStandardMaterial({ color: c, map: hazard, roughness: 0.6, metalness: 0.1 })
@@ -146,6 +152,13 @@ export function createKit() {
     const rot: V3 | undefined = axis === "x" ? [0, 0, Math.PI / 2] : axis === "z" ? [Math.PI / 2, 0, 0] : undefined
     return mesh(p, low ? geo.cyl8 : geo.cyl, kind, color, [r * 2, h, r * 2], pos, rot)
   }
+  /** Скруглённый куб по центру и стоящий на y. */
+  const rbox = (p: THREE.Object3D, kind: Kind, color: string, size: V3, pos: V3, rotY = 0) => mesh(p, geo.rbox, kind, color, size, pos, rotY ? [0, rotY, 0] : undefined)
+  const rput = (p: THREE.Object3D, kind: Kind, color: string, size: V3, pos: V3, rotY = 0) => rbox(p, kind, color, size, [pos[0], pos[1] + size[1] / 2, pos[2]], rotY)
+  /** Капсула радиуса r и общей длины len, ось по y, центр в pos. */
+  const capsule = (p: THREE.Object3D, kind: Kind, color: string, r: number, len: number, pos: V3) => mesh(p, geo.capsule, kind, color, [r * 2, len / 2, r * 2], pos)
+  /** Сужающийся цилиндр (низ шире): звенья роботов. */
+  const cone = (p: THREE.Object3D, kind: Kind, color: string, r: number, h: number, pos: V3) => mesh(p, geo.cone, kind, color, [r * 2, h, r * 2], pos)
   const ball = (p: THREE.Object3D, kind: Kind, color: string, r: number, pos: V3) => mesh(p, geo.sphere, kind, color, [r * 2, r * 2, r * 2], pos)
   const dome = (p: THREE.Object3D, kind: Kind, color: string, r: number, pos: V3) => mesh(p, geo.dome, kind, color, [r * 2, r * 2, r * 2], pos)
   /** Вертикальная плоскость шириной w и высотой h, повёрнутая на rotY. */
@@ -175,6 +188,10 @@ export function createKit() {
   return {
     box,
     put,
+    rbox,
+    rput,
+    capsule,
+    cone,
     cyl,
     ball,
     dome,

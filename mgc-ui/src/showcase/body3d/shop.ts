@@ -44,29 +44,45 @@ const HOME: Pose = { yaw: 0, a: 0.05, e: 0.55 }
 
 function robot(k: Kit, parent: THREE.Object3D, flashParent: THREE.Object3D, pos: V3, face: number, seed: number): Robot {
   const base = k.group(parent, pos, face)
-  k.put(base, "paint", DARK, [1.0, 0.28, 1.0], [0, 0, 0])
-  k.put(base, "paint", YELLOW, [1.06, 0.04, 1.06], [0, 0.28, 0])
-  k.cyl(base, "paint", "#c55a0e", 0.42, 0.26, [0, 0.45, 0])
-  const j1 = k.group(base, [0, 0.58, 0])
-  k.put(j1, "paint", ORANGE, [0.74, 0.42, 0.66], [0.04, 0, 0])
-  k.cyl(j1, "metal", "#5b6168", 0.12, 0.26, [-0.26, 0.3, 0.3], "z")
-  k.box(j1, "rubber", "#16181b", [0.12, 0.12, 0.5], [-0.32, 0.2, -0.05])
-  const j2 = k.group(j1, [0.16, 0.5, 0])
-  k.cyl(j2, "paint", ORANGE, 0.21, 0.56, [0, 0, 0], "z")
-  k.box(j2, "paint", ORANGE, [0.26, 1.22, 0.3], [0, 0.62, 0.04])
-  k.cyl(j2, "metal", "#5b6168", 0.14, 0.18, [0, 0, -0.34], "z")
-  k.beam(j2, "rubber", "#141518", [-0.16, 0.1, 0.18], [-0.16, 1.1, 0.18], 0.06)
+  // постамент: плита с анкерами, «зебра» по краю, фланец
+  k.rput(base, "paint", DARK, [1.05, 0.3, 1.05], [0, 0, 0])
+  k.put(base, "hazard", "#ffffff", [1.08, 0.06, 1.08], [0, 0.3, 0])
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) k.cyl(base, "metal", "#9aa1a8", 0.04, 0.05, [sx * 0.42, 0.38, sz * 0.42], "y", true)
+  k.cyl(base, "metal", "#55595e", 0.4, 0.08, [0, 0.4, 0])
+  k.cone(base, "paint", ORANGE, 0.36, 0.2, [0, 0.52, 0])
+  const j1 = k.group(base, [0, 0.62, 0])
+  // поворотная колонна
+  k.cyl(j1, "paint", ORANGE, 0.34, 0.14, [0, 0.07, 0])
+  k.rput(j1, "paint", ORANGE, [0.62, 0.5, 0.58], [0.06, 0.08, 0])
+  k.cyl(j1, "metal", "#3f4348", 0.13, 0.28, [-0.25, 0.4, 0.28], "z")
+  k.cyl(j1, "metal", "#8d939a", 0.135, 0.04, [-0.25, 0.4, 0.43], "z")
+  k.cyl(j1, "metal", "#3f4348", 0.11, 0.26, [-0.22, 0.24, -0.3], "z")
+  const j2 = k.group(j1, [0.16, 0.56, 0])
+  // плечо: ступица, звено, мотор и пружинный балансир
+  k.cyl(j2, "paint", ORANGE, 0.22, 0.6, [0, 0, 0], "z")
+  k.cyl(j2, "metal", "#8d939a", 0.12, 0.62, [0, 0, 0], "z")
+  k.rbox(j2, "paint", ORANGE, [0.3, 1.2, 0.3], [0, 0.62, 0.02])
+  k.cyl(j2, "metal", "#3f4348", 0.14, 0.2, [0, 0, -0.38], "z")
+  k.cyl(j2, "paint", "#d5d8db", 0.06, 0.75, [-0.22, 0.42, 0.22])
+  k.capsule(j2, "rubber", "#141518", 0.05, 1.15, [-0.18, 0.62, -0.2])
   const j3 = k.group(j2, [0, 1.24, 0])
-  k.cyl(j3, "paint", ORANGE, 0.18, 0.46, [0, 0, 0], "z")
-  k.box(j3, "paint", ORANGE, [1.12, 0.22, 0.24], [0.6, 0.08, 0])
-  k.box(j3, "paint", DARK, [0.3, 0.3, 0.3], [-0.24, 0.06, 0])
-  k.cyl(j3, "metal", "#5b6168", 0.1, 0.24, [-0.42, 0.06, 0], "x")
-  const j5 = k.group(j3, [1.2, 0.08, 0])
-  k.cyl(j5, "paint", DARK, 0.09, 0.24, [0, 0, 0], "z")
-  k.cyl(j5, "metal", "#2b2d30", 0.05, 0.36, [0.08, -0.18, 0])
-  k.box(j5, "metal", "#c9a46a", [0.08, 0.16, 0.08], [0.08, -0.4, 0])
+  // предплечье: ступица локтя, кожух мотора-противовеса, звено, кабель
+  k.cyl(j3, "paint", ORANGE, 0.19, 0.48, [0, 0, 0], "z")
+  k.cyl(j3, "metal", "#8d939a", 0.1, 0.5, [0, 0, 0], "z")
+  k.rbox(j3, "paint", ORANGE, [0.38, 0.32, 0.3], [0.12, 0.08, 0])
+  k.cyl(j3, "paint", ORANGE, 0.12, 0.95, [0.72, 0.1, 0], "x")
+  k.rbox(j3, "paint", DARK, [0.3, 0.3, 0.28], [-0.26, 0.06, 0])
+  k.cyl(j3, "metal", "#3f4348", 0.1, 0.22, [-0.48, 0.06, 0], "x")
+  k.capsule(j3, "rubber", "#141518", 0.045, 1.0, [0.55, 0.27, 0.06]).rotation.z = Math.PI / 2
+  const j5 = k.group(j3, [1.22, 0.1, 0])
+  // кисть и сварочные клещи / горелка
+  k.cyl(j5, "paint", ORANGE, 0.1, 0.24, [0, 0, 0], "z")
+  k.cyl(j5, "metal", "#2b2d30", 0.06, 0.12, [0.06, -0.08, 0])
+  k.rbox(j5, "metal", "#4a4e54", [0.18, 0.16, 0.14], [0.08, -0.2, 0])
+  k.cyl(j5, "metal", "#2b2d30", 0.035, 0.34, [0.08, -0.42, 0])
+  k.cyl(j5, "metal", "#c9a46a", 0.03, 0.08, [0.08, -0.62, 0])
   const tip = new THREE.Object3D()
-  tip.position.set(0.08, -0.5, 0)
+  tip.position.set(0.08, -0.68, 0)
   j5.add(tip)
   const flash = k.ball(flashParent, "add", "#bcd8ff", 0.16, [0, -50, 0]) as Robot["flash"]
   const r = (n: number) => hash(seed * 13.7 + n)
@@ -353,6 +369,48 @@ function hall(k: Kit, p: THREE.Object3D) {
   k.cyl(p, "paint", "#c9ced3", 0.09, x1 - x0 - 2, [0, 6.35, z0 + 0.55], "x", true)
 }
 
+/**
+ * Передняя стена и перекрытие. Стена — над цоколем (цоколь стоит всегда): её прячут, когда камера перед цехом,
+ * иначе она закрыла бы всё. Фермы с фонарями — когда камера внутри, под крышей; сверху они мешали бы смотреть.
+ */
+export function buildEnvelope(k: Kit, statics: THREE.Object3D, front: THREE.Object3D, roof: THREE.Object3D) {
+  const { x0, x1, z1, h } = HALL
+  const bay = 10
+  for (let x = x0; x < x1; x += bay) {
+    const cx = x + bay / 2
+    k.put(statics, "paint", "#7d8389", [bay, 1.4, 0.24], [cx, 0, z1])
+    k.put(statics, "hazard", "#ffffff", [0.56, 1.5, 0.56], [x, 0, z1 - 0.4])
+    k.put(front, "clad", "#c3c7cb", [bay, h - 1.4, 0.2], [cx, 1.4, z1])
+    k.put(front, "glow", "#9fb4c8", [bay - 1.4, 0.9, 0.05], [cx, h - 2.6, z1 - 0.13])
+    k.put(front, "paint", "#7c8288", [0.5, h - 1.5, 0.5], [x, 1.5, z1 - 0.4])
+  }
+  k.put(front, "paint", "#646a70", [x1 - x0, 0.7, 0.5], [0, h - 1.2, z1 - 0.6])
+  for (const x of [-30, 20]) {
+    k.put(front, "door", "#d5d8dc", [6, 5.2, 0.14], [x, 1.4, z1 - 0.16])
+    k.put(front, "hazard", "#ffffff", [0.3, 5.4, 0.16], [x - 3.15, 1.4, z1 - 0.2])
+    k.put(front, "hazard", "#ffffff", [0.3, 5.4, 0.16], [x + 3.15, 1.4, z1 - 0.2])
+  }
+  // фермы поперёк цеха: пояса, стойки, раскосы; прогоны вдоль; световые фонари
+  for (let z = HALL.z0 + bay; z < z1; z += bay) {
+    k.put(roof, "paint", "#6c7279", [x1 - x0, 0.22, 0.22], [0, h + 0.1, z])
+    k.put(roof, "paint", "#6c7279", [x1 - x0, 0.22, 0.22], [0, h + 1.9, z])
+    for (let x = x0; x < x1; x += 2.5) {
+      k.put(roof, "paint", "#7a8087", [0.1, 1.8, 0.1], [x, h + 0.2, z])
+      k.beam(roof, "paint", "#7a8087", [x, h + 0.2, z], [x + 2.5, h + 1.9, z], 0.09)
+    }
+  }
+  for (let x = x0 + 5; x < x1; x += 10) k.put(roof, "paint", "#5f656b", [0.18, 0.25, HALL.z1 - HALL.z0], [x, h + 2.1, (HALL.z0 + z1) / 2])
+  for (let x = x0 + 15; x < x1; x += 30)
+    for (let z = HALL.z0 + 5; z < z1; z += 10) k.put(roof, "glow", "#cfe0f0", [4, 0.05, 2.4], [x, h + 2.4, z])
+  // подвесные светильники над линиями
+  for (const x of [-38, -6, 22, 47])
+    for (let z = -26; z <= 18; z += 7) {
+      k.cyl(roof, "metal", "#2d3034", 0.015, 2.0, [x, h - 0.2, z], "y", true)
+      k.cone(roof, "paint", "#3a3e44", 0.38, 0.28, [x, h - 1.3, z])
+      k.cyl(roof, "glow", "#fff3dc", 0.3, 0.02, [x, h - 1.45, z])
+    }
+}
+
 /* ───────────── линии ───────────── */
 
 type LineDef = {
@@ -515,28 +573,78 @@ function animateCells(cells: Cell[], t: number) {
 
 /* ───────────── люди и AGV ───────────── */
 
-type Person = { g: THREE.Group; legs: THREE.Group[]; arms: THREE.Group[]; path: [number, number][] | null; speed: number; offset: number }
+type Limb = { root: THREE.Group; mid: THREE.Group }
+type Job = "work" | "walk" | "fetch" | "tablet" | "run"
+type Person = {
+  g: THREE.Group
+  hips: THREE.Group
+  chest: THREE.Group
+  head: THREE.Group
+  legs: Limb[]
+  arms: Limb[]
+  item: THREE.Object3D | null
+  job: Job
+  path: [number, number][] | null
+  home: { x: number; z: number; rot: number }
+  speed: number
+  offset: number
+}
 
-function person(k: Kit, p: THREE.Object3D, x: number, z: number, rot: number, suit: string, path: [number, number][] | null = null, offset = 0): Person {
+const SKIN = ["#d8a988", "#c99572", "#e2b896", "#b9805d"]
+
+/** Человек с суставами: таз → корпус → голова; плечо → локоть; бедро → колено. Лицом по +z. */
+function person(k: Kit, p: THREE.Object3D, x: number, z: number, rot: number, suit: string, job: Job, path: [number, number][] | null = null, offset = 0): Person {
+  const n = Math.floor(hash(offset * 7.1 + x) * 4)
   const g = k.group(p, [x, 0, z], rot)
-  const legs = [-1, 1].map((s) => {
-    const l = k.group(g, [s * 0.1, 0.85, 0])
-    k.box(l, "matte", "#2a3442", [0.13, 0.8, 0.15], [0, -0.42, 0])
-    k.box(l, "matte", "#1a1a1a", [0.14, 0.08, 0.26], [0, -0.82, 0.05])
-    return l
+  const hips = k.group(g, [0, 0.93, 0])
+  k.rbox(hips, "matte", "#28303b", [0.36, 0.2, 0.22], [0, 0, 0])
+  const legs = [-1, 1].map((sx): Limb => {
+    const root = k.group(hips, [sx * 0.1, -0.04, 0])
+    k.capsule(root, "matte", "#2a3442", 0.075, 0.48, [0, -0.22, 0])
+    const mid = k.group(root, [0, -0.45, 0])
+    k.capsule(mid, "matte", "#2a3442", 0.065, 0.46, [0, -0.2, 0])
+    k.rput(mid, "rubber", "#1a1a1a", [0.13, 0.09, 0.27], [0, -0.48, 0.04])
+    return { root, mid }
   })
-  k.box(g, "matte", suit, [0.42, 0.6, 0.24], [0, 1.16, 0])
-  k.box(g, "matte", "#d7ff3a", [0.44, 0.08, 0.26], [0, 1.2, 0])
-  k.box(g, "matte", "#d7ff3a", [0.44, 0.08, 0.26], [0, 1.0, 0])
-  const arms = [-1, 1].map((s) => {
-    const a = k.group(g, [s * 0.27, 1.42, 0])
-    k.box(a, "matte", suit, [0.11, 0.6, 0.12], [0, -0.3, 0])
-    k.box(a, "matte", "#3b3b3b", [0.1, 0.1, 0.1], [0, -0.63, 0])
-    return a
+  const chest = k.group(hips, [0, 0.08, 0])
+  k.capsule(chest, "matte", suit, 0.17, 0.62, [0, 0.27, 0])
+  k.rbox(chest, "matte", "#d7ff3a", [0.37, 0.07, 0.3], [0, 0.22, 0])
+  k.rbox(chest, "matte", "#d7ff3a", [0.37, 0.07, 0.3], [0, 0.38, 0])
+  k.box(chest, "glow", "#f4f4f4", [0.3, 0.025, 0.02], [0, 0.3, 0.155])
+  const head = k.group(chest, [0, 0.62, 0])
+  k.capsule(head, "matte", SKIN[n], 0.05, 0.12, [0, 0.02, 0])
+  k.ball(head, "matte", SKIN[n], 0.11, [0, 0.15, 0.01])
+  if (job === "run") {
+    // рыжая: пышные волосы, чёлка и хвост
+    const HAIR = "#d4561c"
+    k.dome(head, "matte", HAIR, 0.128, [0, 0.16, -0.01])
+    k.ball(head, "matte", HAIR, 0.1, [0, 0.13, -0.06])
+    k.box(head, "matte", HAIR, [0.2, 0.04, 0.06], [0, 0.24, 0.08])
+    const tail = k.group(head, [0, 0.2, -0.12])
+    k.capsule(tail, "matte", "#c54a14", 0.055, 0.3, [0, -0.12, -0.03])
+    k.ball(head, "matte", "#e8531f", 0.03, [0, 0.21, -0.11])
+  } else {
+    const helmet = job === "tablet" ? "#f4f4f4" : suit === "#2d4f8f" ? "#f2c200" : "#e8531f"
+    k.dome(head, "paint", helmet, 0.135, [0, 0.18, 0])
+    k.cyl(head, "paint", helmet, 0.14, 0.015, [0, 0.18, 0.03])
+  }
+  k.box(head, "matte", "#1d2228", [0.16, 0.04, 0.02], [0, 0.17, 0.1])
+  const arms = [-1, 1].map((sx): Limb => {
+    const root = k.group(chest, [sx * 0.23, 0.5, 0])
+    k.capsule(root, "matte", suit, 0.06, 0.34, [0, -0.15, 0])
+    const mid = k.group(root, [0, -0.3, 0])
+    k.capsule(mid, "matte", suit, 0.052, 0.3, [0, -0.13, 0])
+    k.rbox(mid, "matte", "#2f3237", [0.09, 0.1, 0.07], [0, -0.3, 0])
+    return { root, mid }
   })
-  k.ball(g, "matte", "#d8a988", 0.12, [0, 1.6, 0])
-  k.dome(g, "paint", suit === "#2d4f8f" ? "#f4f4f4" : "#f2c200", 0.14, [0, 1.65, 0])
-  return { g, legs, arms, path, speed: 1.1, offset }
+  let item: THREE.Object3D | null = null
+  if (job === "tablet") item = k.rbox(arms[1].mid, "paint", "#1d2025", [0.2, 0.02, 0.28], [-0.08, -0.32, 0.08])
+  if (job === "fetch") {
+    item = k.group(chest, [0, 0.12, 0.34])
+    k.put(item, "metal", RAW, [0.55, 0.08, 0.35], [0, 0, 0])
+    k.put(item, "metal", "#949ca5", [0.4, 0.12, 0.06], [0, 0.08, 0.1])
+  }
+  return { g, hips, chest, head, legs, arms, item, job, path, home: { x, z, rot }, speed: 1.15 + hash(offset) * 0.3, offset }
 }
 
 function pathLength(path: [number, number][]) {
@@ -544,7 +652,7 @@ function pathLength(path: [number, number][]) {
   for (let i = 0; i < path.length - 1; i++) s += Math.hypot(path[i + 1][0] - path[i][0], path[i + 1][1] - path[i][1])
   return s
 }
-/** Точка и направление на замкнутой ломаной по пройденному расстоянию. */
+/** Точка и направление на ломаной по пройденному расстоянию (для замкнутой — по кругу). */
 function along(path: [number, number][], d: number) {
   const L = pathLength(path)
   let r = ((d % L) + L) % L
@@ -558,29 +666,167 @@ function along(path: [number, number][], d: number) {
   return { x: path[0][0], z: path[0][1], rot: 0 }
 }
 
+/** Шаг: фаза ph по длине пройденного; amp 0…1 — разгон и остановка. */
+function gait(pp: Person, ph: number, amp: number, carry: boolean) {
+  pp.legs.forEach((l, i) => {
+    const s = Math.sin(ph + i * Math.PI)
+    l.root.rotation.x = -s * 0.42 * amp
+    l.mid.rotation.x = Math.max(0, Math.cos(ph + i * Math.PI)) * 0.75 * amp
+  })
+  pp.hips.position.y = 0.93 + Math.abs(Math.cos(ph)) * 0.035 * amp - 0.02 * amp
+  pp.chest.rotation.y = Math.sin(ph) * 0.12 * amp
+  pp.chest.rotation.x = 0.06 * amp
+  pp.arms.forEach((a, i) => {
+    if (carry) {
+      a.root.rotation.x = -0.75
+      a.mid.rotation.x = -0.85
+      a.root.rotation.z = (i ? -1 : 1) * 0.12
+      return
+    }
+    a.root.rotation.x = Math.sin(ph + i * Math.PI) * 0.45 * amp
+    a.mid.rotation.x = -0.25 - Math.max(0, Math.sin(ph + i * Math.PI)) * 0.35 * amp
+    a.root.rotation.z = (i ? -1 : 1) * 0.06
+  })
+}
+
+function rest(pp: Person) {
+  for (const l of pp.legs) l.root.rotation.x = l.mid.rotation.x = 0
+  pp.hips.position.y = 0.93
+  pp.hips.rotation.x = 0
+  pp.chest.rotation.set(0, 0, 0)
+}
+
+/** Бегунья: 7 с бежит по кругу цеха, потом подпрыгивает, вскинув руки, и кричит «ВАУ!». */
+const RUN = 7
+const WOW = 1.6
+const RUN_SPEED = 3.3
+function runAt(pp: Person, t: number) {
+  const cycle = RUN + WOW
+  const n = Math.floor(t / cycle)
+  const f = t - n * cycle
+  const running = f < RUN
+  const d = (n * RUN + Math.min(f, RUN)) * RUN_SPEED
+  const at = along(pp.path!, d)
+  pp.g.position.set(at.x, 0, at.z)
+  pp.g.rotation.y = at.rot
+  rest(pp)
+  if (running) {
+    const ph = d * 2.1
+    pp.legs.forEach((l, i) => {
+      const s = Math.sin(ph + i * Math.PI)
+      l.root.rotation.x = -s * 0.8
+      l.mid.rotation.x = Math.max(0, Math.cos(ph + i * Math.PI)) * 1.4 + 0.2
+    })
+    pp.hips.position.y = 0.95 + Math.abs(Math.sin(ph)) * 0.09
+    pp.chest.rotation.x = 0.22
+    pp.chest.rotation.y = Math.sin(ph) * 0.2
+    pp.arms.forEach((a, i) => {
+      a.root.rotation.x = Math.sin(ph + i * Math.PI) * 0.9
+      a.mid.rotation.x = -1.4
+      a.root.rotation.z = (i ? -1 : 1) * 0.1
+    })
+    pp.head.rotation.set(-0.1, 0, 0)
+    return false
+  }
+  // прыжок с руками вверх
+  const u = (f - RUN) / WOW
+  const jump = Math.max(0, Math.sin(u * Math.PI * 2)) * (u < 0.5 ? 1 : 0.6)
+  pp.g.position.y = jump * 0.45
+  pp.hips.position.y = 0.93 - (1 - jump) * 0.08
+  for (const l of pp.legs) {
+    l.root.rotation.x = -0.25 * (1 - jump)
+    l.mid.rotation.x = 0.5 * (1 - jump) + 0.15
+  }
+  pp.arms.forEach((a, i) => {
+    a.root.rotation.x = -2.7 + Math.sin(u * 30) * 0.12
+    a.root.rotation.z = (i ? -1 : 1) * 0.45
+    a.mid.rotation.x = -0.25
+  })
+  pp.chest.rotation.x = -0.12
+  pp.head.rotation.set(-0.35, Math.sin(u * 9) * 0.25, 0)
+  return true
+}
+
 function animatePerson(pp: Person, t: number) {
-  if (pp.path) {
-    // идёт, на концах маршрута — короткая остановка
-    const L = pathLength(pp.path)
-    const cycle = L / pp.speed + 4
-    const f = ((t + pp.offset) % cycle) - 2
-    const d = clamp(f * pp.speed, 0, L)
-    const at = along(pp.path, Math.min(d, L - 0.001))
-    pp.g.position.set(at.x, 0, at.z)
-    const walking = f > 0 && f * pp.speed < L
-    if (walking) pp.g.rotation.y = at.rot
-    const sw = walking ? Math.sin(t * 7 + pp.offset) * 0.5 : 0
-    pp.legs[0].rotation.x = sw
-    pp.legs[1].rotation.x = -sw
-    pp.arms[0].rotation.x = -sw * 0.8
-    pp.arms[1].rotation.x = sw * 0.8
+  const tt = t + pp.offset
+  const look = Math.sin(tt * 0.37) * Math.sin(tt * 0.23 + 1)
+  pp.head.rotation.y = look * 0.7
+  pp.head.rotation.x = 0
+  if (pp.job === "work") {
+    // у поста: тянется к детали то одной, то другой рукой, наклоняется, переминается
+    rest(pp)
+    const w = Math.sin(tt * 1.3)
+    const reach = 0.5 + 0.5 * Math.sin(tt * 0.9)
+    pp.chest.rotation.x = 0.18 + reach * 0.22
+    pp.hips.rotation.x = reach * 0.05
+    pp.arms[0].root.rotation.x = -0.9 - reach * 0.5 + w * 0.15
+    pp.arms[0].mid.rotation.x = -0.9 + reach * 0.5
+    pp.arms[1].root.rotation.x = -0.7 - (1 - reach) * 0.4 - w * 0.15
+    pp.arms[1].mid.rotation.x = -1.1 + (1 - reach) * 0.4
+    pp.arms[0].root.rotation.z = 0.1
+    pp.arms[1].root.rotation.z = -0.1
+    pp.head.rotation.x = 0.35 + reach * 0.1
+    pp.head.rotation.y = look * 0.25
+    pp.legs[0].mid.rotation.x = Math.max(0, Math.sin(tt * 0.5)) * 0.12
+    pp.g.position.x = pp.home.x + Math.sin(tt * 0.5) * 0.04
     return
   }
-  // работает у поста: руки вперёд, лёгкое покачивание
-  const w = Math.sin(t * 1.7 + pp.offset)
-  pp.arms[0].rotation.x = -1.0 + w * 0.25
-  pp.arms[1].rotation.x = -0.9 - w * 0.2
-  pp.g.rotation.z = w * 0.02
+  if (pp.job === "tablet") {
+    // мастер: смотрит в планшет, поднимает взгляд на линию, иногда делает пару шагов
+    const step = Math.max(0, Math.sin(tt * 0.18))
+    const walk = step > 0.92
+    rest(pp)
+    pp.arms[1].root.rotation.x = -0.55
+    pp.arms[1].mid.rotation.x = -1.1
+    pp.arms[0].root.rotation.x = walk ? 0 : -0.45
+    pp.arms[0].mid.rotation.x = walk ? -0.2 : -1.2
+    pp.arms[0].root.rotation.z = 0.35
+    const reading = Math.sin(tt * 0.6) > -0.3
+    pp.head.rotation.x = reading ? 0.55 : 0
+    pp.head.rotation.y = reading ? 0 : look * 0.9
+    pp.g.rotation.y = pp.home.rot + Math.sin(tt * 0.18) * 0.5
+    if (walk) gait(pp, tt * 6, (step - 0.92) / 0.08, false)
+    return
+  }
+  // ходит по маршруту туда и обратно: на концах — берёт или кладёт деталь (наклон), в пути — несёт
+  const path = pp.path!
+  const L = pathLength(path)
+  const go = L / pp.speed
+  const stop = 2.6
+  const cycle = 2 * (go + stop)
+  const f = ((tt % cycle) + cycle) % cycle
+  const back = f >= go + stop
+  const g = back ? f - go - stop : f
+  const moving = g < go
+  const d = moving ? g * pp.speed : L
+  const pts = back ? [...path].reverse() : path
+  const at = along(pts, Math.min(d, L - 0.0001))
+  pp.g.position.set(at.x, 0, at.z)
+  pp.g.rotation.y = at.rot
+  // туда (от тары к посту) — с деталью, на посту кладёт; обратно — пустой, у тары берёт новую
+  const half = !moving && (g - go) / stop >= 0.5
+  const carrying = pp.job === "fetch" && (back ? half : moving || !half)
+  if (pp.item) pp.item.visible = carrying
+  if (moving) {
+    const amp = clamp(g / 0.5) * clamp((go - g) / 0.5)
+    gait(pp, d * 3.2, Math.max(0.15, amp), carrying)
+    return
+  }
+  // наклон к стеллажу
+  rest(pp)
+  const u = (g - go) / stop
+  const bend = Math.sin(u * Math.PI)
+  pp.chest.rotation.x = bend * 0.75
+  pp.hips.position.y = 0.93 - bend * 0.12
+  for (const l of pp.legs) {
+    l.root.rotation.x = -bend * 0.35
+    l.mid.rotation.x = bend * 0.6
+  }
+  for (const a of pp.arms) {
+    a.root.rotation.x = -0.3 - bend * 0.6
+    a.mid.rotation.x = -0.3
+  }
+  pp.head.rotation.x = bend * 0.3
 }
 
 type Agv = { g: THREE.Group; path: [number, number][]; offset: number; beacon: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> }
@@ -599,8 +845,8 @@ function agv(k: Kit, p: THREE.Object3D, path: [number, number][], offset: number
 /* ───────────── сборка цеха ───────────── */
 
 export type Shop = {
-  /** Подписи участков: где над цехом висит каждая. */
-  anchors: { name: string; at: THREE.Vector3 }[]
+  /** Бегунья: голова — над ней облачко «ВАУ!»; shouting — кричит ли сейчас. */
+  wow: { head: THREE.Object3D; shouting: () => boolean }
   robots: Robot[]
   animate: (t: number) => void
 }
@@ -660,33 +906,48 @@ export function buildShop(k: Kit, statics: THREE.Object3D, dynamics: THREE.Objec
   }
 
   /* люди и AGV */
+  const BLUE_SUIT = "#2d4f8f"
+  const GREY_SUIT = "#3a3f46"
   const people: Person[] = [
-    person(k, dynamics, -40.4, -12, Math.PI / 2, "#2d4f8f", null, 0),
-    person(k, dynamics, -35.4, 3, -Math.PI / 2, "#3a3f46", null, 1.3),
-    person(k, dynamics, -8.4, -17.8, Math.PI / 2, "#2d4f8f", null, 2.1),
-    person(k, dynamics, 24.4, -15.6, -Math.PI / 2, "#3a3f46", null, 0.7),
-    person(k, dynamics, 41.6, -9.2, Math.PI / 2, "#2d4f8f", null, 3.2),
-    person(k, dynamics, 41.6, 2.6, Math.PI / 2, "#3a3f46", null, 1.9),
-    person(k, dynamics, 0, 0, 0, "#2d4f8f", [[-23.6, 23], [-23.6, -14], [-19.2, -14]], 0),
-    person(k, dynamics, 0, 0, 0, "#3a3f46", [[34.2, -28], [34.2, 18], [30, 23]], 7),
-    person(k, dynamics, 0, 0, 0, "#2d4f8f", [[-52, 25.5], [-12, 25.5]], 12),
+    // у постов загрузки
+    person(k, dynamics, -40.6, -12.2, Math.PI / 2, BLUE_SUIT, "work", null, 0),
+    person(k, dynamics, -35.5, 3, -Math.PI / 2, GREY_SUIT, "work", null, 1.3),
+    person(k, dynamics, -8.5, -17.6, Math.PI / 2, BLUE_SUIT, "work", null, 2.1),
+    person(k, dynamics, -3.5, 10.6, -Math.PI / 2, GREY_SUIT, "work", null, 5.2),
+    person(k, dynamics, 24.5, -15.4, -Math.PI / 2, GREY_SUIT, "work", null, 0.7),
+    person(k, dynamics, 19.5, 6.8, Math.PI / 2, BLUE_SUIT, "work", null, 3.9),
+    person(k, dynamics, 41.6, -9.2, Math.PI / 2, BLUE_SUIT, "work", null, 3.2),
+    person(k, dynamics, 41.6, 2.6, Math.PI / 2, GREY_SUIT, "work", null, 1.9),
+    person(k, dynamics, 41.6, -20.7, Math.PI / 2, BLUE_SUIT, "work", null, 4.4),
+    // подносят детали от тары к постам
+    person(k, dynamics, 0, 0, 0, BLUE_SUIT, "fetch", [[-43.2, -3], [-41.6, -3], [-41.6, -7.6]], 0.5),
+    person(k, dynamics, 0, 0, 0, GREY_SUIT, "fetch", [[-14, -6.2], [-11.2, -6.2], [-9.6, -8]], 3),
+    person(k, dynamics, 0, 0, 0, BLUE_SUIT, "fetch", [[17.3, 1.5], [19.2, 1.5], [19.4, -1.6]], 6),
+    person(k, dynamics, 0, 0, 0, GREY_SUIT, "fetch", [[52.4, -5], [49, -5], [45.3, -8.6]], 1.7),
+    // мастера с планшетами и проходящие по цеху
+    person(k, dynamics, -26.5, 22, Math.PI * 0.85, "#4a5562", "tablet", null, 2.4),
+    person(k, dynamics, 11, -4, -Math.PI / 2, "#4a5562", "tablet", null, 6.6),
+    person(k, dynamics, 0, 0, 0, BLUE_SUIT, "walk", [[-23.6, 23], [-23.6, -14], [-19.2, -14]], 0),
+    person(k, dynamics, 0, 0, 0, GREY_SUIT, "walk", [[34.2, -28], [34.2, 18], [30, 23]], 7),
+    person(k, dynamics, 0, 0, 0, BLUE_SUIT, "walk", [[-52, 25.5], [-12, 25.5]], 12),
+    person(k, dynamics, 0, 0, 0, GREY_SUIT, "walk", [[12, 27.5], [52, 27.5]], 4),
   ]
+  // рыжая бегунья — по большому кругу цеха
+  const runner = person(k, dynamics, 0, 0, 0, "#2f8f7d", "run", [[-53, 29], [57.6, 29], [57.6, -31], [37, -31], [37, 22], [-24.5, 22], [-24.5, -34], [-53, -34], [-53, 29]], 0)
+  let shouting = false
   const loop: [number, number][] = [[-23, 24], [35.5, 24], [35.5, -32.8], [-23, -32.8], [-23, 24]]
   const agvs = [agv(k, dynamics, loop, 0), agv(k, dynamics, loop, 60)]
 
-  const anchors = [
-    ...LINES.map((l) => ({ name: l.name, at: new THREE.Vector3(l.x, 7.5, l.z0 + 2) })),
-    { name: "Ячейки · мелкие узлы", at: new THREE.Vector3(47, 6.5, -26) },
-  ]
   const robots = [...lines.flatMap((l) => l.robots), ...cells.map((c) => c.robot)]
 
   return {
-    anchors,
+    wow: { head: runner.head, shouting: () => shouting },
     robots,
     animate(t) {
       for (const l of lines) animateLine(l, t)
       animateCells(cells, t)
       for (const p of people) animatePerson(p, t)
+      shouting = runAt(runner, t)
       for (const a of agvs) {
         const L = pathLength(a.path)
         const at = along(a.path, t * 1.4 + a.offset)
