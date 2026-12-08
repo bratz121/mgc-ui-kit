@@ -5,6 +5,7 @@ import { MaximizeIcon, MinimizeIcon, PauseIcon, PlayIcon } from "lucide-react"
 import * as React from "react"
 
 import { Button } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
@@ -30,7 +31,12 @@ export function BodyShopStage() {
   const [view, setView] = React.useState("overview")
   const [playing, setPlaying] = React.useState(true)
   const [quality, setQuality] = React.useState(true)
-  const [full, setFull] = React.useState(false)
+  /** Пользователь сам переключал качество — тогда его выбор важнее умолчания сцены (на телефоне оно выключено). */
+  const qualityTouched = React.useRef(false)
+  const [native, setNative] = React.useState(false)
+  /** Запасной «на весь экран» — сцена на всё окно: iPhone и часть встроенных браузеров не дают Fullscreen API. */
+  const [pseudo, setPseudo] = React.useState(false)
+  const full = native || pseudo
   /** Сцену строим, только когда до неё долистали: при открытии страницы ничего тяжёлого. */
   const [near, setNear] = React.useState(false)
   const [reduced, setReduced] = React.useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches)
@@ -45,7 +51,8 @@ export function BodyShopStage() {
   const applyState = React.useEffectEvent((s: BodyShop) => {
     s.reducedMotion(reduced)
     s.play(playing)
-    s.quality(quality)
+    if (qualityTouched.current) s.quality(quality)
+    else setQuality(s.highQuality)
     if (view !== "overview") s.view(view)
     s.wheelZoom(document.activeElement === hostRef.current || full)
   })
@@ -65,7 +72,7 @@ export function BodyShopStage() {
     let scene: BodyShop | null = null
     setStatus("loading")
     import("@/showcase/body3d/scene")
-      .then(({ createBodyShop }) => createBodyShop({ host, base: BASE }))
+      .then(({ createBodyShop }) => createBodyShop({ host, base: BASE, onSafe: () => alive && setQuality(false) }))
       .then((s) => {
         if (!alive) return s.dispose()
         scene = s
@@ -86,12 +93,52 @@ export function BodyShopStage() {
   React.useEffect(() => {
     const on = () => {
       const isFull = document.fullscreenElement === hostRef.current
-      setFull(isFull)
+      setNative(isFull)
       sceneRef.current?.wheelZoom(isFull || document.activeElement === hostRef.current)
     }
     document.addEventListener("fullscreenchange", on)
     return () => document.removeEventListener("fullscreenchange", on)
   }, [])
+
+  /* запасной режим: Esc сворачивает, страница под сценой не прокручивается */
+  React.useEffect(() => {
+    if (!pseudo) return
+    const host = hostRef.current
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setPseudo(false)
+    const overflow = document.body.style.overflow
+    document.body.style.overflow = "hidden"
+    // разделы витрины с content-visibility: auto становятся опорой для position: fixed — на время снимаем
+    const lifted: HTMLElement[] = []
+    for (let e = host?.parentElement; e; e = e.parentElement) {
+      const cs = getComputedStyle(e)
+      if (cs.contentVisibility === "auto" || cs.contain !== "none") {
+        e.style.setProperty("content-visibility", "visible")
+        e.style.setProperty("contain", "none")
+        lifted.push(e)
+      }
+    }
+    window.addEventListener("keydown", onKey)
+    sceneRef.current?.wheelZoom(true)
+    return () => {
+      document.body.style.overflow = overflow
+      for (const e of lifted) {
+        e.style.removeProperty("content-visibility")
+        e.style.removeProperty("contain")
+      }
+      window.removeEventListener("keydown", onKey)
+      sceneRef.current?.wheelZoom(document.activeElement === host)
+    }
+  }, [pseudo])
+
+  const toggleFull = () => {
+    if (document.fullscreenElement) return void document.exitFullscreen()
+    if (pseudo) return setPseudo(false)
+    const host = hostRef.current as (HTMLDivElement & { webkitRequestFullscreen?: () => void }) | null
+    if (!host) return
+    if (document.fullscreenEnabled && host.requestFullscreen) host.requestFullscreen().catch(() => setPseudo(true))
+    else if (host.webkitRequestFullscreen) host.webkitRequestFullscreen()
+    else setPseudo(true)
+  }
 
   const go = (id: string) => {
     setView(id)
@@ -125,6 +172,7 @@ export function BodyShopStage() {
             id="body-quality"
             checked={quality}
             onCheckedChange={(on) => {
+              qualityTouched.current = true
               setQuality(on)
               sceneRef.current?.quality(on)
             }}
@@ -135,7 +183,7 @@ export function BodyShopStage() {
           size="sm"
           variant="ghost"
           className="ml-auto"
-          onClick={() => (document.fullscreenElement ? void document.exitFullscreen() : void hostRef.current?.requestFullscreen())}
+          onClick={toggleFull}
         >
           {full ? <MinimizeIcon /> : <MaximizeIcon />}
           {full ? "Свернуть" : "На весь экран"}
@@ -151,8 +199,17 @@ export function BodyShopStage() {
         onFocus={(e) => e.target === e.currentTarget && sceneRef.current?.wheelZoom(true)}
         onBlur={(e) => e.target === e.currentTarget && sceneRef.current?.wheelZoom(full)}
         data-status={status}
-        className="relative aspect-video min-w-0 overflow-hidden rounded-xl bg-[oklch(0.2_0.006_260)] select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&:fullscreen]:rounded-none"
+        className={cn(
+          "relative aspect-video min-w-0 overflow-hidden rounded-xl bg-[oklch(0.2_0.006_260)] select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&:fullscreen]:rounded-none",
+          pseudo && "fixed inset-0 z-50 aspect-auto h-dvh w-screen rounded-none"
+        )}
       >
+        {full && (
+          <Button size="sm" variant="secondary" className="absolute top-3 right-3 z-10" onClick={toggleFull}>
+            <MinimizeIcon />
+            Свернуть
+          </Button>
+        )}
         {status === "loading" && (
           <div role="status" className="absolute inset-0 grid place-items-center text-sm text-white/70">
             Строим цех…

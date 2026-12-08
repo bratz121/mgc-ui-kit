@@ -43,6 +43,8 @@ export type BodyShop = {
   play: (on: boolean) => void
   /** Постобработка: AO, свечение, SMAA. false — простой рендер для слабых машин. */
   quality: (on: boolean) => void
+  /** Включена ли постобработка сейчас (на телефоне по умолчанию нет; самопроверка может её снять). */
+  readonly highQuality: boolean
   wheelZoom: (on: boolean) => void
   reducedMotion: (on: boolean) => void
   dispose: () => void
@@ -107,15 +109,17 @@ function shaftTexture() {
   return new THREE.CanvasTexture(c)
 }
 
-export async function createBodyShop({ host, base }: { host: HTMLElement; base: string }): Promise<BodyShop> {
+export async function createBodyShop({ host, base, onSafe }: { host: HTMLElement; base: string; onSafe?: () => void }): Promise<BodyShop> {
   const tier = deviceTier()
   const lite = tier === "soft"
   // планшет и старый ноутбук — одинаково: без отражений, AO попроще, тени 2048, разрешение 1×
   const weak = tier === "weak" || tier === "mobile"
+  const mobile = tier === "mobile"
   const tv = tier === "tv"
   /** Без видеокарты — не чаще 30 кадров в секунду: процессору нужно время и на страницу. */
   const minFrameMs = lite ? 1000 / 30 : 0
-  const assets = await loadAssets(base, lite)
+  // на телефонах и ТВ — без HDR: часть мобильных видеокарт портит его свёртку, и цех выходит белым
+  const assets = await loadAssets(base, lite || tv || mobile)
   // сглаживание делает SMAA в постобработке: у холста MSAA не нужен
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" })
   renderer.setPixelRatio(lite ? 0.5 : tv ? 0.75 : weak ? 1 : Math.min(window.devicePixelRatio, 1.25))
@@ -164,7 +168,8 @@ export async function createBodyShop({ host, base }: { host: HTMLElement; base: 
     )
   )
   // телевизор и программный WebGL — без постобработки: простой рендер
-  let hq = !lite && !tv
+  // телефон и планшет стартуют без постобработки: «Высокое качество» включают вручную
+  let hq = !lite && !tv && !mobile
   /*
    * Ступени нагрузки (только вниз, по одной и навсегда — без мерцания): 3 — всё; 2 — отражения в трети разрешения и AO «Performance»;
    * 1 — без отражений; 0 — без постобработки. Ступень снижается, если 1,5 с подряд кадр идёт дольше 18 мс.
@@ -470,6 +475,49 @@ export async function createBodyShop({ host, base }: { host: HTMLElement; base: 
     host.dataset.level = String(level)
   }
 
+  /*
+   * Самопроверка первых кадров: если кадр почти белый (так ломаются некоторые мобильные видеокарты на постобработке,
+   * HDR-освещении или тенях), по очереди отключаем это — постобработку, HDR, тени — и проверяем снова.
+   */
+  const SANE_FRAMES = 6
+  let sane = 0
+  let safeStep = 0
+  const px = new Uint8Array(4)
+  function whiteFrame() {
+    const gl = renderer.getContext()
+    renderer.setRenderTarget(null)
+    const W = gl.drawingBufferWidth
+    const H = gl.drawingBufferHeight
+    let bright = 0
+    for (let i = 1; i <= 3; i++)
+      for (let j = 1; j <= 3; j++) {
+        gl.readPixels(Math.floor((W * i) / 4), Math.floor((H * j) / 4), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px)
+        if (px[0] > 236 && px[1] > 236 && px[2] > 236) bright++
+      }
+    return bright >= 7
+  }
+  function checkFrame() {
+    sane++
+    if (sane < 2 || !whiteFrame()) return
+    safeStep++
+    host.dataset.safe = String(safeStep)
+    if (safeStep === 1 && hq) {
+      hq = false
+      applyQuality()
+      onSafe?.()
+    } else if (safeStep <= 2 && scene.environment) {
+      scene.environment = null
+      hemi.intensity = 1.2
+    } else if (renderer.shadowMap.enabled) {
+      renderer.shadowMap.enabled = false
+      scene.traverse((o) => {
+        const m = (o as THREE.Mesh).material as THREE.Material | undefined
+        if (m) m.needsUpdate = true
+      })
+    } else return
+    sane = 0
+  }
+
   function frame(now: number) {
     if (minFrameMs && now - last < minFrameMs - 1) {
       raf = requestAnimationFrame(frame)
@@ -515,6 +563,7 @@ export async function createBodyShop({ host, base }: { host: HTMLElement; base: 
     } else floor.reflect(null, null, 0)
     if (hq) composer.render(dt)
     else renderer.render(scene, camera)
+    if (sane < SANE_FRAMES) checkFrame()
     placeLabels(size.w, size.h)
     // вызовы отрисовки за весь кадр: отражение, сцена и проходы постобработки
     host.dataset.calls = String(renderer.info.render.calls)
@@ -567,6 +616,9 @@ export async function createBodyShop({ host, base }: { host: HTMLElement; base: 
     play(on) {
       playing = on
       wake()
+    },
+    get highQuality() {
+      return hq
     },
     quality(on) {
       hq = on && !lite
