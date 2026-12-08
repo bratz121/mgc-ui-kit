@@ -22,6 +22,9 @@ import {
   ArrowDownIcon,
   ArrowUpIcon,
   CheckIcon,
+  ChevronDownIcon,
+  ChevronsDownUpIcon,
+  ChevronsUpDownIcon as ExpandAllIcon,
   FilterIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -65,12 +68,15 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { formatRange, rangePresets } from "@/components/mgc/date-picker"
 import { ru } from "react-day-picker/locale"
 import type { DateRange } from "react-day-picker"
-import { dataTable } from "@/recipes/data-table"
+import { dataTable, dataTableExpand, dataTableToolbar } from "@/recipes/data-table"
+import { allExpanded, expandIds, toggleId } from "@/components/mgc/logic"
 import { layout } from "@/recipes/layout"
 import {
   cardParts,
@@ -117,6 +123,10 @@ export { runQuery, type TableQuery } from "@/components/mgc/table-core"
  * Серверный режим (rowCount): страницы, сортировку, поиск и фильтры считает сервер — таблица сообщает запрос
  * в onQueryChange, data — текущая страница. Виртуальная прокрутка (virtual): все строки одним списком без страниц,
  * в DOM — только видимые. Поведение обоих режимов — в table-core.ts.
+ *
+ * Раскрытие строки (renderExpanded): сводка записи под строкой — 2–3 блока, только чтение. Раскрывает только шеврон
+ * в первой колонке, клик по строке по-прежнему открывает запись. На телефоне (карточки) — Sheet снизу.
+ * Панель: вкладки статусов (facets с variant: "tabs"), быстрые фильтры (quickFilters), внешние чипы (activeFilters).
  */
 
 declare module "@tanstack/react-table" {
@@ -151,6 +161,32 @@ export type FacetFilter = {
   title: string
   /** count — число строк с этим значением; в серверном режиме таблица сама не знает его и показывает только переданное. */
   options: { value: string; label: string; icon?: React.ReactNode; count?: number }[]
+  /**
+   * popover — кнопка с пунктиром и список с галочками (по умолчанию);
+   * tabs — сегментированные вкладки со счётчиками («Все 8 · В работе 3 · …»), выбирается одно значение.
+   */
+  variant?: "popover" | "tabs"
+  /** Подпись вкладки без фильтра в variant: "tabs". По умолчанию «Все». */
+  allLabel?: string
+}
+
+/** Быстрый фильтр в панели: кнопка-переключатель. Что он отбирает, решает приложение (меняет data или запрос). */
+export type QuickFilter = {
+  id: string
+  label: string
+  pressed: boolean
+  onPressedChange: (pressed: boolean) => void
+  /** destructive — только для просрочки. */
+  tone?: "default" | "destructive"
+  icon?: React.ReactNode
+}
+
+/** Внешний фильтр (не колонка таблицы) — снимаемый чип в строке фильтров: «Этап: 8. План действий ×». */
+export type ActiveFilterChip = {
+  id: string
+  label: string
+  value: string
+  onRemove: () => void
 }
 
 type DataTableProps<TData> = {
@@ -199,6 +235,22 @@ type DataTableProps<TData> = {
    * Область прокрутки — maxHeight, по умолчанию 36rem. В серверном режиме не работает — там страницы.
    */
   virtual?: boolean
+  /**
+   * Сводка записи под строкой: 2–3 блока, только чтение. Есть — появляется первая колонка с шевроном.
+   * Полная запись — по-прежнему страница или Sheet (onRowClick). В виртуальной прокрутке не работает.
+   */
+  renderExpanded?: (row: TData) => React.ReactNode
+  /** Раскрытые строки (id). Контролируемо, несколько сразу; без него таблица помнит раскрытые сама. */
+  expanded?: string[]
+  onExpandedChange?: (ids: string[]) => void
+  /** Строка без сводки — без шеврона. */
+  getRowCanExpand?: (row: TData) => boolean
+  /** Название строки в подписи шеврона: «Развернуть улучшение 12». По умолчанию — «строку». */
+  getRowLabel?: (row: TData) => string
+  /** Быстрые фильтры в панели: «Только с просрочкой» (tone: "destructive"). */
+  quickFilters?: QuickFilter[]
+  /** Внешние фильтры — снимаемыми чипами рядом с фильтрами колонок. */
+  activeFilters?: ActiveFilterChip[]
 }
 
 /* ── Фильтр в шапке колонки (функции фильтров и подписи — table-core.ts) ── */
@@ -365,35 +417,121 @@ function DateFilter<TData, TValue>({ column }: { column: Column<TData, TValue> }
   )
 }
 
-/** Плашки активных фильтров над таблицей: «Статус: Остановка ✕» и «Сбросить все». */
-function ActiveFilters<TData>({ table, facets }: { table: TanTable<TData>; facets: FacetFilter[] }) {
-  const filters = table.getState().columnFilters
-  if (!filters.length) return null
+/** Снимаемый чип фильтра: «Статус: Остановка ✕». */
+function FilterChip({ label, text, onRemove }: { label: string; text: string; onRemove: () => void }) {
   return (
-    <div className="flex flex-wrap items-center gap-1.5 border-b px-3 py-2" aria-label="Включённые фильтры" role="group">
+    <span className={dataTableToolbar.chip}>
+      <span className={dataTableToolbar.chipLabel}>{label}:</span>
+      <span className={dataTableToolbar.chipText}>{text}</span>
+      <button type="button" onClick={onRemove} aria-label={`Убрать фильтр «${label}: ${text}»`} className={dataTableToolbar.chipRemove}>
+        <XIcon />
+      </button>
+    </span>
+  )
+}
+
+/** Плашки активных фильтров над таблицей: фильтры колонок, внешние фильтры (activeFilters) и «Сбросить все». */
+function ActiveFilters<TData>({ table, facets, external, onReset }: { table: TanTable<TData>; facets: FacetFilter[]; external: ActiveFilterChip[]; onReset: () => void }) {
+  const filters = table.getState().columnFilters
+  if (!filters.length && !external.length) return null
+  return (
+    <div className={dataTableToolbar.chips} aria-label="Включённые фильтры" role="group">
       {filters.map((f) => {
         const column = table.getColumn(f.id)
         const { label, text } = filterChip(f, column?.columnDef.meta, facets.find((x) => x.columnId === f.id))
-        return (
-          <span key={f.id} className="inline-flex h-7 items-center gap-1 rounded-md bg-selected pr-0.5 pl-2.5 text-[13px]">
-            <span className="text-muted-foreground">{label}:</span>
-            <span className="max-w-64 truncate font-medium">{text}</span>
-            <button
-              type="button"
-              onClick={() => column?.setFilterValue(undefined)}
-              aria-label={`Убрать фильтр «${label}»`}
-              className="inline-flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-background/70 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
-            >
-              <XIcon className="size-3.5" />
-            </button>
-          </span>
-        )
+        return <FilterChip key={f.id} label={label} text={text} onRemove={() => column?.setFilterValue(undefined)} />
       })}
-      <Button variant="ghost" size="sm" onClick={() => table.resetColumnFilters()}>
+      {external.map((f) => (
+        <FilterChip key={`x-${f.id}`} label={f.label} text={f.value} onRemove={f.onRemove} />
+      ))}
+      <Button variant="ghost" size="sm" onClick={onReset}>
         Сбросить все
       </Button>
     </div>
   )
+}
+
+/* ── Вкладки статусов со счётчиками (facet variant: "tabs") ── */
+
+const ALL_TAB = "__all__"
+
+function FacetTabs<TData>({ table, facet }: { table: TanTable<TData>; facet: FacetFilter }) {
+  const server = React.useContext(ServerContext)
+  const column = table.getColumn(facet.columnId)
+  if (!column) return null
+  const counts = column.getFacetedUniqueValues()
+  const current = (column.getFilterValue() as string[] | undefined)?.[0] ?? ALL_TAB
+  const count = (o: FacetFilter["options"][number]) => (server ? o.count : (counts.get(o.value) ?? 0))
+  const all = facet.options.reduce((sum, o) => sum + (count(o) ?? 0), 0)
+  const fmtCount = (n: number | undefined) => (n === undefined ? null : <span className={dataTableToolbar.tabCount}>{n.toLocaleString("ru-RU")}</span>)
+  return (
+    <ToggleGroup
+      variant="outline"
+      spacing={0}
+      value={[current]}
+      onValueChange={(v) => {
+        if (!v.length) return
+        column.setFilterValue(v[0] === ALL_TAB ? undefined : [v[0]])
+      }}
+      aria-label={facet.title}
+      className="max-w-full overflow-x-auto"
+    >
+      <ToggleGroupItem value={ALL_TAB}>
+        {facet.allLabel ?? "Все"}
+        {fmtCount(server && facet.options.every((o) => o.count === undefined) ? undefined : all)}
+      </ToggleGroupItem>
+      {facet.options.map((o) => (
+        <ToggleGroupItem key={o.value} value={o.value}>
+          {o.icon}
+          {o.label}
+          {fmtCount(count(o))}
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
+  )
+}
+
+/* ── Раскрытие строк: шеврон в первой колонке ── */
+
+type ExpandState = {
+  isOpen: (id: string) => boolean
+  toggle: (id: string) => void
+  canExpand: (row: unknown) => boolean
+  label: (row: unknown) => string
+  panelId: (id: string) => string
+}
+const ExpandContext = React.createContext<ExpandState | null>(null)
+
+function ExpandButton({ id, original }: { id: string; original: unknown }) {
+  const ctx = React.useContext(ExpandContext)
+  if (!ctx || !ctx.canExpand(original)) return null
+  const open = ctx.isOpen(id)
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      aria-controls={open ? ctx.panelId(id) : undefined}
+      aria-label={`${open ? "Свернуть" : "Развернуть"} ${ctx.label(original)}`}
+      onClick={(e) => {
+        e.stopPropagation()
+        ctx.toggle(id)
+      }}
+      className={dataTableExpand.button}
+    >
+      <ChevronRightIcon />
+    </button>
+  )
+}
+
+function expandColumn<TData>(): ColumnDef<TData, unknown> {
+  return {
+    id: "expand",
+    header: () => <span className="sr-only">Развернуть</span>,
+    cell: ({ row }) => <ExpandButton id={row.id} original={row.original} />,
+    enableSorting: false,
+    enableHiding: false,
+    meta: { mobile: "hidden", label: "Развернуть" },
+  }
 }
 
 /* ── Шапка колонки с сортировкой ── */
@@ -667,7 +805,7 @@ function openOnKey(e: React.KeyboardEvent, open: () => void) {
 
 /* ── Карточка строки для узкого контейнера ── */
 
-function MobileCard<TData>({ row, onClick }: { row: Row<TData>; onClick?: () => void }) {
+function MobileCard<TData>({ row, onClick, onExpand, expandLabel }: { row: Row<TData>; onClick?: () => void; onExpand?: () => void; expandLabel?: string }) {
   const { title, subtitle, badge, rest, select, actions } = cardParts(row.getVisibleCells())
   return (
     <div
@@ -690,6 +828,20 @@ function MobileCard<TData>({ row, onClick }: { row: Row<TData>; onClick?: () => 
         <div className="flex shrink-0 items-center gap-1">
           {badge && flexRender(badge.column.columnDef.cell, badge.getContext())}
           {actions && <div className="-my-1 -mr-2">{flexRender(actions.column.columnDef.cell, actions.getContext())}</div>}
+          {onExpand && (
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              aria-label={`Сводка: ${expandLabel}`}
+              onClick={(e) => {
+                e.stopPropagation()
+                onExpand()
+              }}
+              className={cn(dataTableExpand.button, "-my-1 -mr-2")}
+            >
+              <ChevronDownIcon />
+            </button>
+          )}
         </div>
       </div>
       {rest.length > 0 && (
@@ -832,6 +984,13 @@ export function DataTable<TData>({
   rowCount,
   onQueryChange,
   virtual,
+  renderExpanded,
+  expanded,
+  onExpandedChange,
+  getRowCanExpand,
+  getRowLabel,
+  quickFilters = [],
+  activeFilters = [],
 }: DataTableProps<TData>) {
   // режим выбирается при первом показе: rowCount, ставший undefined, не переключит таблицу на клиентский расчёт
   const [server] = React.useState(rowCount !== undefined)
@@ -854,7 +1013,29 @@ export function DataTable<TData>({
   const [, recheck] = React.useReducer((x: number) => x + 1, 0)
 
   const facetIds = React.useMemo(() => new Set(facets.map((f) => f.columnId)), [facets])
-  const cols = React.useMemo(() => withFilterFns(columns as (ColumnDef<TData, unknown> & { accessorKey?: unknown })[], facetIds) as ColumnDef<TData, unknown>[], [columns, facetIds])
+  // раскрытие строк: в виртуальной прокрутке высоты строк одинаковые — сводку под строкой там не показываем
+  const expandable = !!renderExpanded && !virtualOn
+  const cols = React.useMemo(() => {
+    const withFilters = withFilterFns(columns as (ColumnDef<TData, unknown> & { accessorKey?: unknown })[], facetIds) as ColumnDef<TData, unknown>[]
+    return expandable ? [expandColumn<TData>(), ...withFilters] : withFilters
+  }, [columns, facetIds, expandable])
+  const [ownExpanded, setOwnExpanded] = React.useState<string[]>([])
+  const openIds = expanded ?? ownExpanded
+  const setOpenIds = (ids: string[]) => {
+    if (expanded === undefined) setOwnExpanded(ids)
+    onExpandedChange?.(ids)
+  }
+  const baseId = React.useId()
+  const rowLabel = (row: TData) => getRowLabel?.(row) ?? "строку"
+  const expandState: ExpandState = {
+    isOpen: (id) => openIds.includes(id),
+    toggle: (id) => setOpenIds(toggleId(openIds, id)),
+    canExpand: (row) => getRowCanExpand?.(row as TData) ?? true,
+    label: (row) => rowLabel(row as TData),
+    panelId: (id) => `${baseId}-expanded-${id}`,
+  }
+  // телефон (карточки): сводка открывается в Sheet снизу
+  const [sheetRow, setSheetRow] = React.useState<Row<TData> | null>(null)
 
   // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Table намеренно возвращает изменяемый объект
   const table = useReactTable({
@@ -893,7 +1074,7 @@ export function DataTable<TData>({
     getFacetedMinMaxValues: getFacetedMinMaxValues(),
   })
 
-  const filtered = columnFilters.length > 0 || globalFilter !== ""
+  const filtered = columnFilters.length > 0 || globalFilter !== "" || activeFilters.length > 0
   const selected = table.getSelectedRowModel().rows.map((r) => r.original)
   const rows = table.getRowModel().rows
   const visibleCount = table.getVisibleLeafColumns().length
@@ -910,7 +1091,10 @@ export function DataTable<TData>({
   const reset = () => {
     table.resetColumnFilters()
     setGlobalFilter("")
+    for (const f of activeFilters) f.onRemove()
   }
+  const expandableIds = expandable ? rows.filter((r) => expandState.canExpand(r.original)).map((r) => r.id) : []
+  const allOpen = allExpanded(openIds, expandableIds)
 
   // После каждой отрисовки: таблица шире контейнера → скрыть следующую колонку или перейти к карточкам.
   // Без списка зависимостей намеренно: ширину меняют данные, колонки, плотность. Сходится за N шагов (N — число колонок).
@@ -957,6 +1141,7 @@ export function DataTable<TData>({
   return (
     <ServerContext.Provider value={server}>
     <FilterTodayContext.Provider value={today}>
+    <ExpandContext.Provider value={expandable ? expandState : null}>
     <div
       ref={boxRef}
       // overflow-clip, а не hidden: не создаёт область прокрутки, и закреплённая шапка прилипает к странице
@@ -980,19 +1165,40 @@ export function DataTable<TData>({
             </InputGroupAddon>
           )}
         </InputGroup>
-        {facets.map((f) => <FacetedFilter key={f.columnId} table={table} facet={f} />)}
+        {facets.map((f) => (f.variant === "tabs" ? <FacetTabs key={f.columnId} table={table} facet={f} /> : <FacetedFilter key={f.columnId} table={table} facet={f} />))}
+        {quickFilters.map((q) => (
+          <Button
+            key={q.id}
+            variant="outline"
+            aria-pressed={q.pressed}
+            onClick={() => q.onPressedChange(!q.pressed)}
+            className={cn(dataTableToolbar.quick, q.tone === "destructive" && dataTableToolbar.quickDestructive)}
+          >
+            {q.icon}
+            {q.label}
+          </Button>
+        ))}
         {filtered && (
           <Button variant="ghost" onClick={reset}>
             Сбросить<XIcon data-icon="inline-end" />
           </Button>
         )}
         <div className="ml-auto flex items-center gap-2">
+          {expandable && !cardsMode && expandableIds.length > 0 && (
+            <Button variant="ghost" onClick={() => setOpenIds(expandIds(openIds, expandableIds, !allOpen))}>
+              {allOpen ? <ChevronsDownUpIcon data-icon="inline-start" /> : <ExpandAllIcon data-icon="inline-start" />}
+              <span className="max-sm:sr-only">{allOpen ? "Свернуть все" : "Развернуть все"}</span>
+            </Button>
+          )}
           <ViewOptions table={table} density={density} setDensity={setDensity} autoHidden={autoHidden} onShowColumn={showColumn} />
           {toolbarActions}
         </div>
       </div>
 
-      <ActiveFilters table={table} facets={facets} />
+      <ActiveFilters table={table} facets={facets} external={activeFilters} onReset={() => {
+        table.resetColumnFilters()
+        for (const f of activeFilters) f.onRemove()
+      }} />
 
       {/* Панель массовых действий */}
       {bulkActions && selected.length > 0 && (
@@ -1042,7 +1248,7 @@ export function DataTable<TData>({
                         aria-sort={
                           !h.column.getCanSort() ? undefined : sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : "none"
                         }
-                        className={cn(h.column.columnDef.meta?.align === "right" && "text-right", h.column.columnDef.meta?.grow && "w-full min-w-44")}
+                        className={cn(h.column.columnDef.meta?.align === "right" && "text-right", h.column.columnDef.meta?.grow && "w-full min-w-44", h.column.id === "expand" && dataTableExpand.head)}
                       >
                         {h.isPlaceholder ? null : flexRender(h.column.columnDef.header, h.getContext())}
                       </TableHead>
@@ -1063,15 +1269,19 @@ export function DataTable<TData>({
                       ))}
                     </TableRow>
                   ))
-                : shownRows.map((row, i) => (
+                : shownRows.map((row, i) => {
+                    const open = expandable && openIds.includes(row.id) && expandState.canExpand(row.original)
+                    return (
+                    <React.Fragment key={row.id}>
                     <TableRow
-                      key={row.id}
                       data-row=""
+                      data-expanded={open || undefined}
                       aria-rowindex={win ? ariaRowIndex(win, i) : undefined}
                       data-state={row.getIsSelected() ? "selected" : undefined}
                       className={cn(
                         onRowClick &&
-                          "cursor-pointer outline-none focus-visible:bg-muted/60 focus-visible:shadow-[inset_3px_0_0_var(--ring)]"
+                          "cursor-pointer outline-none focus-visible:bg-muted/60 focus-visible:shadow-[inset_3px_0_0_var(--ring)]",
+                        open && dataTableExpand.row
                       )}
                       // строка открывается и с клавиатуры: Tab до строки, Enter или пробел
                       tabIndex={onRowClick ? 0 : undefined}
@@ -1084,14 +1294,26 @@ export function DataTable<TData>({
                           className={cn(
                             cell.column.columnDef.meta?.align === "right" && "text-right tabular-nums",
                             // max-w-0 + w-full: колонка занимает остаток и сжимается, текст обрезается внутри
-                            cell.column.columnDef.meta?.grow && "w-full max-w-0"
+                            cell.column.columnDef.meta?.grow && "w-full max-w-0",
+                            cell.column.id === "expand" && dataTableExpand.cell
                           )}
                         >
                           {flexRender(cell.column.columnDef.cell, cell.getContext())}
                         </TableCell>
                       ))}
                     </TableRow>
-                  ))}
+                    {open && (
+                      <TableRow data-expanded-panel="" className={dataTableExpand.panelRow}>
+                        <TableCell colSpan={visibleCount} className={dataTableExpand.panelCell}>
+                          <div id={expandState.panelId(row.id)} role="region" aria-label={`Сводка: ${rowLabel(row.original)}`} className={dataTableExpand.panel}>
+                            {renderExpanded?.(row.original)}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    )}
+                    </React.Fragment>
+                    )
+                  })}
               {win && win.after > 0 && (
                 <tr aria-hidden className={dataTable.spacer} style={{ height: win.after }}><td colSpan={visibleCount} className={dataTable.spacer} /></tr>
               )}
@@ -1108,7 +1330,13 @@ export function DataTable<TData>({
                 <div key={i} role="listitem" className="flex flex-col gap-2 border-b px-4 py-4"><Skeleton className="h-3 w-24" /><Skeleton className="h-4 w-48" /><Skeleton className="h-3 w-32" /></div>
               ))
             : shownRows.map((row) => (
-                <MobileCard key={row.id} row={row} onClick={onRowClick ? () => onRowClick(row.original) : undefined} />
+                <MobileCard
+                  key={row.id}
+                  row={row}
+                  onClick={onRowClick ? () => onRowClick(row.original) : undefined}
+                  onExpand={expandable && expandState.canExpand(row.original) ? () => setSheetRow(row) : undefined}
+                  expandLabel={rowLabel(row.original)}
+                />
               ))}
         </div>
       )}
@@ -1134,6 +1362,18 @@ export function DataTable<TData>({
         </Empty>
       )}
 
+      {expandable && (
+        <Sheet open={sheetRow !== null} onOpenChange={(o) => !o && setSheetRow(null)}>
+          <SheetContent side="bottom" className="max-h-[85dvh]">
+            <SheetHeader>
+              <SheetTitle>Сводка</SheetTitle>
+              {sheetRow && getRowLabel && <SheetDescription>{getRowLabel(sheetRow.original)}</SheetDescription>}
+            </SheetHeader>
+            <div className={dataTableExpand.sheetBody}>{sheetRow && renderExpanded?.(sheetRow.original)}</div>
+          </SheetContent>
+        </Sheet>
+      )}
+
       {!virtualOn && (skeleton || total > 0) && <Pager table={table} pageSizeOptions={pageSizeOptions} rowCount={total} />}
       {virtualOn && total > 0 && (
         <div className={dataTable.footer}>
@@ -1141,6 +1381,7 @@ export function DataTable<TData>({
         </div>
       )}
     </div>
+    </ExpandContext.Provider>
     </FilterTodayContext.Provider>
     </ServerContext.Provider>
   )

@@ -15,6 +15,9 @@
 | Дата; период; несколько значений; PIN | `DatePicker`; `DateRangePicker`; `TagInput`; `InputOTP` (#inputs) |
 | Флажок, переключатель, «ОК / НОК» | `Checkbox`, `RadioGroup`, `Switch`, `OkNok` (#selection) |
 | Реестр, журнал, любой список с фильтрами | `DataTable` (#tables) |
+| Сводка записи под строкой реестра; этап в ячейке; этапы над реестром | `DataTable` с `renderExpanded`; `StageMeter`; `StageDistribution` (#records, пока только React) |
+| Разделы карточки записи (свой `QrciCardSection` и т. п.) | `SectionAccordion` + `SectionPanel` (#records, пока только React) |
+| Значок просрочки у названия (`mdi-alert-circle` и т. п.) | `OverdueBadge` (#records, пока только React) |
 | Короткий список без фильтров, до 10 строк | `Table` + `TableCaption` (#tables) |
 | Статус | `StatusBadge` (#statuses) |
 | Показатель, KPI | `StatCard` с `chart` (#cards) |
@@ -120,11 +123,25 @@ export function OrdersTable({ rows, loading }: { rows: Order[]; loading: boolean
   `onSave` должен вернуть промис запроса, иначе ошибка сервера не появится.
 - Иерархия — `TreeView`: `id` уникальны во всём дереве. Если ветки подгружаются по одной или выбирают несколько узлов, сохрани прежний компонент.
 - Состав целого (потери, причины) — `MeterGroup` (#cards), до 5 частей. Копирование — `CopyButton`.
+- Состав показателя из 2–3 частей («QRCI 5 · Кайдзен 3») — `StatCard` с `composition` (пока только React).
+- Разделы записи — `SectionAccordion` из `SectionPanel`: `state` (`filled · empty · problem`), `summary` одной строкой,
+  `onAction` справа («Редактировать» / «Заполнить»), пустому — `empty={{ title, description, onAdd }}`. Свой аккордеон раздела не собирай.
+
+## Реестр со сводкой и этапами (пока только React)
+
+- Сводка под строкой — `renderExpanded(row)`: 2–3 блока, только чтение. Полную запись открывай как раньше (`onRowClick` → страница или `Sheet`).
+  Раскрывает только шеврон; несколько строк сразу — `expanded` / `onExpandedChange`; без сводки — `getRowCanExpand`; подпись шеврона — `getRowLabel`.
+- Этап в ячейке — `StageMeter steps value completed`; над реестром — `StageDistribution stages value onValueChange`;
+  выбранный этап — чип в `activeFilters`. Выбранный этап — `selected` (графит), не акцент модуля.
+- Вкладки статусов со счётчиками — `facets` с `variant: "tabs"`. «Только с просрочкой» — `quickFilters` с `tone: "destructive"`.
+- Матрица 2×2 и компактная Исикава — шаблоны (#tpl-improvement): нейтральные подложки, акцент модуля только у «Внедрить»
+  и у вероятной причины, без янтарного.
 
 ## Таймлайны
 
 - История событий — `Timeline` с `TimelineItem`, группы по дням или этапам — `TimelineGroup` (#timelines).
-- Этапы процесса — `Stepper`: `steps` и `value`. Пропущенному этапу задай `status: "skipped"`, этапу с замечаниями — `"problem"`.
+- Этапы процесса — `Stepper`: `steps` и `value`. Пропущенному этапу задай `status: "skipped"`, этапу с замечаниями — `"problem"`,
+  незаполненному — `"empty"`. Оглавление разделов записи — `variant="nav"` + `active` + `onStepClick` (пока только React).
 - Работа и простои линии за смену — `StateTimeline`. `tone: "critical"` — только авария, причинам простоя задай `color: "var(--chart-1)"` … `var(--chart-5)`.
 - План по дням, неделям или месяцам — `Gantt`. `end` — последний день включительно, задача без `end` — веха. Если экран даёт
   двигать задачи, связывать их или менять ячейки плана, сохрани прежнюю таблицу: в `Gantt` этого нет.

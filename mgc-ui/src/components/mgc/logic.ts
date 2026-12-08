@@ -254,3 +254,87 @@ export function quantityHint(value: number, plan?: number): { over: boolean; tex
 export function settleSwipe(offset: number, width: number): number {
   return offset < -width / 2 ? -width : 0
 }
+
+/* ── Этапы процесса: шкала в ячейке и распределение над реестром ── */
+
+export type StageMeterState = "done" | "current" | "upcoming" | "problem"
+
+/**
+ * Деления StageMeter и подпись «8/11 План действий». value — текущий этап с 0; completed — все пройдены.
+ * Этап из problem — с замечаниями (красное деление), независимо от положения.
+ */
+export function stageMeter(steps: readonly { label: string }[], value: number, completed = false, problem: readonly number[] = []) {
+  const total = steps.length
+  const at = total === 0 ? 0 : Math.min(Math.max(0, Math.trunc(value) || 0), total - 1)
+  const segments = steps.map((s, i) => ({
+    label: s.label,
+    number: i + 1,
+    state: (problem.includes(i) ? "problem" : completed || i < at ? "done" : i === at ? "current" : "upcoming") as StageMeterState,
+  }))
+  const position = completed ? total : total === 0 ? 0 : at + 1
+  const name = completed ? "Завершено" : (steps[at]?.label ?? "")
+  return {
+    segments,
+    position,
+    total,
+    name,
+    /** «8/11» */
+    count: `${position.toLocaleString("ru-RU")}/${total.toLocaleString("ru-RU")}`,
+    /** Для скринридера: «Этап 8 из 11: План действий». */
+    summary: completed ? `Завершено: ${total} из ${total} этапов` : `Этап ${position} из ${total}: ${name}`,
+  }
+}
+
+export type StageCount = { id: string; label: string; count: number }
+
+/** Столбики StageDistribution: высота в % от самого большого этапа; ненулевой — не ниже 8%, чтобы был виден. */
+export function stageBars(stages: readonly StageCount[], value: string | null | undefined) {
+  const max = Math.max(0, ...stages.map((s) => s.count))
+  return stages.map((s, i) => ({
+    ...s,
+    number: i + 1,
+    height: max > 0 && s.count > 0 ? Math.max(8, Math.round((s.count / max) * 100)) : 0,
+    selected: s.id === value,
+  }))
+}
+
+/** Повторный клик по выбранному этапу снимает фильтр. */
+export const nextStage = (value: string | null | undefined, id: string): string | null => (value === id ? null : id)
+
+/* ── Раскрытие строк таблицы и панелей ── */
+
+/** Раскрыть или свернуть одну строку; остальные раскрытые не трогаем. */
+export const toggleId = (ids: readonly string[], id: string): string[] => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id])
+
+/** «Развернуть все / Свернуть все»: только строки текущей страницы, раскрытые на других страницах остаются. */
+export function expandIds(ids: readonly string[], rowIds: readonly string[], open: boolean): string[] {
+  return open ? [...ids, ...rowIds.filter((id) => !ids.includes(id))] : ids.filter((id) => !rowIds.includes(id))
+}
+
+/** Все строки раскрыты — кнопка показывает «Свернуть все». Строк нет — «Развернуть все». */
+export const allExpanded = (ids: readonly string[], rowIds: readonly string[]) => rowIds.length > 0 && rowIds.every((id) => ids.includes(id))
+
+/* ── Разделы записи (SectionAccordion) ── */
+
+export type SectionState = "filled" | "empty" | "problem"
+
+/** «3 из 4 заполнено» и какие разделы видны, если пустые скрыты. Раздел с проблемой — заполнен. */
+export function sectionStats(sections: readonly { value: string; state?: SectionState }[], hideEmpty = false) {
+  const filled = sections.filter((s) => (s.state ?? "filled") !== "empty").length
+  return {
+    filled,
+    total: sections.length,
+    empty: sections.length - filled,
+    visible: sections.filter((s) => !hideEmpty || (s.state ?? "filled") !== "empty").map((s) => s.value),
+    text: `${filled.toLocaleString("ru-RU")} из ${sections.length.toLocaleString("ru-RU")} заполнено`,
+  }
+}
+
+/* ── Состав показателя (StatCard composition) ── */
+
+/** Части StatCard: не больше трёх, цвета chart-1…3, подпись «QRCI 5 · Кайдзен 3». Больше частей — это MeterGroup. */
+export function compositionParts(parts: readonly { label: string; value: number }[]) {
+  const shown = meterParts(parts.slice(0, 3).map((p, i) => ({ id: String(i), label: p.label, value: p.value })))
+  const caption = shown.map((p) => `${p.label} ${p.value.toLocaleString("ru-RU")}`)
+  return { parts: shown, caption: caption.join(" · "), label: `Состав: ${caption.join(", ")}` }
+}

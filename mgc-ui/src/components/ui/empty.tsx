@@ -1,14 +1,17 @@
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 
-import { empty as emptyClasses } from "@/recipes/empty"
+import { empty as emptyClasses, emptyInline } from "@/recipes/empty"
 
-function Empty({ className, ...props }: React.ComponentProps<"div">) {
+/** variant="inline" — строка с пунктирной рамкой: подсказка слева, действие справа (пустой раздел записи). */
+function Empty({ className, variant = "default", ...props }: React.ComponentProps<"div"> & { variant?: "default" | "inline" }) {
   return (
     <div
       data-slot="empty"
+      data-variant={variant}
       className={cn(
         emptyClasses.root,
+        variant === "inline" && emptyInline.root,
         className
       )}
       {...props}

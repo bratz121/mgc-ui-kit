@@ -10,3 +10,8 @@ export const empty = parts({
   description: "text-sm/relaxed text-muted-foreground [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary",
   content: "flex w-full max-w-sm min-w-0 flex-col items-center gap-2.5 text-sm text-balance",
 })
+
+/* Empty variant="inline": строка с пунктирной рамкой — подсказка слева, кнопка «Добавить» справа (пустой раздел записи). */
+export const emptyInline = parts({
+  root: "flex-row flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed p-4 text-left *:data-[slot=empty-header]:items-start *:data-[slot=empty-content]:w-auto *:data-[slot=empty-content]:items-end",
+})

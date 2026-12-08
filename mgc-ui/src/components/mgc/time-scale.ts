@@ -52,13 +52,14 @@ export function formatSpan(duration: number): string {
 
 /* ── Stepper ── */
 
-export type StepStatus = "done" | "current" | "upcoming" | "skipped" | "problem"
+/** empty — раздел этапа ещё не заполнен (пунктирный круг); задаётся явно, как skipped и problem. */
+export type StepStatus = "done" | "current" | "upcoming" | "skipped" | "problem" | "empty"
 export type StepperStep = {
   id: string
   title: string
   /** Исполнитель, дата или срок. */
   description?: string
-  /** По умолчанию — по положению относительно текущего этапа. skipped и problem задаются явно. */
+  /** По умолчанию — по положению относительно текущего этапа. skipped, problem и empty задаются явно. */
   status?: StepStatus
 }
 
@@ -68,6 +69,7 @@ export const STEP_STATUS_LABEL: Record<StepStatus, string> = {
   upcoming: "впереди",
   skipped: "пропущен",
   problem: "есть замечания",
+  empty: "не заполнен",
 }
 
 /** Статус каждого этапа. value не найден — все впереди; completed — процесс завершён. */

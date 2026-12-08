@@ -12,3 +12,10 @@ export const stepper = parts({
   connectorRow: "@2xl:top-4 @2xl:right-2 @2xl:bottom-auto @2xl:left-10 @2xl:h-px @2xl:w-auto @2xl:translate-x-0",
   link: "rounded-md outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50",
 })
+
+/* Доработки Stepper: статус empty (пунктирный круг) и режим навигации (шаг — кнопка, открытый — с кольцом). */
+export const stepperNav = parts({
+  markerEmpty: "border-dashed border-muted-foreground/70 bg-background text-muted-foreground",
+  markerActive: "ring-2 ring-ring ring-offset-2 ring-offset-background",
+  button: "rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&:hover_[data-slot=stepper-title]]:underline",
+})

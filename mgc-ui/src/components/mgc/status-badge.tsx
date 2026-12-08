@@ -5,13 +5,14 @@ import {
   CirclePlusIcon,
   CircleStopIcon,
   CircleSlashIcon,
+  ClockAlertIcon,
   HourglassIcon,
 } from "lucide-react"
 import { cn } from "cn"
 
 import { Badge } from "@/components/ui/badge"
 
-import { statusBadge } from "@/recipes/status-badge"
+import { overdueBadge, statusBadge } from "@/recipes/status-badge"
 
 /*
  * Единый словарь статусов для внутренних систем.
@@ -65,3 +66,26 @@ export const STATUS_LIST = Object.entries(STATUS).map(([key, v]) => ({
   label: v.label,
   variant: v.variant,
 }))
+
+/**
+ * Счётчик просрочки рядом с названием записи: значок часов и число, destructive-soft + destructive.
+ * 0 — не показывается; unknown — проверка не удалась, нейтральный «—» (не красный: просрочки может и не быть).
+ */
+export function OverdueBadge({ count, hint, unknown = false, className }: { count: number; /** Пояснение в title и aria-label: «Просрочено мероприятий: 2». */ hint?: string; unknown?: boolean; className?: string }) {
+  if (unknown) {
+    const text = hint ?? "Просрочка: данные не загрузились"
+    return (
+      <Badge variant="outline" title={text} aria-label={text} className={cn(overdueBadge.root, overdueBadge.unknown, className)}>
+        <ClockAlertIcon aria-hidden />—
+      </Badge>
+    )
+  }
+  if (!(count > 0)) return null
+  const text = hint ?? `Просрочено: ${count.toLocaleString("ru-RU")}`
+  return (
+    <Badge variant="destructive" title={text} aria-label={text} className={cn(overdueBadge.root, className)}>
+      <ClockAlertIcon aria-hidden />
+      {count.toLocaleString("ru-RU")}
+    </Badge>
+  )
+}

@@ -2,7 +2,9 @@ import * as React from "react"
 import { ArrowDownRightIcon, ArrowUpRightIcon, MinusIcon } from "lucide-react"
 import { cn } from "cn"
 
-import { statCard } from "@/recipes/stat-card"
+import { compositionParts } from "./logic"
+
+import { statCard, statCardComposition } from "@/recipes/stat-card"
 
 /*
  * KPI-карточка: подпись → крупное значение → изменение к прошлому периоду → мини-график справа.
@@ -236,6 +238,7 @@ export function StatCard({
   chart,
   emphasis = false,
   share,
+  composition,
   className,
 }: {
   label: string
@@ -254,6 +257,8 @@ export function StatCard({
   emphasis?: boolean
   /** Доля от целого: полоса внизу карточки — «6% · 12 из 187 заявок». */
   share?: { value: number; total: number; of?: string }
+  /** Состав значения: 2–3 части, тонкая полоса цветами chart-1…3 и подпись «QRCI 5 · Кайдзен 3». Больше частей — MeterGroup. */
+  composition?: { label: string; value: number }[]
   className?: string
 }) {
   const flat = delta === 0
@@ -313,6 +318,7 @@ export function StatCard({
       </div>
 
       {share && share.total > 0 && <ShareBar {...share} />}
+      {composition && composition.length > 0 && <Composition parts={composition} />}
     </div>
   )
 }
@@ -342,6 +348,21 @@ function ShareBar({ value, total, of }: { value: number; total: number; of?: str
           {of ? ` ${of}` : ""}
         </span>
       </div>
+    </div>
+  )
+}
+
+/** Состав значения: части в одну полосу (цвета серий chart-1…3) и подпись «QRCI 5 · Кайдзен 3». */
+function Composition({ parts }: { parts: { label: string; value: number }[] }) {
+  const c = compositionParts(parts)
+  return (
+    <div data-slot="stat-card-composition" className={statCardComposition.root}>
+      <div role="img" aria-label={c.label} className={statCardComposition.bar}>
+        {c.parts.map((p) => (
+          <div key={p.id} title={`${p.label}: ${p.value.toLocaleString("ru-RU")}`} className={statCardComposition.part} style={{ width: `${p.share}%`, background: p.color }} />
+        ))}
+      </div>
+      <span aria-hidden className={statCardComposition.caption}>{c.caption}</span>
     </div>
   )
 }

@@ -20,15 +20,17 @@ const SOURCES = ["src/components", "src/recipes", "packages/ui-vue/src"]
   .flatMap((d) => walk(join(ROOT, d)))
   .map((p) => ({ name: p.slice(ROOT.length).replaceAll("\\", "/"), code: readFileSync(p, "utf8") }))
 
-/** Маркер модуля и окно входа модуля — там цвет модуля и есть смысл. */
-const MARKER = /ui\/badge\.tsx$|recipes\/(badge|module-login)\.ts$|badge\/variants\.ts$|platform\/module-login\.tsx$|platform\/ModuleLogin\.vue$/
-/** Где разрешён --module-accent: «где я» в навигации и прогрессе. */
-const WHERE_AM_I = /ui\/(tabs|progress)\.tsx$|recipes\/(tabs|progress|platform-sidebar|module-login|module-loader)\.ts$|tabs\/index\.ts$|ProgressIndicator\.vue$|mobile\/mobile\.tsx$|BottomNav\.vue$|platform-sidebar\.tsx$|PageLink\.vue$|platform\/module-(login|loader)\.tsx$|Module(Login|Loader)\.vue$|mgc\/ring-progress\.tsx$|RingProgress\.vue$/
+/** Маркер модуля и окно входа модуля — там цвет модуля и есть смысл. Маркер заполненного раздела записи — тоже (section-panel). */
+const MARKER = /ui\/badge\.tsx$|recipes\/(badge|module-login|section-panel)\.ts$|badge\/variants\.ts$|platform\/module-login\.tsx$|platform\/ModuleLogin\.vue$/
+/** Где разрешён --module-accent: «где я» в навигации и прогрессе (шкала этапов StageMeter — тоже прогресс). */
+const WHERE_AM_I = /ui\/(tabs|progress)\.tsx$|recipes\/(tabs|progress|platform-sidebar|module-login|module-loader|stage-meter)\.ts$|tabs\/index\.ts$|ProgressIndicator\.vue$|mobile\/mobile\.tsx$|BottomNav\.vue$|platform-sidebar\.tsx$|PageLink\.vue$|platform\/module-(login|loader)\.tsx$|Module(Login|Loader)\.vue$|mgc\/ring-progress\.tsx$|RingProgress\.vue$/
 /**
  * Где красный разрешён: опасные действия, «Критично», счётчик просроченного.
  * И критичные состояния мониторинга: простой, критичный приоритет, точки вне контроля и выбросы, падение на водопаде.
+ * Просрочка в реестре: OverdueBadge (status-badge), быстрый фильтр «Только с просрочкой» (data-table);
+ * этап и раздел записи с проблемой (stage-meter, section-panel).
  */
-const RED = /mgc[/]time-scale[.]ts$|mgc\/(dispatch-monitoring|statistics-charts)\.tsx$|dispatch\/(labels\.ts|UptimeHistory\.vue)$|statistics\/(BoxPlot|ControlChart|WaterfallChart)\.vue$|ui\/(badge|button|alert|dropdown-menu|context-menu|menubar)\.tsx$|(badge|button|display)\/variants\.ts$|recipes\/(badge|button|alert|dropdown-menu|context-menu|menubar|platform-sidebar)\.ts$|(context-menu|menubar)\/index\.ts$|DropdownMenuItem\.vue$|platform-sidebar\.tsx$|PlatformSidebar\.vue$|CountPill\.vue$|mobile\/mobile\.tsx$|recipes\/mobile\.ts$|BottomNav\.vue$/
+const RED = /recipes\/(status-badge|data-table|stage-meter|section-panel)\.ts$|mgc[/]time-scale[.]ts$|mgc\/(dispatch-monitoring|statistics-charts)\.tsx$|dispatch\/(labels\.ts|UptimeHistory\.vue)$|statistics\/(BoxPlot|ControlChart|WaterfallChart)\.vue$|ui\/(badge|button|alert|dropdown-menu|context-menu|menubar)\.tsx$|(badge|button|display)\/variants\.ts$|recipes\/(badge|button|alert|dropdown-menu|context-menu|menubar|platform-sidebar)\.ts$|(context-menu|menubar)\/index\.ts$|DropdownMenuItem\.vue$|platform-sidebar\.tsx$|PlatformSidebar\.vue$|CountPill\.vue$|mobile\/mobile\.tsx$|recipes\/mobile\.ts$|BottomNav\.vue$/
 
 test.describe("код", () => {
   // eslint-disable-next-line no-empty-pattern
