@@ -1,0 +1,1 @@
+import{Qo as e,ts as t}from"./index-DpVgHGpm.js";var n=t(e(),1),r=n.createContext(void 0),i={disableStyleElements:!1};function a(){return n.useContext(r)??i}export{a as t};
