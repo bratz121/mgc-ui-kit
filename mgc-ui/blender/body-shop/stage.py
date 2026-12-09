@@ -105,8 +105,8 @@ def make_floor():
     bpy.context.scene.collection.children.link(coll)
     coll.objects.link(ob)
     m = bpy.data.materials.new("M_floor")
-    nt = m.node_tree
     bsdf = principled(m)
+    nt = m.node_tree
     ti = nt.nodes.new("ShaderNodeTexImage")
     ti.image = floor_albedo()
     nt.links.new(ti.outputs["Color"], bsdf.inputs["Base Color"])
@@ -129,6 +129,8 @@ def lights():
     scene = bpy.context.scene
     world = bpy.data.worlds.new("W_shop")
     scene.world = world
+    if world.node_tree is None:
+        world.use_nodes = True
     nt = world.node_tree
     bg = next(n for n in nt.nodes if n.type == "BACKGROUND")
     env = nt.nodes.new("ShaderNodeTexEnvironment")
@@ -399,7 +401,7 @@ def bake_vertex_ao(samples=64):
 
 def export_glb():
     """statics, front, roof, kit → shop.glb: четыре корневых узла с этими именами; цвета — COLOR_0.
-    kit — шаблоны подвижного: kit_robot_base … kit_robot_j5, kit_part (живая сцена клонирует их)."""
+    kit — шаблоны роботов, штамповки и шасси AGV; живая сцена клонирует их."""
     keep = ("statics", "front", "roof")
     for cname in keep:
         empty = bpy.data.objects.new(cname, None)

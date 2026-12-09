@@ -3,7 +3,7 @@
  * (src/showcase/body3d/incidents.ts). Цех живёт в своих цветах, а событие выделяется светом, знаком и движением;
  * события проигрываются по шагам прямо в сцене, итог уходит в ленту смены.
  */
-import { MaximizeIcon, MinimizeIcon, PauseIcon, PlayIcon, SkipForwardIcon } from "lucide-react"
+import { MaximizeIcon, MinimizeIcon, PauseIcon, PlayIcon, RotateCcwIcon, SkipForwardIcon } from "lucide-react"
 import * as React from "react"
 
 import { Button } from "@/components/ui/button"
@@ -89,14 +89,29 @@ function IncidentsStage() {
   const [loop, setLoop] = React.useState(true)
   const [tour, setTour] = React.useState(true)
   const [quality, setQuality] = React.useState(true)
+  const [reflections, setReflections] = React.useState(false)
+  const [canReflect, setCanReflect] = React.useState(false)
   const [full, setFull] = React.useState(false)
   const reduced = useReducedMotion()
+
+  React.useEffect(() => {
+    const rail = timelineRef.current?.querySelector("[data-incident-steps]")
+    const current = rail?.querySelector('[aria-current="step"]')
+    if (!rail || !current) return
+    // Держим активный этап в рамке шкалы, не прокручивая страницу.
+    const frame = rail.getBoundingClientRect()
+    const step = current.getBoundingClientRect()
+    if (step.left < frame.left) rail.scrollLeft += step.left - frame.left
+    else if (step.right > frame.right) rail.scrollLeft += step.right - frame.right
+  }, [incident?.id, incident?.step])
 
   const applyState = React.useEffectEvent((s: BodyShop) => {
     s.reducedMotion(reduced)
     s.play(playing)
     s.wheelZoom(full || document.activeElement === hostRef.current)
     setQuality(s.highQuality)
+    s.reflections(reflections)
+    setCanReflect(s.canReflect)
     s.incidents?.loop(loop)
     s.incidents?.tour(tour)
     s.incidents?.attachCard(cardRef.current, legendRef.current, timelineRef.current)
@@ -163,14 +178,32 @@ function IncidentsStage() {
     }
   }, [full])
 
+  const setPlayback = (on: boolean) => {
+    if (on) hostRef.current?.scrollIntoView({ block: "nearest" })
+    sceneRef.current?.play(on)
+    setPlaying(on)
+  }
+
   const play = (id?: string) => {
     const scene = sceneRef.current
     if (!scene?.incidents) return
     if (id) scene.incidents.play(id)
     else scene.incidents.next()
-    // play(true) будит рендер и после завершения без повтора в режиме уменьшенного движения.
-    scene.play(true)
-    setPlaying(true)
+    setPlayback(true)
+  }
+  const replay = (id: string) => {
+    const scene = sceneRef.current
+    if (!scene?.incidents) return
+    scene.incidents.replay(id)
+    setPlayback(true)
+  }
+  const showView = (id: string) => {
+    const scene = sceneRef.current
+    if (!scene) return
+    setTour(false)
+    scene.incidents?.tour(false)
+    scene.view(id)
+    hostRef.current?.scrollIntoView({ block: "nearest" })
   }
   const ready = status === "ready"
 
@@ -198,10 +231,7 @@ function IncidentsStage() {
             size="sm"
             variant="outline"
             disabled={!ready}
-            onClick={() => {
-              setPlaying(!playing)
-              sceneRef.current?.play(!playing)
-            }}
+            onClick={() => setPlayback(!playing)}
           >
             {playing ? <PauseIcon /> : <PlayIcon />}
             {playing ? "Пауза" : "Пуск"}
@@ -239,6 +269,18 @@ function IncidentsStage() {
             />
             <Label htmlFor="incident-quality">Высокое качество</Label>
           </div>
+          <div className="flex items-center gap-2">
+            <Switch
+              id="incident-reflections"
+              checked={reflections}
+              disabled={!ready || !canReflect}
+              onCheckedChange={(on) => {
+                setReflections(on)
+                sceneRef.current?.reflections(on)
+              }}
+            />
+            <Label htmlFor="incident-reflections">Отражения пола</Label>
+          </div>
           <Button ref={fullscreenRef} size="sm" variant="ghost" className="ml-auto" onClick={toggleFull}>
             {full ? <MinimizeIcon /> : <MaximizeIcon />}
             {full ? "Свернуть" : "На весь экран"}
@@ -246,6 +288,11 @@ function IncidentsStage() {
         </div>
 
         <div className={cn("relative flex min-w-0 flex-col gap-3", full && "lg:min-h-0 lg:flex-1 lg:overflow-y-auto")}>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Ракурс цеха">
+            <Button size="sm" variant="outline" disabled={!ready} onClick={() => showView("overview")}>Общий вид</Button>
+            <Button size="sm" variant="outline" disabled={!ready} onClick={() => showView("weld-cell")}>Сварочная ячейка</Button>
+            <Button size="sm" variant="outline" disabled={!ready} onClick={() => showView("line3-rail")}>Каретка линии 3</Button>
+          </div>
           <div
             ref={hostRef}
             role="group"
@@ -270,17 +317,28 @@ function IncidentsStage() {
               ))}
             </ul>
             {/* ход сценария */}
-            <div ref={timelineRef} data-incident-timeline hidden={!incident} className="pointer-events-none absolute inset-x-3 bottom-3 z-10 rounded-lg bg-background/80 px-3 py-2 backdrop-blur-sm">
+            <div ref={timelineRef} data-incident-timeline hidden={!incident} className="pointer-events-none absolute inset-x-3 bottom-3 z-10 rounded-lg bg-background/90 px-3 py-2 backdrop-blur-sm">
               {incident && (
                 <>
                   <p className="flex items-center gap-2 text-xs font-medium">
                     <Sign level={incident.level ?? "ok"} size={13} />
                     {incident.title} · {incident.place}
                   </p>
-                  <ol className="mt-1.5 grid gap-2 text-[11px]" style={{ gridTemplateColumns: `repeat(${incident.steps.length}, minmax(0, 1fr))` }}>
+                  <ol data-incident-steps aria-label="Шкала события" className="pointer-events-auto mt-1 flex gap-1 overflow-x-auto overscroll-x-contain">
                     {incident.steps.map((s, i) => (
-                      <li key={s.title} className={cn("min-w-0 border-t-2 pt-1 [overflow-wrap:anywhere]", i < incident.step ? "border-muted-foreground" : i === incident.step ? cn("border-current font-semibold", LEVEL_TEXT[incident.level ?? "ok"]) : "border-border text-muted-foreground")}>
-                        <span className="font-mono tabular-nums">{clock(s.at)}</span> <span className="text-foreground">{s.title}</span>
+                      <li key={s.index} className="min-w-[6.25rem] flex-1">
+                        <button
+                          type="button"
+                          aria-current={i === incident.step ? "step" : undefined}
+                          onClick={() => sceneRef.current?.seekIncidentStep(incident.id, s.index)}
+                          className={cn(
+                            "flex min-h-11 w-full flex-col justify-center rounded-b-sm border-t-2 px-1.5 py-0.5 text-left text-[11px] leading-tight hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                            i < incident.step ? "border-muted-foreground" : i === incident.step ? cn("border-current bg-selected font-semibold", LEVEL_TEXT[incident.level ?? "ok"]) : "border-border",
+                          )}
+                        >
+                          <span className="font-mono tabular-nums">{clock(s.at)}</span>
+                          <span className="text-foreground">{s.title}</span>
+                        </button>
                       </li>
                     ))}
                   </ol>
@@ -319,7 +377,7 @@ function IncidentsStage() {
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium">{incident.title}</p>
                   <p className="truncate text-xs text-muted-foreground">{incident.place}</p>
-                  <p className={cn("text-xs", LEVEL_TEXT[incident.level ?? "ok"])}>{incident.status} · идёт сейчас</p>
+                  <p className={cn("text-xs", LEVEL_TEXT[incident.level ?? "ok"])}>{incident.status} · {playing ? incident.replay ? "повтор" : "идёт сейчас" : "пауза"}</p>
                 </div>
               </li>
             )}
@@ -337,6 +395,18 @@ function IncidentsStage() {
                     Итог: {e.summary}
                   </p>
                 </div>
+                <Button
+                  type="button"
+                  size="icon-sm"
+                  variant="ghost"
+                  className="self-center text-muted-foreground"
+                  disabled={!ready}
+                  aria-label={`Повторить «${e.title}»`}
+                  title="Повторить событие"
+                  onClick={() => replay(e.id)}
+                >
+                  <RotateCcwIcon />
+                </Button>
               </li>
             ))}
             {!incident && !feed.length && <li className="rounded-lg border border-dashed border-border p-3 text-xs text-muted-foreground">{ready ? "Пока тихо. Запустите сценарий ниже." : "Цех загружается…"}</li>}
@@ -377,7 +447,7 @@ export function BodyIncidentsPage() {
     >
       <DocSection
         title="Цех и события"
-        description="Сценарии идут по кругу; любой можно запустить кнопкой справа. «Камера к событию» — камера подлетает к месту и возвращается в «Общий вид». Мышь — повернуть и сдвинуть, колесо — приблизить, когда сцена в фокусе; клавиши W, A, S, D — лететь."
+        description="Выберите сценарий справа или нажмите этап на шкале, чтобы перейти к нему. «Камера к событию» подводит к месту и возвращается в общий вид. Мышь поворачивает и сдвигает камеру, колесо приближает сцену в фокусе, клавиши W, A, S, D двигают камеру."
       >
         <IncidentsStage />
       </DocSection>

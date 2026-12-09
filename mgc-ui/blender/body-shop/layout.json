@@ -194,6 +194,20 @@
      6.25
     ]
    },
+   "rail": {
+    "halfGauge": 0.55,
+    "top": 0.234,
+    "deck": 0.52,
+    "stroke": 1.45,
+    "chain": {
+     "x": 1.12,
+     "lowY": 0.175,
+     "radius": 0.175,
+     "anchor": 2.85,
+     "length": 6,
+     "pitch": 0.135
+    }
+   },
    "end": 15.8
   }
  ],

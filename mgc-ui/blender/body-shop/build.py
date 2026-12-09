@@ -11,6 +11,7 @@
   --plan PATH       ракурс схемы расстановки (Cycles)
   --bake            запечь свет пола → public/3d/body/floor_light.jpg
   --export          выгрузить public/3d/body/shop.glb
+  --vertex-ao       запечь затенение в цвет вершин при экспорте
   --save PATH       сохранить .blend
   --samples N       сэмплы Cycles (кадр и запекание)
   --res WxH         размер кадра
@@ -93,10 +94,14 @@ def main():
     if arg("--bake", flag=True):
         stage.bake_floor(floor, max(16, SAMPLES // 2))
     if arg("--export", flag=True):
-        # после кадров: в Cycles своё затенение, а в браузер оно уходит запечённым в цвет вершин
-        stage.bake_vertex_ao()
+        if arg("--vertex-ao", flag=True):
+            stage.bake_vertex_ao()
         stage.export_glb()
     if arg("--save"):
+        # Шаблоны в начале координат нужны при экспорте. В файле Blender видны их экземпляры в цехе.
+        bpy.data.collections["kit"].hide_viewport = True
+        stage.hide(["kit"])
+        bpy.ops.file.pack_all()
         bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(arg("--save")))
     core.log("готово")
 

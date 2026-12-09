@@ -21,6 +21,8 @@ import bpy
 import numpy as np
 from mathutils import Matrix
 
+from finishes import finish_maps
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEX = os.path.join(HERE, "tex")
 os.makedirs(TEX, exist_ok=True)
@@ -263,6 +265,7 @@ def save_png(name, rgba, colorspace="sRGB"):
     h, w = rgba.shape[:2]
     path = os.path.join(TEX, name)
     img = bpy.data.images.new(name, w, h, alpha=True)
+    img.colorspace_settings.name = colorspace
     img.pixels.foreach_set(np.ascontiguousarray(rgba[::-1].astype(np.float32)).ravel())
     img.filepath_raw = path
     img.file_format = "PNG"
@@ -313,6 +316,7 @@ def make_textures():
     rgba = np.ones((64, 64, 4), np.float32)
     rgba[(np.arange(64) % 8) < 3, :, :3] = 0.25
     TEXS["grill"] = save_png("grill.png", rgba)
+    TEXS.update(finish_maps(save_png))
 
 
 # ───────────── материалы ─────────────
@@ -321,18 +325,28 @@ MATS = {}
 
 
 def principled(m):
+    if m.node_tree is None:
+        m.use_nodes = True
     return next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
 
 
-def material(name, rough=0.5, metal=0.0, tex=None, alpha_tex=False, emission=None, opacity=1.0, vcol=True, coat=0.0):
+def material(name, rough=0.5, metal=0.0, tex=None, alpha_tex=False, emission=None, opacity=1.0,
+             vcol=True, coat=0.0, coat_rough=.15, finish=None):
     m = bpy.data.materials.new(name)
-    nt = m.node_tree
     bsdf = principled(m)
+    nt = m.node_tree
     bsdf.inputs["Roughness"].default_value = rough
     bsdf.inputs["Metallic"].default_value = metal
     if coat:
         bsdf.inputs["Coat Weight"].default_value = coat
-        bsdf.inputs["Coat Roughness"].default_value = 0.15
+        bsdf.inputs["Coat Roughness"].default_value = coat_rough
+    if finish is not None:
+        image = nt.nodes.new("ShaderNodeTexImage")
+        image.image = TEXS[finish]
+        channels = nt.nodes.new("ShaderNodeSeparateColor")
+        nt.links.new(image.outputs["Color"], channels.inputs["Color"])
+        nt.links.new(channels.outputs["Green"], bsdf.inputs["Roughness"])
+        nt.links.new(channels.outputs["Blue"], bsdf.inputs["Metallic"])
     color_out = None
     if vcol:
         attr = nt.nodes.new("ShaderNodeVertexColor")
@@ -370,12 +384,19 @@ def material(name, rough=0.5, metal=0.0, tex=None, alpha_tex=False, emission=Non
 
 
 def make_materials():
-    material("M_paint", rough=0.38, coat=0.25)  # порошковая краска: жёлтое, синее, оранжевое, белое
-    material("M_metal", rough=0.3, metal=1.0)  # оцинковка, сталь
+    material("M_paint", tex="powder_tone", coat=.12, coat_rough=.26, finish="powder_paint")
+    material("M_robot_paint", tex="enamel_tone", coat=.21, coat_rough=.23, finish="robot_enamel")
+    material("M_metal", tex="zinc_tone", finish="galvanized_steel")
+    material("M_sheet", finish="stamped_steel")
+    material("M_rail", finish="rail_running_face")
     material("M_dark", rough=0.6)  # тёмная сталь, станины, плиты
     material("M_matte", rough=0.85)  # дерево, картон, бетон
     material("M_rubber", rough=0.9)  # кабели, шины
     material("M_plastic", rough=0.45)  # белые ящики, кожухи
+    material("M_worker_jacket", rough=0.88)
+    material("M_worker_vest", rough=0.74)
+    material("M_worker_skin", rough=0.78)
+    material("M_worker_helmet", rough=0.41, coat=0.13)
     material("M_wire", rough=0.5, tex="wire", alpha_tex=True)
     material("M_curtain", rough=0.3, opacity=0.78)
     material("M_hazard", rough=0.45, tex="hazard")
@@ -430,7 +451,7 @@ def _mesh(name, b):
     return me
 
 
-def _bevel(me, width):
+def _bevel(me, width, smooth_all=True):
     """Сварка совпадающих вершин и фаска по острым рёбрам: блик на кромках — главное, что отличает модель от «кубиков»."""
     bm = bmesh.new()
     bm.from_mesh(me)
@@ -452,11 +473,10 @@ def _bevel(me, width):
     bpy.data.objects.remove(ob)
     out.name = me.name
     bpy.data.meshes.remove(me)
-    try:
-        out.shade_smooth()
+    if hasattr(out, "set_sharp_from_angle"):
+        if smooth_all:
+            out.shade_smooth()
         out.set_sharp_from_angle(angle=math.radians(35))
-    except AttributeError:
-        pass
     return out
 
 
@@ -487,7 +507,7 @@ def realize():
         me = _mesh(f"A_{aname}_{mname[2:]}", b)
         bw = ASSETS[aname]["bevel"]
         if bw and mname not in NO_BEVEL:
-            me = _bevel(me, bw)
+            me = _bevel(me, bw, smooth_all=mname != "M_sheet")
         me.materials.append(MATS[mname])
         meshes.setdefault(aname, []).append(me)
     # шаблоны живой сцены: узел kit → kit_<ассет> → сетки в локальных координатах

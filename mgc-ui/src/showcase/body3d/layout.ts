@@ -3,13 +3,21 @@
  * Пол (разметка) и сцена берут размеры отсюда, поэтому всегда совпадают. Метры; x — вдоль цеха слева направо,
  * z — от дальней стены (−36) к фронту (+34).
  *
- * Линия — не конвейер: вдоль неё неподвижные кондукторы (стол с прижимами и свариваемым узлом) в жёлтых ячейках; роботы стоят на центральной дорожке и поворачиваются то к одному, то к другому кондуктору.
+ * Вдоль линии стоят неподвижные кондукторы (столы с прижимами). Робот обслуживает свою пару, а на линии 3 едет между ними на каретке.
  */
 
 /** Зал: стены по x и z, высота до низа ферм. */
 export const HALL = { x0: -60, x1: 60, z0: -36, z1: 34, h: 11 }
 
 export type Rect = { x: number; z: number; w: number; d: number }
+
+export type RailPlan = {
+  halfGauge: number
+  top: number
+  deck: number
+  stroke: number
+  chain: { x: number; lowY: number; radius: number; anchor: number; length: number; pitch: number }
+}
 
 /** Линия: центральная дорожка, роботы и их кондукторы (по паре на робота), жёлтые ячейки с обеих сторон. */
 export type LinePlan = {
@@ -29,6 +37,7 @@ export type LinePlan = {
   screen: boolean
   /** Центральная дорожка: сплошная плита (line1) или рамка с перемычками. */
   spine: { x: [number, number]; z: [number, number]; solid: boolean; bars: number[] }
+  rail?: RailPlan
   /** Конец ограждения у фронта линии. */
   end: number
   /**
@@ -93,10 +102,25 @@ export const LINE3: LinePlan = {
   feed: null,
   screen: false,
   spine: { x: [22.7, 28.7], z: [-31, 15.5], solid: false, bars: [-22.25, -12.75, -3.25, 6.25] },
+  rail: {
+    halfGauge: 0.55, top: 0.234, deck: 0.52, stroke: 1.45,
+    chain: { x: 1.12, lowY: 0.175, radius: 0.175, anchor: 2.85, length: 6.0, pitch: 0.135 },
+  },
   end: 15.8,
 }
 
 export const LINES = [LINE1, LINE2, LINE3]
+
+/** Кондуктор 5 и обслуживающий его робот линии 3. */
+export const WELD_INSPECTION = {
+  fixture: 4,
+  robot: 2,
+  view: {
+    position: [18.75, 4.7, -13.6] as [number, number, number],
+    target: [22.0, 1.85, -9.25] as [number, number, number],
+    fov: 46,
+  },
+}
 
 /** Ячейки мелких узлов: робот слева, два кондуктора справа, красная рама. */
 export const CELLS = {

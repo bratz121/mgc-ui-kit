@@ -1,7 +1,7 @@
 /*
  * Цех «Системы кузова»: зал, три линии сварки, ячейки мелких узлов и всё живое в нём. План — layout.ts (по эталонной схеме).
  * Линии не едут: вдоль каждой стоят кондукторы — столы с прижимами, на которых лежит свариваемый узел. Робот на центральной
- * дорожке поворачивается к своему кондуктору, проходит шов точками (горелка точно в точке — обратная задача по суставам),
+ * дорожке поворачивается к кондуктору (на линии 3 ещё и подъезжает на каретке), проходит шов точками,
  * поворачивается ко второму; пока он у другого, прижимы открыты и оператор меняет узел.
  * Неподвижное строится в statics, подвижное (роботы, узлы, прижимы, AGV, люди) — в dynamics; оба — «скелеты» для instancer.ts.
  */
@@ -11,7 +11,8 @@ import { clamp, hash } from "@/showcase/plant3d/util"
 
 import { HALL } from "./floor"
 import type { Kit, V3 } from "./kit"
-import { CELLS, LINE1, LINE2, LINE3, LINES, type LinePlan, type Rect, SPOTS, SUPPLY_SLOT } from "./layout"
+import { CELLS, LINE1, LINE2, LINE3, LINES, type LinePlan, type Rect, SPOTS, SUPPLY_SLOT, WELD_INSPECTION } from "./layout"
+import { createRail, type RailKit } from "./rail-motion"
 
 const ORANGE = "#ef6a12"
 const YELLOW = "#f5c210"
@@ -45,18 +46,41 @@ export type Robot = {
   z: number
   face: number
   scale: number
+  rail?: ReturnType<typeof createRail>
   /** Сценарий инцидента: freeze — замер, jitter — дёргается на месте, test — пробный цикл без сварки; null — работает. */
   hold: RobotHold
   holdT: number | null
 }
 export type RobotHold = null | "freeze" | "jitter" | "test"
 const HOME: Pose = { yaw: 0, a: 0.05, e: 0.55 }
+const GUN_TILT = -0.15
+const GUN_COS = Math.cos(GUN_TILT)
+const GUN_SIN = Math.sin(GUN_TILT)
 
 /**
  * Шаблоны подвижного из Blender (узел kit в shop.glb): звенья робота — каждое в системе своего сустава, как группы ниже, —
  * и свариваемый узел 1×1 м (растягивается под кондуктор). Нет модели — всё собирается из примитивов kit.ts.
  */
-export type ShopKit = { base: THREE.Object3D; j1: THREE.Object3D; j2: THREE.Object3D; j3: THREE.Object3D; j5: THREE.Object3D; part: THREE.Object3D }
+export const WORKER_PARTS = ["hips", "torso", "thigh", "shank", "boot", "sleeve", "forearm", "head", "helmet"] as const
+type WorkerPart = (typeof WORKER_PARTS)[number]
+export type WorkerKit = Record<WorkerPart, THREE.Object3D>
+
+export type ShopKit = {
+  base: THREE.Object3D
+  j1: THREE.Object3D
+  j2: THREE.Object3D
+  j3: THREE.Object3D
+  j5: THREE.Object3D
+  part: THREE.Object3D
+  agvDrive?: THREE.Object3D
+  agvBox?: THREE.Object3D
+  agvPanelRack?: THREE.Object3D
+  stockBox?: THREE.Object3D
+  stockStamp?: THREE.Object3D
+  clamp?: { body: THREE.Object3D; arm: THREE.Object3D }
+  rail?: RailKit
+  worker?: WorkerKit
+}
 let TPL: ShopKit | null = null
 
 function robot(k: Kit, parent: THREE.Object3D, flashParent: THREE.Object3D, pos: V3, face: number, seed: number, scale = 1): Robot {
@@ -80,7 +104,8 @@ function robot(k: Kit, parent: THREE.Object3D, flashParent: THREE.Object3D, pos:
   const tip = new THREE.Object3D()
   tip.position.set(0.08, -0.68, 0)
   j5.add(tip)
-  const flash = k.ball(flashParent, "add", "#bcd8ff", 0.16, [0, -50, 0]) as Robot["flash"]
+  const flash = k.ball(flashParent, "add", "#ffe4b2", 0.16, [0, 0, 0]) as Robot["flash"]
+  flash.visible = false
   return { base, j1, j2, j3, j5, tip, flash, seed, welding: false, x: pos[0], z: pos[2], face, scale, hold: null, holdT: null }
 }
 
@@ -127,7 +152,7 @@ function pose(rb: Robot, p: Pose) {
   rb.j2.rotation.z = -p.a
   rb.j3.rotation.z = p.e
   // кисть держит горелку почти вертикально, с лёгким наклоном
-  rb.j5.rotation.z = p.a - p.e - 0.15
+  rb.j5.rotation.z = p.a - p.e + GUN_TILT
 }
 
 /* ───────────── оснастка и тара ───────────── */
@@ -246,12 +271,12 @@ function hall(k: Kit, p: THREE.Object3D) {
   k.put(p, "paint", "#646a70", [0.5, 0.7, z1 - z0], [x1 - 0.6, h - 1.2, (z0 + z1) / 2])
   for (let x = x0 + bay / 2; x < x1; x += bay) {
     k.put(p, "paint", "#4a4f55", [1.3, 0.2, 0.5], [x, h - 1.55, z0 + 1.2])
-    k.box(p, "glow", "#fff6e2", [1.1, 0.04, 0.36], [x, h - 1.57, z0 + 1.2])
+    k.box(p, "glow", "#fff6e2", [1.1, 0.04, 0.36], [x, h - 1.57, z0 + 1.2]).name = "lamp_wall"
   }
   for (let z = z0 + bay / 2; z < z1; z += bay)
     for (const x of [x0 + 1.2, x1 - 1.2]) {
       k.put(p, "paint", "#4a4f55", [0.5, 0.2, 1.3], [x, h - 1.55, z])
-      k.box(p, "glow", "#fff6e2", [0.36, 0.04, 1.1], [x, h - 1.57, z])
+      k.box(p, "glow", "#fff6e2", [0.36, 0.04, 1.1], [x, h - 1.57, z]).name = "lamp_wall"
     }
   // кабельный лоток и трубы вдоль дальней стены
   k.put(p, "metal", "#9aa1a8", [x1 - x0 - 2, 0.12, 0.5], [0, 5.2, z0 + 0.9])
@@ -281,6 +306,12 @@ export function buildEnvelope(k: Kit, statics: THREE.Object3D, front: THREE.Obje
     k.put(front, "hazard", "#ffffff", [0.3, 5.4, 0.16], [x + 3.15, 1.4, z1 - 0.2])
   }
   // фермы поперёк цеха: пояса, стойки, раскосы; прогоны вдоль; световые фонари
+  const roofY = h + 2.47
+  const roofDepth = z1 - HALL.z0
+  const roofCenter = (HALL.z0 + z1) / 2
+  k.put(roof, "clad", "#555d66", [x1 - x0, .13, roofDepth], [0, roofY, roofCenter])
+  for (const z of [HALL.z0, z1]) k.put(roof, "clad", "#687079", [x1 - x0, roofY - h + .04, .16], [0, h - .02, z])
+  for (const x of [x0, x1]) k.put(roof, "clad", "#687079", [.16, roofY - h + .04, roofDepth], [x, h - .02, roofCenter])
   for (let z = HALL.z0 + bay; z < z1; z += bay) {
     k.put(roof, "paint", "#6c7279", [x1 - x0, 0.22, 0.22], [0, h + 0.1, z])
     k.put(roof, "paint", "#6c7279", [x1 - x0, 0.22, 0.22], [0, h + 1.9, z])
@@ -297,7 +328,7 @@ export function buildEnvelope(k: Kit, statics: THREE.Object3D, front: THREE.Obje
     for (let z = -26; z <= 18; z += 7) {
       k.cyl(roof, "metal", "#2d3034", 0.015, 2.0, [x, h - 0.2, z], "y", true)
       k.cone(roof, "paint", "#3a3e44", 0.38, 0.28, [x, h - 1.3, z])
-      k.cyl(roof, "glow", "#fff3dc", 0.3, 0.02, [x, h - 1.45, z])
+      k.cyl(roof, "glow", "#fff3dc", 0.3, 0.02, [x, h - 1.45, z]).name = "lamp_bay"
     }
 }
 
@@ -307,7 +338,7 @@ export function buildEnvelope(k: Kit, statics: THREE.Object3D, front: THREE.Obje
 type Seg = { t0: number; t1: number; a: Pose; b: Pose; weld: boolean }
 type Plan = { segs: Seg[]; T: number; offset: number }
 
-/** Кондуктор: стол, штыри, свариваемый узел (рамка с раскосами — «серая штука» на схеме) и четыре прижима. */
+/** Кондуктор: стол, штыри, свариваемый узел и четыре прижима. */
 type Fixture = {
   x: number
   z: number
@@ -324,7 +355,7 @@ type Fixture = {
 
 const PART_Y = 1.04
 
-function fixture(k: Kit, st: THREE.Object3D, dyn: THREE.Object3D, x: number, z: number, [w, d]: [number, number], rot = 0, offset = 0): Fixture {
+function fixture(k: Kit, st: THREE.Object3D, dyn: THREE.Object3D, x: number, z: number, [w, d]: [number, number], rot = 0, offset = 0, detailed = false): Fixture {
   const g = k.group(st, [x, 0, z], rot)
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.put(g, "paint", "#3d4248", [0.12, 0.8, 0.12], [sx * (w / 2 - 0.12), 0, sz * (d / 2 - 0.12)])
   for (const sz of [-1, 1]) k.put(g, "paint", "#3d4248", [w - 0.24, 0.08, 0.08], [0, 0.2, sz * (d / 2 - 0.12)])
@@ -342,15 +373,27 @@ function fixture(k: Kit, st: THREE.Object3D, dyn: THREE.Object3D, x: number, z: 
   } else partParts(k, part, pw, pd)
   // прижимы: стойка на столе, рычаг смотрит в центр и откидывается вверх
   const rig = k.group(dyn, [x, 0, z], rot)
+  const clampKit = TPL?.clamp
   const clamps: THREE.Group[] = []
   for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
     const px = sx * (w / 2 - 0.16)
     const pz = sz * (d / 2 - 0.16)
-    k.put(g, "paint", "#1f5fa6", [0.12, 0.36, 0.12], [px, 0.9, pz])
     const yawG = k.group(rig, [px, 1.27, pz], Math.atan2(pz, -px))
     const arm = k.group(yawG, [0, 0, 0])
-    k.box(arm, "paint", "#1f5fa6", [0.42, 0.07, 0.09], [0.2, 0, 0])
-    k.box(arm, "metal", "#c7a352", [0.06, 0.12, 0.06], [0.38, -0.07, 0])
+    if (clampKit) {
+      yawG.add(clampKit.body.clone())
+      arm.add(clampKit.arm.clone())
+    } else {
+      k.put(g, "paint", "#1f5fa6", [0.12, 0.36, 0.12], [px, 0.9, pz])
+      k.box(arm, "paint", "#1f5fa6", [0.42, 0.07, 0.09], [0.2, 0, 0])
+      k.box(arm, "metal", "#c7a352", [0.06, 0.12, 0.06], [0.38, -0.07, 0])
+      if (detailed) {
+        k.rbox(yawG, "paint", "#245a81", [0.18, 0.20, 0.16], [-0.08, -0.14, 0])
+        k.cyl(arm, "metal", "#a3afb7", 0.056, 0.14, [0.015, 0, 0], "z", true)
+        k.beam(arm, "metal", "#b8c5cb", [0.22, -.04, 0], [.36, -.16, 0], 0.048)
+        k.box(arm, "matte", "#454c52", [0.10, .032, .10], [.38, -.188, 0])
+      }
+    }
     clamps.push(arm)
   }
   return { x, z, rot, w, d, part, clamps, plan: null, busy: [0, 0], offset }
@@ -365,16 +408,19 @@ function partParts(k: Kit, part: THREE.Group, pw: number, pd: number) {
   k.beam(part, "metal", "#8d969f", [-pw / 2 + 0.06, PART_Y, pd / 2 - 0.06], [pw / 2 - 0.06, PART_Y, -pd / 2 + 0.06], 0.07)
 }
 
-/** Точки шва на узле (в мире): сетка по листу; робот берёт те, до которых дотягивается. */
-function seamPoints(f: Fixture) {
+/** Точки шва в мире. На линии 3 — плоские пояса штамповки между рёбрами и окнами (welding.py). */
+function seamPoints(f: Fixture, stamped: boolean) {
   const c = Math.cos(f.rot)
   const s = Math.sin(f.rot)
   const pts: THREE.Vector3[] = []
-  for (const u of [-0.42, -0.21, 0, 0.21, 0.42])
-    for (const v of [-0.4, -0.13, 0.13, 0.4]) {
+  const rows = stamped ? [-0.25, -0.075, 0.075, 0.25] : [-0.4, -0.13, 0.13, 0.4]
+  const columns = stamped ? [-0.3, -0.15, 0, 0.15, 0.3, 0.405] : [-0.42, -0.21, 0, 0.21, 0.42]
+  const y = stamped ? 0.998 : PART_Y + 0.012
+  for (const u of columns)
+    for (const v of rows) {
       const lx = u * f.w * 0.74
       const lz = v * f.d * 0.7
-      pts.push(new THREE.Vector3(f.x + lx * c + lz * s, PART_Y + 0.04, f.z - lx * s + lz * c))
+      pts.push(new THREE.Vector3(f.x + lx * c + lz * s, y, f.z - lx * s + lz * c))
     }
   return pts
 }
@@ -415,7 +461,7 @@ function screen(k: Kit, p: THREE.Object3D, x0: number, x1: number, z: number, h 
 /* ───────────── робот у кондукторов ───────────── */
 
 /** Геометрия руки (в долях масштаба робота): плечо, предплечье с наклоном, сдвиг плеча и горелки. */
-const ARM = { L1: 1.24, L2: Math.hypot(1.22, 0.1), tilt: Math.atan2(0.1, 1.22), sx: 0.16, sy: 1.18, tx: -0.022, ty: -0.684 }
+const ARM = { L1: 1.24, L2: Math.hypot(1.22, 0.1), tilt: Math.atan2(0.1, 1.22), sx: 0.16, sy: 1.18 }
 
 /** Поза, в которой горелка касается точки p (обратная задача: поворот колонны, плечо, локоть; кисть держит горелку вниз). */
 function reachPose(rb: Robot, p: THREE.Vector3, lift = 0, z = rb.z) {
@@ -424,8 +470,12 @@ function reachPose(rb: Robot, p: THREE.Vector3, lift = 0, z = rb.z) {
   const dz = p.z - z
   let yaw = Math.atan2(-dz, dx) - rb.face
   yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw))
-  const wx = Math.hypot(dx, dz) - (ARM.tx + ARM.sx) * s
-  const wy = p.y + lift - (ARM.ty + ARM.sy) * s
+  if (rb.rail && yaw < 0) yaw += 2 * Math.PI
+  const { x: tipX, y: tipY } = rb.tip.position
+  const tx = tipX * GUN_COS - tipY * GUN_SIN
+  const ty = tipX * GUN_SIN + tipY * GUN_COS
+  const wx = Math.hypot(dx, dz) - (tx + ARM.sx) * s
+  const wy = p.y + lift - rb.base.position.y - (ty + ARM.sy) * s
   const L1 = ARM.L1 * s
   const L2 = ARM.L2 * s
   const r0 = Math.hypot(wx, wy)
@@ -439,14 +489,14 @@ function reachPose(rb: Robot, p: THREE.Vector3, lift = 0, z = rb.z) {
 
 /**
  * Цикл робота: пауза дома → к первому кондуктору → шов из точек (подвод, сварка) → отвод → к следующему → домой.
- * Пока робот у кондуктора, прижимы закрыты; в остальное время оператор меняет узел. Роботы стоят на месте и только поворачиваются.
+ * Пока робот у кондуктора, прижимы закрыты; в остальное время оператор меняет узел.
  */
 function planFor(rb: Robot, fixtures: Fixture[]): Plan {
-  const station = () => rb.z
-  const home = (z: number): Pose => ({ ...HOME, z })
+  const stroke = rb.rail?.stroke ?? 0
+  const home = (z: number): Pose => ({ ...HOME, yaw: rb.rail ? Math.PI : HOME.yaw, z })
   const segs: Seg[] = []
   let t = 0
-  let cur = home(station())
+  let cur = home(rb.z)
   const go = (b: Pose, dur: number, weld = false) => {
     segs.push({ t0: t, t1: t + dur, a: cur, b, weld })
     t += dur
@@ -455,25 +505,30 @@ function planFor(rb: Robot, fixtures: Fixture[]): Plan {
   go(cur, 1 + hash(rb.seed) * 1.6)
   const robotAt = new THREE.Vector3()
   for (const f of fixtures) {
-    const z = station()
-    robotAt.set(rb.x, 0, z)
-    const all = seamPoints(f).map((p) => ({ p, r: reachPose(rb, p, 0, z) }))
+    const z = rb.z + clamp(f.z - rb.z, -stroke, stroke)
+    robotAt.set(rb.x, rb.base.position.y, z)
+    const all = seamPoints(f, Boolean(rb.rail)).map((p) => ({ p, r: reachPose(rb, p, 0, z) }))
     let pts = all.filter((x) => x.r.ok)
     if (pts.length < 3) pts = all.sort((m, n) => m.p.distanceTo(robotAt) - n.p.distanceTo(robotAt)).slice(0, 3)
     pts.sort((m, n) => m.r.pose.yaw - n.r.pose.yaw)
     const n = Math.min(5, pts.length)
     const seam = Array.from({ length: n }, (_, i) => pts[Math.round((i * (pts.length - 1)) / Math.max(1, n - 1))])
+    if (rb.rail) go(home(z), 0.62 + Math.abs(z - (cur.z ?? z)) * 0.45)
     const start = t
-    go(reachPose(rb, seam[0].p, 0.45, z).pose, 1.4 + Math.abs(z - (cur.z ?? z)) * 0.45)
-    for (const q of seam) {
+    go(reachPose(rb, seam[0].p, 0.45, z).pose, rb.rail ? 0.95 : 1.4)
+    for (const [i, q] of seam.entries()) {
+      if (rb.rail && i > 0) {
+        go(reachPose(rb, seam[i - 1].p, 0.13, z).pose, 0.17)
+        go(reachPose(rb, q.p, 0.13, z).pose, 0.3)
+      }
       go(q.r.pose, 0.45)
       go(q.r.pose, 0.9, true)
     }
     go(reachPose(rb, seam[n - 1].p, 0.45, z).pose, 0.45)
     f.busy = [start, t]
+    if (rb.rail) go(home(z), 0.75)
   }
-  const first = station()
-  go(home(first), 1.3 + Math.abs(first - (cur.z ?? first)) * 0.45)
+  go(home(rb.z), 1.3 + Math.abs(rb.z - (cur.z ?? rb.z)) * 0.45)
   const plan = { segs, T: t, offset: hash(rb.seed + 3) * t }
   for (const f of fixtures) f.plan = plan
   return plan
@@ -490,9 +545,9 @@ function planAt(rb: Robot, plan: Plan, t: number) {
       break
     }
   const f = smooth((u - s.t0) / (s.t1 - s.t0))
-  const sway = s.weld ? Math.sin(t * 9 + rb.seed) * 0.012 : 0
+  const sway = s.weld && !rb.rail ? Math.sin(t * 9 + rb.seed) * 0.012 : 0
   pose(rb, { yaw: lerp(s.a.yaw, s.b.yaw, f) + sway, a: lerp(s.a.a, s.b.a, f), e: lerp(s.a.e, s.b.e, f), z: lerp(s.a.z ?? rb.z, s.b.z ?? rb.z, f) })
-  rb.welding = s.weld && u - s.t0 > 0.12 && Math.sin(t * 23 + rb.seed * 5) > -0.6
+  rb.welding = s.weld && u - s.t0 > 0.12
 }
 
 /** 1 внутри окна [a, b] по кругу длиной T, с плавными краями ramp. */
@@ -500,6 +555,11 @@ function windowAt(u: number, a: number, b: number, T: number, ramp: number) {
   const len = mod(b - a, T)
   const da = mod(u - a, T)
   return da <= len ? smooth(da / ramp) * smooth((len - da) / ramp) : 0
+}
+
+function openFixtureClamps(f: Fixture, opening: number) {
+  const angle = lerp(-0.12, 1.15, opening)
+  for (const clamp of f.clamps) clamp.rotation.z = angle
 }
 
 function fixtureAt(f: Fixture, t: number) {
@@ -521,7 +581,7 @@ function fixtureAt(f: Fixture, t: number) {
     closed = windowAt(u, 0, 8, T, 0.4)
     away = u > 9.4 && u < 10.6
   }
-  for (const c of f.clamps) c.rotation.z = lerp(1.15, -0.12, closed)
+  openFixtureClamps(f, 1 - closed)
   f.part.visible = !away
 }
 
@@ -532,7 +592,7 @@ type Line = { robots: Robot[]; plans: Plan[]; fixtures: Fixture[] }
 const minGap = (zs: number[]) => Math.min(...zs.slice(1).map((z, i) => z - zs[i]))
 
 function buildLine(k: Kit, st: THREE.Object3D, dyn: THREE.Object3D, fx: THREE.Object3D, L: LinePlan, li: number): Line {
-  const fixtures = L.fixtures.map((z, i) => fixture(k, st, dyn, L.fixtureX, z, L.fixtureSize, 0, i))
+  const fixtures = L.fixtures.map((z, i) => fixture(k, st, dyn, L.fixtureX, z, L.fixtureSize, 0, i, L === LINE3))
   const d = minGap(L.fixtures) - 0.3
   const toward: 1 | -1 = L.robotX > L.fixtureX ? 1 : -1
   // клетка — от внешнего ограждения до кондуктора; кондуктор стоит снаружи, у дорожки робота
@@ -553,10 +613,17 @@ function buildLine(k: Kit, st: THREE.Object3D, dyn: THREE.Object3D, fx: THREE.Ob
     for (const z of [sz0 + 0.35, sz1 - 0.35, ...L.spine.bars]) strip(Math.min(sx0, L.cageX[1] + 0.1), sx1, z - 0.35, z + 0.35)
   }
   // роботы — по одному на пару кондукторов; рядом стойка зачистки электродов
+  const railKit = TPL?.rail
+  const rail = railKit ? L.rail : undefined
   const robots = L.robots.map((z0, i) => {
     // робот узла у фронта стоит ближе к своей паре: оттуда дотягивается до четырёх кондукторов
     const [x, z] = L.hub && i === L.robots.length - 1 ? L.hub.robot : [L.robotX, z0]
-    const rb = robot(k, dyn, fx, [x, 0, z], toward > 0 ? Math.PI : 0, li * 10 + i + 1, 1.3)
+    const rb = robot(k, dyn, fx, [x, rail?.deck ?? 0, z], toward > 0 ? Math.PI : 0, li * 10 + i + 1, 1.3)
+    if (rail && railKit) {
+      rb.rail = createRail(dyn, railKit, rail, x, z)
+      // Нижняя кромка медного электрода из weld_gun() при наклоне кисти.
+      rb.tip.position.set(0.106, -0.726, 0)
+    }
     const sx = L.robotX + toward * 1.5
     k.put(st, "paint", "#7d848b", [0.45, 1.0, 0.45], [sx, 0, z - 1.7])
     k.put(st, "metal", "#3a3e44", [0.6, 0.25, 0.5], [sx, 1.0, z - 1.7])
@@ -627,13 +694,14 @@ function buildCells(k: Kit, st: THREE.Object3D, dyn: THREE.Object3D, fx: THREE.O
 /* ───────────── люди и AGV ───────────── */
 
 type Limb = { root: THREE.Group; mid: THREE.Group }
+type Leg = Limb & { ankle: THREE.Group }
 type Job = "work" | "walk" | "fetch" | "tablet" | "run"
 type Person = {
   g: THREE.Group
   hips: THREE.Group
   chest: THREE.Group
   head: THREE.Group
-  legs: Limb[]
+  legs: Leg[]
   arms: Limb[]
   item: THREE.Object3D | null
   job: Job
@@ -644,29 +712,65 @@ type Person = {
 }
 
 const SKIN = ["#d8a988", "#c99572", "#e2b896", "#b9805d"]
+const BLUE_SUIT = "#2d4f8f"
+const GREY_SUIT = "#3a3f46"
+const HIP_HEIGHT = .93
+const BOOT_SOLE = .087
+const WALK_PHASE = 4.4
 
 /** Человек с суставами: таз → корпус → голова; плечо → локоть; бедро → колено. Лицом по +z. */
 function person(k: Kit, p: THREE.Object3D, x: number, z: number, rot: number, suit: string, job: Job, path: [number, number][] | null = null, offset = 0): Person {
   const n = Math.floor(hash(offset * 7.1 + x) * 4)
   const g = k.group(p, [x, 0, z], rot)
-  const hips = k.group(g, [0, 0.93, 0])
-  k.rbox(hips, "matte", "#28303b", [0.36, 0.2, 0.22], [0, 0, 0])
-  const legs = [-1, 1].map((sx): Limb => {
+  g.name = `operator-${job}`
+  const worker = TPL?.worker
+  const helmet = job === "tablet" ? "#e5e6e1" : suit === BLUE_SUIT ? "#f2c200" : "#e8531f"
+  const colors = new Map([["M_worker_jacket", suit], ["M_worker_skin", SKIN[n]], ["M_worker_helmet", helmet]])
+  const materials = new Map<THREE.Material, THREE.Material>()
+  function mount(part: WorkerPart, parent: THREE.Object3D) {
+    if (!worker) return false
+    const model = worker[part].clone()
+    model.traverse((object) => {
+      const mesh = object as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>
+      if (!mesh.isMesh) return
+      const source = mesh.material
+      const tint = colors.get(source.name)
+      if (!tint) return
+      let material = materials.get(source)
+      if (!material) {
+        const dyed = source.clone()
+        dyed.color.set(tint)
+        material = dyed
+        materials.set(source, material)
+      }
+      mesh.material = material as THREE.MeshStandardMaterial
+    })
+    parent.add(model)
+    return true
+  }
+  const hips = k.group(g, [0, HIP_HEIGHT, 0])
+  if (!mount("hips", hips)) k.rbox(hips, "matte", "#28303b", [0.36, 0.2, 0.22], [0, 0, 0])
+  const legs = [-1, 1].map((sx): Leg => {
     const root = k.group(hips, [sx * 0.1, -0.04, 0])
-    k.capsule(root, "matte", "#2a3442", 0.075, 0.48, [0, -0.22, 0])
+    if (!mount("thigh", root)) k.capsule(root, "matte", "#2a3442", 0.075, 0.48, [0, -0.22, 0])
     const mid = k.group(root, [0, -0.45, 0])
-    k.capsule(mid, "matte", "#2a3442", 0.065, 0.46, [0, -0.2, 0])
-    k.rput(mid, "rubber", "#1a1a1a", [0.13, 0.09, 0.27], [0, -0.48, 0.04])
-    return { root, mid }
+    if (!mount("shank", mid)) k.capsule(mid, "matte", "#2a3442", 0.065, 0.38, [0, -0.17, 0])
+    const ankle = k.group(mid, [0, -.353, 0])
+    if (!mount("boot", ankle)) k.rput(ankle, "rubber", "#1a1a1a", [0.13, 0.09, 0.27], [0, -BOOT_SOLE, 0.04])
+    return { root, mid, ankle }
   })
   const chest = k.group(hips, [0, 0.08, 0])
-  k.capsule(chest, "matte", suit, 0.17, 0.62, [0, 0.27, 0])
-  k.rbox(chest, "matte", "#d7ff3a", [0.37, 0.07, 0.3], [0, 0.22, 0])
-  k.rbox(chest, "matte", "#d7ff3a", [0.37, 0.07, 0.3], [0, 0.38, 0])
-  k.box(chest, "glow", "#f4f4f4", [0.3, 0.025, 0.02], [0, 0.3, 0.155])
-  const head = k.group(chest, [0, 0.62, 0])
-  k.capsule(head, "matte", SKIN[n], 0.05, 0.12, [0, 0.02, 0])
-  k.ball(head, "matte", SKIN[n], 0.11, [0, 0.15, 0.01])
+  if (!mount("torso", chest)) {
+    k.capsule(chest, "matte", suit, 0.17, 0.62, [0, 0.27, 0])
+    k.rbox(chest, "matte", "#bacb49", [0.37, 0.07, 0.3], [0, 0.22, 0])
+    k.rbox(chest, "matte", "#bacb49", [0.37, 0.07, 0.3], [0, 0.38, 0])
+  }
+  const head = k.group(chest, [0, .602, 0])
+  if (!mount("head", head)) {
+    k.capsule(head, "matte", SKIN[n], 0.05, 0.12, [0, 0.02, 0])
+    k.ball(head, "matte", SKIN[n], 0.11, [0, 0.15, 0.01])
+    k.box(head, "matte", "#2c3944", [0.16, 0.04, 0.02], [0, 0.17, 0.1])
+  }
   if (job === "run") {
     // рыжая: пышные волосы, чёлка и хвост
     const HAIR = "#d4561c"
@@ -676,26 +780,32 @@ function person(k: Kit, p: THREE.Object3D, x: number, z: number, rot: number, su
     const tail = k.group(head, [0, 0.2, -0.12])
     k.capsule(tail, "matte", "#c54a14", 0.055, 0.3, [0, -0.12, -0.03])
     k.ball(head, "matte", "#e8531f", 0.03, [0, 0.21, -0.11])
-  } else {
-    const helmet = job === "tablet" ? "#f4f4f4" : suit === "#2d4f8f" ? "#f2c200" : "#e8531f"
+  } else if (!mount("helmet", head)) {
     k.dome(head, "paint", helmet, 0.135, [0, 0.18, 0])
     k.cyl(head, "paint", helmet, 0.14, 0.015, [0, 0.18, 0.03])
   }
-  k.box(head, "matte", "#1d2228", [0.16, 0.04, 0.02], [0, 0.17, 0.1])
   const arms = [-1, 1].map((sx): Limb => {
     const root = k.group(chest, [sx * 0.23, 0.5, 0])
-    k.capsule(root, "matte", suit, 0.06, 0.34, [0, -0.15, 0])
+    if (!mount("sleeve", root)) k.capsule(root, "matte", suit, 0.06, 0.34, [0, -0.15, 0])
     const mid = k.group(root, [0, -0.3, 0])
-    k.capsule(mid, "matte", suit, 0.052, 0.3, [0, -0.13, 0])
-    k.rbox(mid, "matte", "#2f3237", [0.09, 0.1, 0.07], [0, -0.3, 0])
+    if (!mount("forearm", mid)) {
+      k.capsule(mid, "matte", suit, 0.052, 0.3, [0, -0.13, 0])
+      k.rbox(mid, "matte", "#2f3237", [0.09, 0.1, 0.07], [0, -0.3, 0])
+    }
     return { root, mid }
   })
   let item: THREE.Object3D | null = null
   if (job === "tablet") item = k.rbox(arms[1].mid, "paint", "#1d2025", [0.2, 0.02, 0.28], [-0.08, -0.32, 0.08])
   if (job === "fetch") {
     item = k.group(chest, [0, 0.12, 0.34])
-    k.put(item, "metal", RAW, [0.55, 0.08, 0.35], [0, 0, 0])
-    k.put(item, "metal", "#949ca5", [0.4, 0.12, 0.06], [0, 0.08, 0.1])
+    const stamp = TPL?.stockStamp?.clone()
+    if (stamp) {
+      stamp.scale.set(.54, 1, .53)
+      item.add(stamp)
+    } else {
+      k.put(item, "metal", RAW, [0.55, 0.08, 0.35], [0, 0, 0])
+      k.put(item, "metal", "#949ca5", [0.4, 0.12, 0.06], [0, 0.08, 0.1])
+    }
   }
   return { g, hips, chest, head, legs, arms, item, job, path, home: { x, z, rot }, speed: 1.15 + hash(offset) * 0.3, offset }
 }
@@ -725,8 +835,13 @@ function gait(pp: Person, ph: number, amp: number, carry: boolean) {
     const s = Math.sin(ph + i * Math.PI)
     l.root.rotation.x = -s * 0.42 * amp
     l.mid.rotation.x = Math.max(0, Math.cos(ph + i * Math.PI)) * 0.75 * amp
+    l.ankle.rotation.x = -(l.root.rotation.x + l.mid.rotation.x)
   })
-  pp.hips.position.y = 0.93 + Math.abs(Math.cos(ph)) * 0.035 * amp - 0.02 * amp
+  // Высота таза задаётся опорной ногой, поэтому плоская подошва остаётся на уровне пола.
+  const reach = (leg: Leg) => -leg.root.position.y
+    - leg.mid.position.y * Math.cos(leg.root.rotation.x)
+    - leg.ankle.position.y * Math.cos(leg.root.rotation.x + leg.mid.rotation.x)
+  pp.hips.position.set(Math.sin(ph) * .022 * amp, Math.max(reach(pp.legs[0]), reach(pp.legs[1])) + BOOT_SOLE, 0)
   pp.chest.rotation.y = Math.sin(ph) * 0.12 * amp
   pp.chest.rotation.x = 0.06 * amp
   pp.arms.forEach((a, i) => {
@@ -743,10 +858,26 @@ function gait(pp: Person, ph: number, amp: number, carry: boolean) {
 }
 
 function rest(pp: Person) {
-  for (const l of pp.legs) l.root.rotation.x = l.mid.rotation.x = 0
-  pp.hips.position.y = 0.93
+  for (const l of pp.legs) l.root.rotation.x = l.mid.rotation.x = l.ankle.rotation.x = 0
+  pp.hips.position.set(0, HIP_HEIGHT, 0)
   pp.hips.rotation.x = 0
   pp.chest.rotation.set(0, 0, 0)
+}
+
+const leftGrip = new THREE.Vector3()
+const rightGrip = new THREE.Vector3()
+
+function carryAtHands(pp: Person) {
+  const item = pp.item
+  if (!item) return
+  const grip = (target: THREE.Vector3, arm: Limb) => target.set(0, -.307, .026)
+    .applyQuaternion(arm.mid.quaternion).add(arm.mid.position)
+    .applyQuaternion(arm.root.quaternion).add(arm.root.position)
+  grip(leftGrip, pp.arms[0])
+  grip(rightGrip, pp.arms[1])
+  item.position.addVectors(leftGrip, rightGrip).multiplyScalar(.5)
+  item.position.y -= .038
+  item.rotation.z = Math.atan2(rightGrip.y - leftGrip.y, rightGrip.x - leftGrip.x)
 }
 
 /** Бегунья: 7 с бежит по кругу цеха, потом подпрыгивает, вскинув руки, и кричит «ВАУ!». */
@@ -769,6 +900,7 @@ function runAt(pp: Person, t: number) {
       const s = Math.sin(ph + i * Math.PI)
       l.root.rotation.x = -s * 0.8
       l.mid.rotation.x = Math.max(0, Math.cos(ph + i * Math.PI)) * 1.4 + 0.2
+      l.ankle.rotation.x = -(l.root.rotation.x + l.mid.rotation.x) * .55
     })
     pp.hips.position.y = 0.95 + Math.abs(Math.sin(ph)) * 0.09
     pp.chest.rotation.x = 0.22
@@ -789,6 +921,7 @@ function runAt(pp: Person, t: number) {
   for (const l of pp.legs) {
     l.root.rotation.x = -0.25 * (1 - jump)
     l.mid.rotation.x = 0.5 * (1 - jump) + 0.15
+    l.ankle.rotation.x = -.3 * (1 - jump)
   }
   pp.arms.forEach((a, i) => {
     a.root.rotation.x = -2.7 + Math.sin(u * 30) * 0.12
@@ -862,7 +995,8 @@ function animatePerson(pp: Person, t: number) {
   if (pp.item) pp.item.visible = carrying
   if (moving) {
     const amp = clamp(g / 0.5) * clamp((go - g) / 0.5)
-    gait(pp, d * 3.2, Math.max(0.15, amp), carrying)
+    gait(pp, d * WALK_PHASE, Math.max(0.15, amp), carrying)
+    if (carrying) carryAtHands(pp)
     return
   }
   // наклон к стеллажу
@@ -879,19 +1013,36 @@ function animatePerson(pp: Person, t: number) {
     a.root.rotation.x = -0.3 - bend * 0.6
     a.mid.rotation.x = -0.3
   }
+  if (carrying) carryAtHands(pp)
   pp.head.rotation.x = bend * 0.3
 }
 
 type Agv = { g: THREE.Group; path: [number, number][]; offset: number; beacon: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> }
 
-function agv(k: Kit, p: THREE.Object3D, path: [number, number][], offset: number, loaded = true): Agv {
+type AgvCargo = "stock" | "empty" | "panel"
+
+function agv(k: Kit, p: THREE.Object3D, path: [number, number][], offset: number, cargo: AgvCargo = "stock"): Agv {
   const g = k.group(p)
-  k.put(g, "paint", "#d9dcdf", [1.1, 0.3, 1.7], [0, 0.08, 0])
-  k.put(g, "paint", ORANGE, [1.12, 0.06, 1.72], [0, 0.22, 0])
-  k.put(g, "rubber", "#141518", [1.0, 0.1, 1.6], [0, 0, 0])
-  k.cyl(g, "paint", "#25282c", 0.08, 0.1, [0, 0.43, 0.75])
+  if (TPL?.agvDrive) g.add(TPL.agvDrive.clone())
+  else {
+    k.put(g, "paint", "#d9dcdf", [1.1, 0.3, 1.7], [0, 0.08, 0])
+    k.put(g, "paint", ORANGE, [1.12, 0.06, 1.72], [0, 0.22, 0])
+    k.put(g, "rubber", "#141518", [1.0, 0.1, 1.6], [0, 0, 0])
+    k.cyl(g, "paint", "#25282c", 0.08, 0.1, [0, 0.43, 0.75])
+  }
   const beacon = k.cyl(g, "add", "#2f9bff", 0.06, 0.06, [0.45, 0.42, 0.7]) as Agv["beacon"]
-  wireBox(k, g, 0, 0.38, 0, BLUE, "#2b4f8a", 1.0, 1.2, 0.8, loaded ? "#8e959c" : null)
+  if (cargo === "panel" && TPL?.agvPanelRack) g.add(TPL.agvPanelRack.clone())
+  else if (TPL?.agvBox && TPL.stockStamp) {
+    g.add(TPL.agvBox.clone())
+    if (cargo === "stock") {
+      for (let i = 0; i < 3; i++) {
+        const stamp = TPL.stockStamp.clone()
+        stamp.position.set(0, .645 + i * .068, (i - 1) * .023)
+        stamp.rotation.y = (i - 1) * .055
+        g.add(stamp)
+      }
+    }
+  } else wireBox(k, g, 0, 0.38, 0, BLUE, "#2b4f8a", 1.0, 1.2, 0.8, cargo === "stock" ? "#8e959c" : null)
   return { g, path, offset, beacon }
 }
 
@@ -918,7 +1069,8 @@ export type Shop = {
   /** Для сценариев инцидентов: ремонтник, наладчик, тележки и обычный AGV проезда у фронта (его прячут на время затора). */
   actors: { crew: Actor[]; carts: Cart[]; laneAgv: (on: boolean) => void }
   cargo: {
-    partAt: (x: number, height: number, z: number) => void
+    partAt: (x: number, height: number, z: number, yaw?: number) => void
+    openClamps: (opening: number) => void
     supply: (fraction: number, delivering: boolean) => void
     reset: () => void
   }
@@ -938,7 +1090,7 @@ function stock(k: Kit, st: THREE.Object3D, spots: Rect[], seed: number, kinds: (
   })
 }
 
-export function buildShop(k: Kit, statics: THREE.Object3D, dynamics: THREE.Object3D, flashes: THREE.Object3D, tpl: ShopKit | null = null, withIncidents = false): Shop {
+export function buildShop(k: Kit, statics: THREE.Object3D, dynamics: THREE.Object3D, flashes: THREE.Object3D, tpl: ShopKit | null = null, withIncidents = false): Shop & { weldRobot: Robot } {
   TPL = tpl
   hall(k, statics)
   const lines = [...LINES.map((L, i) => buildLine(k, statics, dynamics, flashes, L, i)), buildCells(k, statics, dynamics, flashes)]
@@ -995,13 +1147,11 @@ export function buildShop(k: Kit, statics: THREE.Object3D, dynamics: THREE.Objec
   /* линия 3: шкафы роботов справа, отбойники, у фронта — красный контейнер, синий шкаф, белый ящик */
   for (const z of [-24, -19.5, -14, -9.5, -3, 1.5, 7.5]) cabinet(k, st, 30.6, z, "#dfe2e5", -Math.PI / 2, 1.3, 1.7)
   for (let z = -26; z <= 14; z += 4.8) for (const dz of [-0.5, 0.5]) k.put(st, "paint", YELLOW, [0.15, 1.1, 0.15], [33.6, 0, z + dz])
-  wireBox(k, st, 18.6, 0, 17.6, "#c62f26", "#a12720", 1.4, 1.2, 0.8)
+  wireBox(k, st, 18.6, 0, 17.6, "#c62f26", "#a12720", 1.66, 1.46, 0.88, null)
   k.put(st, "paint", BLUE, [6.0, 1.6, 1.2], [23.8, 0, 16.9])
   k.put(st, "paint", "#d9dcdf", [1.8, 1.4, 1.4], [28, 0, 16.9])
 
   /* люди и AGV */
-  const BLUE_SUIT = "#2d4f8f"
-  const GREY_SUIT = "#3a3f46"
   const op = (L: LinePlan) => L.cageX[0] - 0.6
   const people: Person[] = [
     // операторы у ячеек: кладут детали в кондукторы
@@ -1050,7 +1200,7 @@ export function buildShop(k: Kit, statics: THREE.Object3D, dynamics: THREE.Objec
         pp.g.position.set(at.x, 0, at.z)
         pp.g.rotation.y = at.rot
         pp.head.rotation.set(0, 0, 0)
-        if (d > 0 && d < L) gait(pp, d * 3.2, clamp(d / 0.5) * clamp((L - d) / 0.5), false)
+        if (d > 0 && d < L) gait(pp, d * WALK_PHASE, clamp(d / 0.5) * clamp((L - d) / 0.5), false)
         else {
           rest(pp)
           for (const a of pp.arms) a.root.rotation.x = a.mid.rotation.x = 0
@@ -1069,7 +1219,8 @@ export function buildShop(k: Kit, statics: THREE.Object3D, dynamics: THREE.Objec
       },
     }
   })
-  const cartAgvs = Array.from({ length: withIncidents ? 4 : 0 }, (_, i) => agv(k, dynamics, [[0, 0], [1, 0]], 0, i >= 2))
+  const cartCargo: AgvCargo[] = ["panel", "empty", "stock", "stock"]
+  const cartAgvs = withIncidents ? cartCargo.map((cargo) => agv(k, dynamics, [[0, 0], [1, 0]], 0, cargo)) : []
   const carts: Cart[] = cartAgvs.map((a) => {
     a.g.visible = false
     a.beacon.material.opacity = 0.9
@@ -1085,27 +1236,37 @@ export function buildShop(k: Kit, statics: THREE.Object3D, dynamics: THREE.Objec
     }
   })
   const lane = agvs[1]
-  const source = lines[2].fixtures[4]
+  const source = lines[2].fixtures[WELD_INSPECTION.fixture]
   let partInScenario = false
   let originalVisibility = true
   const plates: THREE.Object3D[] = []
+  const stockStamp = tpl?.stockStamp
+  const stockBox = tpl?.stockBox
+  const binHeight = (i: number) => stockStamp ? .265 + i * .068 : .18 + i * .19
   if (withIncidents) {
     source.part.name = "incident-inspected-part"
-    wireBox(k, dynamics, SUPPLY_SLOT.x, 0, SUPPLY_SLOT.z, BLUE, "#24477f", 1.4, 1.2, 0.95, null)
+    if (stockBox) {
+      const bin = stockBox.clone()
+      bin.position.set(SUPPLY_SLOT.x, 0, SUPPLY_SLOT.z)
+      dynamics.add(bin)
+    } else wireBox(k, dynamics, SUPPLY_SLOT.x, 0, SUPPLY_SLOT.z, BLUE, "#24477f", 1.4, 1.2, 0.95, null)
     for (let i = 0; i < 4; i++) {
-      const plate = k.box(dynamics, "metal", RAW, [0.85, 0.14, 1.0], [SUPPLY_SLOT.x, 0.18 + i * 0.19, SUPPLY_SLOT.z])
+      const plate = stockStamp?.clone() ?? k.box(dynamics, "metal", RAW, [0.85, 0.14, 1.0], [0, 0, 0])
       plate.name = `incident-supply-${i}`
+      plate.position.set(SUPPLY_SLOT.x, binHeight(i), SUPPLY_SLOT.z)
+      dynamics.add(plate)
       plates.push(plate)
     }
   }
   function supply(fraction: number, delivering: boolean) {
     plates.forEach((plate, i) => {
       const progress = clamp(plates.length * fraction - i)
-      const inBinY = 0.18 + i * 0.19
+      const inBinY = binHeight(i)
       plate.visible = delivering || progress >= 0.5
       if (delivering) {
         const from = cartAgvs[1].g.position
-        plate.position.set(lerp(from.x, SUPPLY_SLOT.x, progress), lerp(0.61 + i * 0.18, inBinY, progress) + Math.sin(progress * Math.PI) * 1.25, lerp(from.z, SUPPLY_SLOT.z, progress))
+        const onAgvY = stockStamp ? from.y + .38 + inBinY : .61 + i * .18
+        plate.position.set(lerp(from.x, SUPPLY_SLOT.x, progress), lerp(onAgvY, inBinY, progress) + Math.sin(progress * Math.PI) * 1.25, lerp(from.z, SUPPLY_SLOT.z, progress))
       } else plate.position.set(SUPPLY_SLOT.x, inBinY, SUPPLY_SLOT.z)
     })
   }
@@ -1113,6 +1274,7 @@ export function buildShop(k: Kit, statics: THREE.Object3D, dynamics: THREE.Objec
   return {
     wow: { head: runner.head, shouting: () => shouting },
     robots,
+    weldRobot: lines[2].robots[WELD_INSPECTION.robot],
     toolRoute(index) {
       // Та же кинематика, что у движущейся горелки; неподвижные выдержки не оставляют лишних точек.
       const rb = robots[index]
@@ -1137,16 +1299,19 @@ export function buildShop(k: Kit, statics: THREE.Object3D, dynamics: THREE.Objec
     },
     actors: { crew, carts, laneAgv: (on) => void (lane.g.visible = on) },
     cargo: {
-      partAt(x, height, z) {
+      openClamps: (opening) => openFixtureClamps(source, opening),
+      partAt(x, height, z, yaw = source.rot) {
         if (!partInScenario) originalVisibility = source.part.visible
         partInScenario = true
         source.part.visible = true
         source.part.position.set(x, height - 0.98, z)
+        source.part.rotation.y = yaw
       },
       supply,
       reset() {
         if (partInScenario) {
           source.part.position.set(source.x, 0, source.z)
+          source.part.rotation.y = source.rot
           source.part.visible = originalVisibility
           partInScenario = false
         }
@@ -1158,13 +1323,15 @@ export function buildShop(k: Kit, statics: THREE.Object3D, dynamics: THREE.Objec
         l.robots.forEach((rb, i) => {
           if (!rb.hold) {
             rb.holdT = null
-            return planAt(rb, l.plans[i], t)
+            planAt(rb, l.plans[i], t)
+          } else {
+            rb.holdT ??= t
+            if (rb.hold === "test") planAt(rb, l.plans[i], t)
+            // рывки: поза из соседних моментов цикла, скачками
+            else planAt(rb, l.plans[i], rb.holdT + (rb.hold === "jitter" ? (Math.floor(t * 7) % 3) * 0.09 * Math.sin(t * 31) : 0))
+            rb.welding = false
           }
-          rb.holdT ??= t
-          if (rb.hold === "test") planAt(rb, l.plans[i], t)
-          // рывки: поза из соседних моментов цикла, скачками
-          else planAt(rb, l.plans[i], rb.holdT + (rb.hold === "jitter" ? (Math.floor(t * 7) % 3) * 0.09 * Math.sin(t * 31) : 0))
-          rb.welding = false
+          rb.rail?.sync(rb.base.position.z)
         })
       for (const f of fixtures) if (!partInScenario || f !== source) fixtureAt(f, t)
       for (const p of people) animatePerson(p, t)

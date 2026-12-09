@@ -1,23 +1,17 @@
 /*
- * 3D-цех «Системы кузова» — процедурная сцена; из файлов только CC0-ассеты Poly Haven (public/3d/body):
- *   warehouse.hdr — освещение и блики реального цеха (empty_warehouse_01), concrete_* — бетон пола (hangar_concrete_floor).
+ * 3D-цех «Системы кузова»: shop.glb из Blender, warehouse.hdr — свет и блики цеха, concrete_* — бетон пола.
  *   floor.ts — пол с разметкой (холст); kit.ts — общие формы, материалы, текстуры; shop.ts — зал, линии, роботы, кузова, люди.
  * Производительность (threejs-performance):
- * - тысячи деталей из четырёх форм сводятся instancer.ts в несколько десятков вызовов отрисовки;
- * - тени неподвижного цеха считаются один раз; подвижное (роботы, кузова, люди) теней не перерисовывает;
+ * - повторяющиеся детали сводятся instancer.ts в группы отрисовки;
  * - цикл стоит, пока сцену не видно; на паузе кадр рисуется только при движении камеры;
- * - программный WebGL — без теней, меньше пикселей;
+ * - программный WebGL — меньше пикселей;
  * - класс машины — по базе замеров видеокарт (@pmndrs/detect-gpu, gfxbench), а не по догадке из названия;
  * - качество подстраивается на ходу в обе стороны (лестница: разрешение и ступени эффектов), как PerformanceMonitor в drei;
- * - затенение в углах для простого рендера посчитано один раз при загрузке (bakedao.ts);
  * - бетон в KTX2 (Basis): в видеопамяти остаётся сжатым, в 4–8 раз меньше JPG.
- * Качество «как на рендере» (postprocessing + n8ao): затенение в углах и щелях (AO в половинном разрешении),
- * мягкое свечение ламп и искр, тон-маппинг AgX, виньетка, SMAA, отражения в полу (Reflector в половинном разрешении,
- * размытие по шероховатости). Всё это выключается переключателем «Высокое качество».
+ * Постобработка: свечение, тон-маппинг AgX, виньетка и SMAA. Планарное отражение пола включается отдельно.
  */
 import { getGPUTier, type ModelEntry, type TierResult } from "@pmndrs/detect-gpu"
 import * as THREE from "three"
-import { N8AOPostPass } from "n8ao"
 import { BloomEffect, EffectComposer, EffectPass, RenderPass, SMAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode, VignetteEffect } from "postprocessing"
 import { OrbitControls } from "three/addons/controls/OrbitControls.js"
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js"
@@ -29,46 +23,71 @@ import { Reflector } from "three/addons/objects/Reflector.js"
 import { createInstancer } from "@/showcase/plant3d/instancer"
 import { approach, clamp } from "@/showcase/plant3d/util"
 
-import { createBakedAo } from "./bakedao"
 import { createFloor, FLOOR_SCALE, type FloorMaps, HALL } from "./floor"
+import { hallLamps, hallLightTexture } from "./hall-light"
 import { createIncidents, type FeedEntry, type Incidents, type IncidentState, type IncidentView } from "./incidents"
 import { createKit } from "./kit"
-import { buildEnvelope, buildShop, type ShopKit } from "./shop"
+import { WELD_INSPECTION } from "./layout"
+import { buildEnvelope, buildShop, WORKER_PARTS, type ShopKit, type WorkerKit } from "./shop"
+import { createWeldSparks } from "./weld-sparks"
 
 /** fov — угол обзора по вертикали, градусы (по умолчанию 36). */
 export type BodyView = { id: string; title: string; position: [number, number, number]; target: [number, number, number]; fov?: number }
 const FOV = 36
 
 export const BODY_VIEWS: BodyView[] = [
-  // кинокадр как на референсе: сверху спереди по центру, верх дальней стены с лампами — по верхнему краю кадра, все линии
-  // и ячейки с полями по бокам, перспектива глубже (42°) — опорный кадр для индикаторов поверх сцены
-  { id: "overview", title: "Общий вид", position: [0, 57, 50], target: [0, 0, -1.5], fov: 42 },
+  { id: "overview", title: "Общий вид", position: [0, 70, 50], target: [0, 0, -4], fov: 42 },
   { id: "top", title: "Сверху", position: [0, 118, 0.1], target: [0, 0, -1] },
   { id: "eye", title: "Из прохода", position: [-23, 2.1, 19], target: [-8, 1.6, -4] },
   { id: "line1", title: "Линия 1", position: [-27, 15, 14], target: [-43, 1, -10] },
   { id: "line2", title: "Линия 2", position: [9, 12, 12], target: [-6, 1, -8] },
   { id: "line3", title: "Линия 3", position: [38, 12, 6], target: [23, 1, -10] },
+  { id: "weld-cell", title: "Сварочная ячейка", ...WELD_INSPECTION.view },
+  { id: "line3-rail", title: "Каретка линии 3", position: [28.8, 4.8, -4.6], target: [23.65, 1.15, -8.2], fov: 40 },
   { id: "cells", title: "Ячейки", position: [35, 13, 10], target: [47, 1, -9] },
 ]
+
+/** Вписывает пол и дальнюю стену в кадр, сохраняя исходный наклон камеры. */
+export function fitOverview(aspect: number): BodyView {
+  const view = BODY_VIEWS[0]
+  const target = new THREE.Vector3(...view.target)
+  const towardEye = new THREE.Vector3(...view.position).sub(target)
+  const distance = towardEye.length()
+  towardEye.normalize()
+  const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), towardEye).normalize()
+  const up = new THREE.Vector3().crossVectors(towardEye, right)
+  const vertical = Math.tan(THREE.MathUtils.degToRad((view.fov ?? FOV) / 2)) * 0.94
+  let fit = distance
+  for (const x of [HALL.x0, HALL.x1]) {
+    for (const [y, z] of [[0, HALL.z0], [0, HALL.z1], [HALL.h, HALL.z0]]) {
+      const corner = new THREE.Vector3(x, y, z).sub(target)
+      const along = corner.dot(towardEye)
+      fit = Math.max(fit, along + Math.abs(corner.dot(right)) / (vertical * aspect), along + Math.abs(corner.dot(up)) / vertical)
+    }
+  }
+  return { ...view, position: target.addScaledVector(towardEye, fit).toArray() }
+}
 
 export type BodyShop = {
   view: (id: string) => void
   play: (on: boolean) => void
-  /** Постобработка: AO, свечение, SMAA. false — простой рендер для слабых машин. */
+  /** Постобработка: свечение и SMAA. false — простой рендер для слабых машин. */
   quality: (on: boolean) => void
+  reflections: (on: boolean) => void
+  readonly canReflect: boolean
   /** Включена ли постобработка сейчас (на телефоне по умолчанию нет; самопроверка может её снять). */
   readonly highQuality: boolean
   wheelZoom: (on: boolean) => void
   reducedMotion: (on: boolean) => void
   /** Перелёт камеры к точке (сценарии инцидентов). */
   focus: (v: IncidentView) => void
+  seekIncidentStep: (id: string, index: number) => void
   /** Сценарии инцидентов — если их просили при создании. */
   incidents: Incidents | null
   dispose: () => void
 }
 
 const BG = "#16181c"
-const SPARKS = 36
 
 type Tier = "soft" | "tv" | "mobile" | "weak" | "strong"
 
@@ -112,7 +131,13 @@ async function deviceTier(): Promise<{ tier: Tier; gpu: number; info: TierResult
  * Цех из Blender (blender/body-shop/build.py): неподвижное — цех, передняя стена, перекрытие; kit — шаблоны подвижного
  * (звенья роботов, свариваемый узел), из которых shop.ts собирает живых роботов.
  */
-export type ShopModel = { statics: THREE.Object3D; front: THREE.Object3D; roof: THREE.Object3D; kit: ShopKit | null }
+export type ShopModel = {
+  statics: THREE.Object3D
+  front: THREE.Object3D
+  roof: THREE.Object3D
+  kit: ShopKit | null
+  weldDetail: Partial<Record<"j2" | "j3" | "j5", THREE.Object3D>>
+}
 
 /**
  * Материалы из GLB — под нашу сцену: сетка ограждений и ширмы — полупрозрачные без записи глубины (как в kit.ts),
@@ -123,28 +148,32 @@ function tuneModel(root: THREE.Object3D) {
     const mesh = o as THREE.Mesh
     if (!mesh.isMesh) return
     const m = mesh.material as THREE.MeshStandardMaterial
-    if (m.name === "M_wire" || m.name === "M_curtain") {
+    if (m.name === "M_wire") {
+      // Порог выше средней непрозрачности плитки: на дальних мипах панель не становится сплошной.
+      Object.assign(m, { transparent: false, alphaTest: 0.39, roughness: 0.74, depthWrite: true, side: THREE.DoubleSide })
+    }
+    if (m.name === "M_curtain") {
       Object.assign(m, { transparent: true, alphaTest: 0, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true })
       if (m.map) m.map.anisotropy = 8
     }
     if (m.name.startsWith("M_glow")) m.emissiveIntensity = m.name === "M_glow_lamp" ? 2.2 : m.name === "M_glow_window" ? 0.3 : 1.2
     if (m.map) m.map.anisotropy = Math.max(m.map.anisotropy, 4)
+    if (m.roughnessMap) m.roughnessMap.anisotropy = Math.max(m.roughnessMap.anisotropy, 4)
   })
 }
 
-/** Бетон: KTX2 (сжат и в видеопамяти); браузер не потянул — JPG. Цех из Blender и запечённый свет пола — если есть. */
+/** Бетон: KTX2 (сжат и в видеопамяти); браузер не потянул — JPG. Цех из Blender — если есть. */
 async function loadAssets(base: string, skipHdr: boolean, renderer: THREE.WebGLRenderer) {
   const ktx2 = new KTX2Loader().setTranscoderPath(`${base}/../basis/`).detectSupport(renderer)
   const tl = new THREE.TextureLoader()
   const tex = (name: string) => ktx2.loadAsync(`${base}/${name}.ktx2`).catch(() => tl.loadAsync(`${base}/${name}.jpg`)).catch(() => null)
   const gltf = new GLTFLoader()
-  const [hdr, diff, nor, rough, glb, floorLight] = await Promise.all([
+  const [hdr, diff, nor, rough, glb] = await Promise.all([
     skipHdr ? Promise.resolve(null) : new HDRLoader().loadAsync(`${base}/warehouse.hdr`).catch(() => null),
     tex("concrete_diff"),
     tex("concrete_nor"),
     tex("concrete_rough"),
     gltf.loadAsync(`${base}/shop.glb`).catch(() => null),
-    tl.loadAsync(`${base}/floor_light.jpg`).catch(() => null),
   ])
   ktx2.dispose()
   const maps: FloorMaps | null = diff && nor && rough ? { diff, nor, rough } : null
@@ -154,16 +183,33 @@ async function loadAssets(base: string, skipHdr: boolean, renderer: THREE.WebGLR
   if (statics && front && roof) {
     tuneModel(glb!.scene)
     const t = ["robot_base", "robot_j1", "robot_j2", "robot_j3", "robot_j5", "part"].map((n) => part("kit_" + n))
-    const kit = t.every(Boolean) ? { base: t[0]!, j1: t[1]!, j2: t[2]!, j3: t[3]!, j5: t[4]!, part: t[5]! } : null
-    model = { statics, front, roof, kit }
+    const clampBody = part("kit_clamp_body")
+    const clampArm = part("kit_clamp_arm")
+    const railCarriage = part("kit_rail_carriage")
+    const railLink = part("kit_rail_chain_link")
+    const worker = Object.fromEntries(WORKER_PARTS.map((key) => [key, part(`kit_worker_${key}`)]))
+    const kit = t.every(Boolean) ? {
+      base: t[0]!, j1: t[1]!, j2: t[2]!, j3: t[3]!, j5: t[4]!, part: t[5]!,
+      agvDrive: part("kit_agv_drive"),
+      agvBox: part("kit_agv_box"),
+      agvPanelRack: part("kit_agv_panel_rack"),
+      stockBox: part("kit_gbox_blue_empty"),
+      stockStamp: part("kit_stock_stamp"),
+      clamp: clampBody && clampArm ? { body: clampBody, arm: clampArm } : undefined,
+      rail: railCarriage && railLink ? { carriage: railCarriage, link: railLink } : undefined,
+      worker: WORKER_PARTS.every((key) => worker[key]) ? worker as WorkerKit : undefined,
+    } : null
+    model = {
+      statics, front, roof, kit,
+      weldDetail: { j2: part("kit_robot_j2_detail"), j3: part("kit_robot_j3_detail"), j5: part("kit_robot_j5_detail") },
+    }
   }
-  // свет пола и модель — одна пара: без модели свет пола не про тот цех
-  return { hdr, maps, model, floorLight: model ? floorLight : null }
+  return { hdr, maps, model }
 }
 
 /*
- * Лестница качества: ступень = доля разрешения × уровень эффектов. Уровни: 3 — всё; 2 — отражения в трети разрешения,
- * AO «Performance»; 1 — без отражений; 0 — без постобработки (тогда затенение — заранее посчитанное).
+ * Лестница качества: ступень = доля разрешения × уровень эффектов. Уровни: 3 — отражения в половине разрешения;
+ * 2 — отражения в трети разрешения; 1 — без отражений; 0 — без постобработки.
  * Сначала снимаются эффекты, разрешение — полное до последней ступени: уменьшенный кадр на большом экране мылится.
  */
 const RUNGS = [
@@ -210,7 +256,7 @@ export async function createBodyShop({
 }): Promise<BodyShop> {
   const { tier, gpu, info } = await deviceTier()
   const lite = tier === "soft"
-  // планшет и слабая видеокарта — одинаково: AO попроще, тени 2048, разрешение 1×
+  // планшет и слабая видеокарта используют один предел плотности пикселей
   const weak = tier === "weak" || tier === "mobile"
   const mobile = tier === "mobile"
   const tv = tier === "tv"
@@ -227,10 +273,7 @@ export async function createBodyShop({
   // на телефонах и ТВ — без HDR: часть мобильных видеокарт портит его свёртку, и цех выходит белым
   const assets = await loadAssets(base, lite || tv || mobile, renderer)
   renderer.toneMapping = THREE.AgXToneMapping
-  renderer.toneMappingExposure = 1.05
-  renderer.shadowMap.enabled = !lite && !tv
-  renderer.shadowMap.type = THREE.PCFShadowMap
-  renderer.shadowMap.autoUpdate = false
+  renderer.toneMappingExposure = 0.98
   const canvas = renderer.domElement
   canvas.className = "absolute inset-0 size-full"
   canvas.setAttribute("aria-hidden", "true")
@@ -240,7 +283,7 @@ export async function createBodyShop({
 
   const scene = new THREE.Scene()
   scene.background = new THREE.Color(BG)
-  scene.fog = new THREE.Fog(BG, 180, 320)
+  scene.fog = new THREE.Fog(BG, 230, 430)
   const pmrem = new THREE.PMREMGenerator(renderer)
   // освещение и блики — от HDRI настоящего цеха; не загрузился — от процедурной комнаты
   let env: THREE.Texture
@@ -248,7 +291,7 @@ export async function createBodyShop({
     assets.hdr.mapping = THREE.EquirectangularReflectionMapping
     env = pmrem.fromEquirectangular(assets.hdr).texture
     assets.hdr.dispose()
-    scene.environmentIntensity = assets.model ? 0.7 : 0.75
+    scene.environmentIntensity = assets.model ? 0.86 : 0.75
   } else {
     env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
     scene.environmentIntensity = 0.45
@@ -256,16 +299,10 @@ export async function createBodyShop({
   scene.environment = env
 
   const camera = new THREE.PerspectiveCamera(BODY_VIEWS[0].fov ?? FOV, 16 / 9, 0.3, 600)
-  const vignetteDark = assets.model ? 0.28 : 0.45
+  const vignetteDark = assets.model ? 0.22 : 0.45
   const vignette = new VignetteEffect({ offset: 0.3, darkness: vignetteDark })
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, stencilBuffer: true, depthBuffer: true })
   composer.addPass(new RenderPass(scene, camera))
-  const ao = new N8AOPostPass(scene, camera, 512, 512)
-  Object.assign(ao.configuration, { aoRadius: 1.6, distanceFalloff: 0.8, intensity: 3.2, halfRes: true, transparencyAware: false })
-  ao.setQualityMode(weak || RUNGS[rung].level < 3 ? "Performance" : "Medium")
-  composer.addPass(ao)
-  // у цеха из Blender затенение уже запечено в цвет вершин и свет пола — экранное AO (самый дорогой проход) не нужно
-  ao.enabled = !assets.model
   composer.addPass(
     new EffectPass(
       camera,
@@ -279,10 +316,10 @@ export async function createBodyShop({
   // телевизор и программный WebGL — без постобработки: простой рендер
   // телефон и планшет стартуют без постобработки: «Высокое качество» включают вручную
   let hq = !lite && !tv && !mobile
+  let floorReflections = false
   let level = RUNGS[rung].level
   /** Постобработка идёт, если её разрешили (переключатель) и лестница не опустилась до уровня 0. */
   let post = false
-  const bakedAo = createBakedAo()
   let inc: Incidents | null = null
   const applyQuality = () => {
     post = hq && level > 0
@@ -290,44 +327,23 @@ export async function createBodyShop({
     // в цепочке тон-маппинг делает ToneMappingEffect; без неё — сам рендерер
     // без цепочки — тот же AgX, что в ToneMappingEffect и в Blender: при смене ступени тон картинки не прыгает
     renderer.toneMapping = post ? THREE.NoToneMapping : THREE.AgXToneMapping
-    // с экранным AO — лишь дальний полумрак, без него — заранее посчитанное затенение целиком
-    bakedAo.strength(post ? 0.3 : 1)
   }
   applyQuality()
 
   // цех из Blender: мягкий верхний свет зала, как на референсе, — без жёсткого «солнца», которое выбеливает светлое
-  const hemi = new THREE.HemisphereLight("#e6edf5", "#3b3a38", (assets.hdr ? 0.45 : 0.75) * (assets.model ? 1.15 : 1))
-  const sun = new THREE.DirectionalLight("#fff5e8", assets.model ? 1.15 : 1.7)
-  sun.position.set(-28, 70, 34)
-  sun.castShadow = !lite
-  sun.shadow.mapSize.setScalar(weak ? 2048 : 4096)
-  Object.assign(sun.shadow.camera, { left: -72, right: 72, top: 48, bottom: -48, near: 20, far: 170 })
-  sun.shadow.camera.updateProjectionMatrix()
-  sun.shadow.bias = -0.0003
-  sun.shadow.normalBias = 0.04
-  sun.shadow.radius = 3
-  scene.add(hemi, sun, sun.target)
+  const hemi = new THREE.HemisphereLight("#e0e9f4", "#454955", assets.hdr ? 0.32 : 0.68)
+  const sun = new THREE.DirectionalLight("#fff1df", assets.model ? 1.15 : 1.58)
+  sun.position.set(-42, 48, 28)
+  const fill = new THREE.DirectionalLight("#cadcff", 0.28)
+  fill.position.set(44, 21, -32)
+  scene.add(hemi, sun, fill)
 
-  /* ── цех ── */
-  // запечённый в Blender свет пола уже содержит тени и затенение от оборудования — высотное AO полу тогда не нужно
-  const floorLight = assets.floorLight
-  const floor = createFloor(lite || tv ? FLOOR_SCALE.lite : mobile ? FLOOR_SCALE.weak : FLOOR_SCALE.full, assets.maps, floorLight ? undefined : bakedAo.patch, floorLight)
-  // тени неподвижного цеха на полу уже запечены (мягкие, от ламп) — от солнца их не повторяем
-  floor.mesh.receiveShadow = !floorLight
-  scene.add(floor.mesh)
-  // отражение: Reflector не в сцене — рисуем его отражённую камеру сами, пол смешивает с Френелем
-  const reflector = new Reflector(floor.mesh.geometry, { textureWidth: 512, textureHeight: 512, clipBias: 0.002 })
-  reflector.position.copy(floor.mesh.position)
-  reflector.rotation.copy(floor.mesh.rotation)
-  reflector.updateMatrixWorld()
-  const reflMatrix = (reflector.material as THREE.ShaderMaterial).uniforms.textureMatrix.value as THREE.Matrix4
   const kit = createKit()
   const statics = new THREE.Group()
   const dynamics = new THREE.Group()
   const shop = buildShop(kit, statics, dynamics, dynamics, assets.model?.kit ?? null, !!withIncidents)
   const front = new THREE.Group()
   const roof = new THREE.Group()
-  buildEnvelope(kit, statics, front, roof)
   // есть цех из Blender — неподвижное берём из него (те же координаты плана), процедурное остаётся запасным
   if (assets.model) {
     for (const [own, from] of [
@@ -338,16 +354,24 @@ export async function createBodyShop({
       own.clear()
       own.add(...from.children)
     }
-  }
+  } else buildEnvelope(kit, statics, front, roof)
   statics.updateMatrixWorld(true)
   front.updateMatrixWorld(true)
   roof.updateMatrixWorld(true)
+  const lamps = hallLamps(statics, roof, assets.model !== null)
+  const floor = createFloor(lite || tv ? FLOOR_SCALE.lite : mobile ? FLOOR_SCALE.weak : FLOOR_SCALE.full, assets.maps, hallLightTexture(lamps))
+  scene.add(floor.mesh)
+  // Отражение цеха опционально: пол смешивает проход Reflector с бликами от потолочных светильников.
+  const reflector = new Reflector(floor.mesh.geometry, { textureWidth: 512, textureHeight: 512, clipBias: 0.002 })
+  reflector.position.copy(floor.mesh.position)
+  reflector.rotation.copy(floor.mesh.rotation)
+  reflector.updateMatrixWorld()
+  const reflMatrix = (reflector.material as THREE.ShaderMaterial).uniforms.textureMatrix.value as THREE.Matrix4
   const frontParts = createInstancer(front, scene)
   frontParts.sync()
   const roofParts = createInstancer(roof, scene)
   roofParts.sync()
   for (const m of [...frontParts.meshes(), ...roofParts.meshes()]) {
-    m.receiveShadow = true
     m.instanceMatrix.setUsage(THREE.StaticDrawUsage)
   }
   /**
@@ -362,40 +386,58 @@ export async function createBodyShop({
     shafts.visible = inside
     dust.visible = inside
   }
-  // по клеткам плана не делим: замер (12.2026) — вызовов ×5, а треугольников в кадре почти столько же (любой ракурс видит
-  // большую часть цеха), видеокарте не легче, процессору тяжелее
-  const still = createInstancer(statics, scene)
+  // Группы по геометрии и материалу общие для всего цеха. Камера меняет только список экземпляров внутри групп.
+  const still = createInstancer(statics, scene, { compact: true })
   still.sync()
   for (const m of still.meshes()) {
-    const transparent = (m.material as THREE.Material).transparent
-    m.castShadow = !transparent
-    m.receiveShadow = true
     m.instanceMatrix.setUsage(THREE.StaticDrawUsage)
   }
   shop.animate(0)
   dynamics.updateMatrixWorld(true)
-  const moving = createInstancer(dynamics, scene)
-  for (const m of moving.meshes()) m.receiveShadow = true
-  // затенение: карта высот неподвижного цеха (слой 2 — только для неё), затем шейдеры всех деталей
-  const AO_LAYER = 2
-  for (const m of [...still.meshes(), ...frontParts.meshes()]) if (!(m.material as THREE.Material).transparent) m.layers.enable(AO_LAYER)
-  bakedAo.bake(renderer, scene, AO_LAYER)
-  for (const m of [...still.meshes(), ...moving.meshes(), ...frontParts.meshes(), ...roofParts.meshes()]) bakedAo.attach(m.material as THREE.Material)
-  renderer.shadowMap.needsUpdate = true
+  const moving = createInstancer(dynamics, scene, { compact: true })
+  const viewProjection = new THREE.Matrix4()
+  const staticView = new THREE.Matrix4()
+  const frustum = new THREE.Frustum()
+  let staticCulled = false
+  let movingDirty = true
+  // Мелкие крепления и проводка одной ячейки. Привязка в мировых координатах сохраняет прежнюю кинематику.
+  const weldDetail = new THREE.Group()
+  weldDetail.name = "weld-cell-detail"
+  const detailLinks = (["j2", "j3", "j5"] as const).flatMap((key) => {
+    const template = assets.model?.weldDetail[key]
+    if (!template) return []
+    const mesh = template.clone()
+    mesh.matrixAutoUpdate = false
+    weldDetail.add(mesh)
+    return [{ mesh, joint: shop.weldRobot[key] }]
+  })
+  scene.add(weldDetail)
+  const weldLocation = new THREE.Vector3(shop.weldRobot.x, 1.2, shop.weldRobot.z)
 
   /* ── лучи из фонарей и пыль в воздухе ── */
   const shaftMap = shaftTexture()
-  const shaftMat = new THREE.MeshBasicMaterial({ color: "#fff3df", map: shaftMap, transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
-  const shaftGeo = new THREE.CylinderGeometry(1.6, 2.6, HALL.h + 2, 24, 1, true)
-  const shafts = new THREE.Group()
-  for (let x = HALL.x0 + 15; x < HALL.x1; x += 30)
-    for (let z = HALL.z0 + 5; z < HALL.z1; z += 10) {
-      const m = new THREE.Mesh(shaftGeo, shaftMat)
-      m.position.set(x + 2.5, (HALL.h + 2) / 2, z + 1.5)
-      m.rotation.z = -0.22
-      m.rotation.x = 0.12
-      shafts.add(m)
-    }
+  const shaftMat = new THREE.MeshBasicMaterial({ color: "#fff3df", map: shaftMap, transparent: true, opacity: 0.033, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true })
+  const shaftVaryings = "varying vec3 vShaftRadial; varying vec3 vShaftEye;"
+  shaftMat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", `#include <common>\n${shaftVaryings}`)
+      .replace("#include <project_vertex>", `#include <project_vertex>
+vShaftRadial = normalMatrix * vec3( normal.x, 0.0, normal.z );
+vShaftEye = -mvPosition.xyz;`)
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>\n${shaftVaryings}`)
+      .replace("#include <map_fragment>", `#include <map_fragment>
+float shaftChord = abs( dot( normalize( vShaftRadial ), normalize( vShaftEye ) ) );
+diffuseColor.a *= smoothstep( 0.06, 0.86, shaftChord );`)
+  }
+  const shaftGeo = new THREE.CylinderGeometry(.28, 2.8, 1, 16, 1, true)
+  const shafts = new THREE.InstancedMesh(shaftGeo, shaftMat, lamps.bay.length)
+  shafts.name = "hall-light-shafts"
+  const shaftMatrix = new THREE.Matrix4()
+  lamps.bay.forEach(({ center }, index) => {
+    shaftMatrix.makeScale(1, center.y, 1).setPosition(center.x, center.y / 2, center.z)
+    shafts.setMatrixAt(index, shaftMatrix)
+  })
   scene.add(shafts)
   const DUST = lite || tv ? 0 : weak ? 600 : 1600
   const dustPos = new Float32Array(DUST * 3)
@@ -411,67 +453,7 @@ export async function createBodyShop({
   dust.frustumCulled = false
   scene.add(dust)
 
-  /* ── искры сварки: на каждого робота свой пучок, гаснут по пути и отскакивают от пола ── */
-  const N = shop.robots.length * SPARKS
-  const sparkPos = new Float32Array(N * 3)
-  const sparkCol = new Float32Array(N * 3)
-  const vel = new Float32Array(N * 3)
-  const life = new Float32Array(N)
-  const sparkGeo = new THREE.BufferGeometry()
-  sparkGeo.setAttribute("position", new THREE.BufferAttribute(sparkPos, 3).setUsage(THREE.DynamicDrawUsage))
-  sparkGeo.setAttribute("color", new THREE.BufferAttribute(sparkCol, 3).setUsage(THREE.DynamicDrawUsage))
-  const sparkMat = new THREE.PointsMaterial({ size: 0.07, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })
-  const sparks = new THREE.Points(sparkGeo, sparkMat)
-  sparks.frustumCulled = false
-  scene.add(sparks)
-  const tipAt = new THREE.Vector3()
-
-  function stepSparks(dt: number) {
-    shop.robots.forEach((rb, r) => {
-      rb.tip.getWorldPosition(tipAt)
-      // вспышка дуги — масштабом: материал общий на всех
-      const f = rb.welding ? 0.7 + Math.random() * 0.6 : 0
-      rb.flash.position.copy(tipAt)
-      rb.flash.scale.setScalar(Math.max(0.0001, f * 0.35))
-      rb.flash.visible = rb.welding
-      rb.flash.updateMatrixWorld()
-      for (let i = r * SPARKS; i < (r + 1) * SPARKS; i++) {
-        const j = i * 3
-        if (life[i] <= 0) {
-          if (!rb.welding || Math.random() > 0.35) {
-            sparkCol[j] = sparkCol[j + 1] = sparkCol[j + 2] = 0
-            continue
-          }
-          life[i] = 0.25 + Math.random() * 0.45
-          sparkPos[j] = tipAt.x
-          sparkPos[j + 1] = tipAt.y
-          sparkPos[j + 2] = tipAt.z
-          const a = Math.random() * Math.PI * 2
-          const s = 1.2 + Math.random() * 2.8
-          vel[j] = Math.cos(a) * s
-          vel[j + 1] = Math.random() * 2.5
-          vel[j + 2] = Math.sin(a) * s
-        }
-        life[i] -= dt
-        vel[j + 1] -= 9.8 * dt
-        sparkPos[j] += vel[j] * dt
-        sparkPos[j + 1] += vel[j + 1] * dt
-        sparkPos[j + 2] += vel[j + 2] * dt
-        if (sparkPos[j + 1] < 0.02) {
-          sparkPos[j + 1] = 0.02
-          vel[j + 1] *= -0.3
-          vel[j] *= 0.5
-          vel[j + 2] *= 0.5
-        }
-        const k = clamp(life[i] * 2.4)
-        sparkCol[j] = 1.6 * k
-        sparkCol[j + 1] = 1.05 * k * k
-        sparkCol[j + 2] = 0.45 * k * k * k
-      }
-    })
-    sparkGeo.attributes.position.needsUpdate = true
-    sparkGeo.attributes.color.needsUpdate = true
-  }
+  const weldSparks = createWeldSparks(scene, shop.robots)
 
   /* ── облачко «ВАУ!» над бегуньей ── */
   const labelLayer = document.createElement("div")
@@ -513,10 +495,12 @@ export async function createBodyShop({
   controls.minDistance = 4
   controls.maxDistance = 170
   controls.enableZoom = false
-  const home = BODY_VIEWS[0]
+  const home = fitOverview(host.clientHeight ? host.clientWidth / host.clientHeight || 16 / 9 : 16 / 9)
   camera.position.set(...home.position)
   controls.target.set(...home.target)
+  controls.maxDistance = Math.max(170, camera.position.distanceTo(controls.target) * 1.05)
   controls.update()
+  let overviewActive = true
   let fly: { from: THREE.Vector3; to: THREE.Vector3; tFrom: THREE.Vector3; tTo: THREE.Vector3; fovFrom: number; fovTo: number; k: number } | null = null
   const clampTarget = () => {
     controls.target.x = clamp(controls.target.x, HALL.x0, HALL.x1)
@@ -526,12 +510,20 @@ export async function createBodyShop({
   /* полёт клавишами: W/S — вперёд-назад, A/D — вбок, Q/E — вниз-вверх, Shift — быстрее; работает, когда сцена в фокусе */
   const keys = new Set<string>()
   const FLY_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "KeyQ", "KeyE", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"])
+  const followTarget = new THREE.Vector3()
+  const followOffset = new THREE.Vector3(-4.4, 3.75, 4.9)
+  const followDelta = new THREE.Vector3()
+  let followRequested = false
+  let following = false
+  let followCancelled = false
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.target !== host || e.altKey || e.ctrlKey || e.metaKey) return
     if (e.key === "Shift") keys.add("Shift")
     if (!FLY_KEYS.has(e.code)) return
     e.preventDefault()
     keys.add(e.code)
+    overviewActive = false
+    if (following) followCancelled = true
     fly = null
     wake()
   }
@@ -566,6 +558,8 @@ export async function createBodyShop({
   }
 
   controls.addEventListener("start", () => {
+    overviewActive = false
+    if (following) followCancelled = true
     fly = null
   })
   controls.addEventListener("change", () => wake())
@@ -573,11 +567,13 @@ export async function createBodyShop({
   /* ── цикл ── */
   let playing = true
   let reduced = false
+  let pendingSeek = false
   /** Камера у события медленно облетает его (кинокадр); любое касание мыши или клавиша — управление снова у человека. */
   let drift = false
   let driftDir = 1
   controls.addEventListener("start", () => (drift = false))
   function flyTo(v: { position: [number, number, number]; target: [number, number, number]; fov?: number }) {
+    overviewActive = false
     const to = new THREE.Vector3(...v.position)
     const tTo = new THREE.Vector3(...v.target)
     const fovTo = v.fov ?? FOV
@@ -589,6 +585,32 @@ export async function createBodyShop({
       fly = null
     } else fly = { from: camera.position.clone(), to, tFrom: controls.target.clone(), tTo, fovFrom: camera.fov, fovTo, k: 0 }
     wake()
+  }
+  function showOverview() {
+    drift = false
+    flyTo(fitOverview(camera.aspect))
+    overviewActive = true
+  }
+  function followCart(dt: number) {
+    if (!followRequested) {
+      following = false
+      followCancelled = false
+      return
+    }
+    if (followCancelled) return
+    if (!following) {
+      flyTo({ position: followTarget.clone().add(followOffset).toArray(), target: followTarget.toArray(), fov: 40 })
+      following = true
+    }
+    drift = false
+    if (fly) {
+      fly.to.copy(followTarget).add(followOffset)
+      fly.tTo.copy(followTarget)
+    } else {
+      followDelta.copy(followTarget).sub(controls.target).multiplyScalar(1 - Math.exp(-dt * 10))
+      controls.target.add(followDelta)
+      camera.position.add(followDelta)
+    }
   }
   /* цех вокруг события не приглушаем и не обесцвечиваем — он остаётся цветным; только виньетка чуть плотнее */
   function dimShop(k: number) {
@@ -604,10 +626,11 @@ export async function createBodyShop({
         flyTo(v)
         drift = true
       },
-      home: () => {
-        drift = false
-        flyTo(BODY_VIEWS[0])
+      follow: (x, z) => {
+        followTarget.set(x, 1.1, z)
+        followRequested = true
       },
+      home: showOverview,
       dim: dimShop,
       onState: withIncidents.onState,
       onFeed: withIncidents.onFeed,
@@ -627,6 +650,12 @@ export async function createBodyShop({
     composer.setSize(w, h, false)
     sizeReflection()
     camera.aspect = w / h
+    const home = fitOverview(camera.aspect)
+    controls.maxDistance = Math.max(170, new THREE.Vector3(...home.position).distanceTo(new THREE.Vector3(...home.target)) * 1.05)
+    if (overviewActive) {
+      if (fly) fly.to.set(...home.position)
+      else camera.position.set(...home.position)
+    }
     camera.updateProjectionMatrix()
   }
 
@@ -661,7 +690,6 @@ export async function createBodyShop({
     size = { w: 0, h: 0 } // resize() в этом же кадре пересоздаст буферы под новое разрешение
     if (r.level !== level) {
       level = r.level
-      ao.setQualityMode(weak || level < 3 ? "Performance" : "Medium")
       applyQuality()
     }
     resize()
@@ -708,7 +736,7 @@ export async function createBodyShop({
 
   /*
    * Самопроверка первых кадров: если кадр почти белый (так ломаются некоторые мобильные видеокарты на постобработке,
-   * HDR-освещении или тенях), по очереди отключаем это — постобработку, HDR, тени — и проверяем снова.
+   * HDR-освещении), по очереди отключаем постобработку и окружение.
    */
   const SANE_FRAMES = 6
   let sane = 0
@@ -739,12 +767,6 @@ export async function createBodyShop({
     } else if (safeStep <= 2 && scene.environment) {
       scene.environment = null
       hemi.intensity = 1.2
-    } else if (renderer.shadowMap.enabled) {
-      renderer.shadowMap.enabled = false
-      scene.traverse((o) => {
-        const m = (o as THREE.Mesh).material as THREE.Material | undefined
-        if (m) m.needsUpdate = true
-      })
     } else return
     sane = 0
   }
@@ -763,19 +785,19 @@ export async function createBodyShop({
       pendingRung = -1
     }
     resize()
-    const live = playing && !reduced
-    const activeIncident = playing && inc?.active ? inc : null
-    activeIncident?.update(dt, live ? t + dt : t, reduced)
-    if (!live && activeIncident) {
-      dynamics.updateMatrixWorld(true)
-      moving.sync()
-    }
-    if (live) {
-      t += dt
+    // Пуск управляет работой оборудования и сценарием. Уменьшение движения смягчает искры.
+    const seek = pendingSeek
+    pendingSeek = false
+    if (playing || seek) {
+      const advance = seek ? 0 : dt
+      t += advance
+      followRequested = false
+      if (inc?.active) inc.update(advance, t, reduced)
+      followCart(dt)
       shop.animate(t)
       dynamics.updateMatrixWorld(true)
-      stepSparks(dt)
-      moving.sync()
+      movingDirty = true
+      if (playing) weldSparks.step(advance, reduced)
     }
     if (fly) {
       fly.k = approach(fly.k, 1.02, dt, 2.6)
@@ -805,7 +827,7 @@ export async function createBodyShop({
     clampTarget()
     const moved = controls.update()
     envelopeFor(camera.position)
-    if (live) {
+    if (playing && !reduced) {
       // пыль медленно плывёт и поднимается
       dust.position.set(Math.sin(t * 0.05) * 0.6, (t * 0.08) % 1.2 - 0.6, Math.cos(t * 0.04) * 0.6)
     }
@@ -824,18 +846,44 @@ export async function createBodyShop({
     // вызовы отрисовки за весь кадр: отражение, сцена и проходы постобработки
     host.dataset.calls = String(renderer.info.render.calls)
     renderer.info.reset()
-    raf = visible && (live || fly || moved || flying || (playing && inc?.active)) ? requestAnimationFrame(frame) : 0
+    raf = visible && (playing || fly || moved || flying) ? requestAnimationFrame(frame) : 0
   }
   /** Сам кадр: отражение пола, сцена, постобработка. */
   function draw(dt: number) {
-    if (post && level >= 2) {
+    const reflectFloor = floorReflections && level >= 1
+    // У Reflector собственная камера: объекты за пределами основного кадра могут попасть в отражение.
+    if (reflectFloor) {
+      if (staticCulled) still.sync()
+      if (staticCulled || movingDirty) moving.sync()
+    } else {
+      camera.updateWorldMatrix(true, false)
+      viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+      const viewChanged = !staticCulled || !staticView.equals(viewProjection)
+      if (viewChanged) {
+        frustum.setFromProjectionMatrix(viewProjection)
+        still.sync(frustum)
+        staticView.copy(viewProjection)
+      }
+      if (viewChanged || movingDirty) moving.sync(frustum)
+    }
+    staticCulled = !reflectFloor
+    movingDirty = false
+    const detailRange = weldDetail.visible ? 15 : 13
+    weldDetail.visible = detailLinks.length > 0 && camera.position.distanceToSquared(weldLocation) < detailRange ** 2
+    if (weldDetail.visible) {
+      for (const { mesh, joint } of detailLinks) {
+        mesh.matrix.copy(joint.matrixWorld)
+        mesh.matrixWorldNeedsUpdate = true
+      }
+    }
+    if (reflectFloor) {
       // отражение: пол и пыль в нём не нужны
       floor.mesh.visible = false
       dust.visible = false
       reflector.onBeforeRender(renderer, scene, camera, undefined as never, undefined as never, undefined as never)
       floor.mesh.visible = true
       envelopeFor(camera.position)
-      floor.reflect(reflector.getRenderTarget().texture, reflMatrix, 1)
+      floor.reflect(reflector.getRenderTarget().texture, reflMatrix, 0.6)
     } else floor.reflect(null, null, 0)
     if (post) composer.render(dt)
     else renderer.render(scene, camera)
@@ -856,14 +904,13 @@ export async function createBodyShop({
       t += 0.05
       shop.animate(t)
       dynamics.updateMatrixWorld(true)
-      moving.sync()
+      movingDirty = true
     }
     const median = (v: number[]) => v.sort((a, b) => a - b)[v.length >> 1] ?? Infinity
     // не кадрами браузера: в фоновой вкладке их нет совсем, и заставка висела бы, пока вкладку не откроют
     const tick = () => new Promise((r) => setTimeout(r, 0))
     // замер не дольше 3 с: на совсем медленной машине лучше открыть цех на достигнутой ступени (дальше подстроит лестница)
     const until = performance.now() + 3400
-    renderer.shadowMap.needsUpdate = true
     async function cost() {
       draw(0.016) // первый кадр ступени — компиляция шейдеров, не в счёт
       const ms: number[] = []
@@ -944,7 +991,7 @@ export async function createBodyShop({
   renderer.info.autoReset = false
   await calibrate()
   // для замеров из консоли в режиме разработки
-  if (import.meta.env.DEV) Object.assign(host, { __shop: { renderer, scene, camera, controls, draw, still, moving, frontParts, roofParts, floor, sun, setRung } })
+  if (import.meta.env.DEV) Object.assign(host, { __shop: { renderer, scene, camera, controls, draw, still, moving, frontParts, roofParts, floor, sun, setRung, weldDetail, weldRobot: shop.weldRobot } })
   wake()
 
   /* колесо — только в фокусе: иначе листает страницу */
@@ -956,11 +1003,20 @@ export async function createBodyShop({
 
   return {
     view(id) {
+      if (id === "overview") return showOverview()
       const v = BODY_VIEWS.find((x) => x.id === id)
       drift = false
       if (v) flyTo(v)
     },
     focus: flyTo,
+    seekIncidentStep(id, index) {
+      if (!inc?.seek(id, index)) return
+      pendingSeek = true
+      followCancelled = false
+      following = false
+      weldSparks.clear()
+      wake()
+    },
     incidents: inc,
     play(on) {
       playing = on
@@ -974,11 +1030,20 @@ export async function createBodyShop({
       applyQuality()
       wake()
     },
+    get canReflect() {
+      return !lite && !tv
+    },
+    reflections(on) {
+      floorReflections = on && !lite && !tv
+      wake()
+    },
     wheelZoom(on) {
       controls.enableZoom = on
     },
     reducedMotion(on) {
+      if (reduced === on) return
       reduced = on
+      weldSparks.clear()
       wake()
     },
     dispose() {
@@ -995,16 +1060,20 @@ export async function createBodyShop({
       moving.dispose()
       kit.dispose()
       floor.dispose()
-      bakedAo.dispose()
-      sparkGeo.dispose()
-      sparkMat.dispose()
+      weldSparks.dispose()
       composer.dispose()
       reflector.dispose()
+      weldDetail.traverse((object) => {
+        if (!(object instanceof THREE.Mesh)) return
+        object.geometry.dispose()
+        ;(object.material as THREE.Material).dispose()
+      })
       frontParts.dispose()
       roofParts.dispose()
       shaftGeo.dispose()
       shaftMat.dispose()
       shaftMap.dispose()
+      shafts.dispose()
       dustGeo.dispose()
       dustMat.dispose()
       env.dispose()

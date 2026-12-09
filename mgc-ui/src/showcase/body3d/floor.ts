@@ -1,5 +1,5 @@
 /*
- * Пол цеха «Системы кузова»: глянцевый бетон с разметкой, нарисованный на холсте.
+ * Пол цеха «Системы кузова»: бетон с разметкой, нарисованной на холсте.
  * Холст — план сверху: левый верхний угол — дальний левый угол цеха (x −60, z −36), 1 м = scale пикселей.
  * Холст большой (по умолчанию 4080×2380 ≈ 50 МБ видеопамяти), поэтому слабым машинам — меньше пикселей на метр.
  */
@@ -7,6 +7,7 @@ import * as THREE from "three"
 
 import { hash } from "@/showcase/plant3d/util"
 
+import type { hallLightTexture } from "./hall-light"
 import { HALL, LANE, SPOTS, ZONES } from "./layout"
 
 export { HALL }
@@ -20,11 +21,7 @@ export type FloorMaps = { diff: THREE.Texture; nor: THREE.Texture; rough: THREE.
 /** Сколько раз плитка бетона (1×1 текстуры) укладывается на пол: ~3 м на плитку. */
 const TILE: [number, number] = [W / 3, D / 3]
 
-/**
- * light — запечённый в Blender свет пола (blender/body-shop/build.py, floor_light.jpg): освещённость относительно
- * открытого пола, делённая на 2. С ним пол светлее (как на референсе), а тени и пятна ламп берутся из карты.
- */
-export function createFloor(s: number, maps: FloorMaps | null, patch?: (sh: THREE.WebGLProgramParametersWithUniforms) => void, light: THREE.Texture | null = null) {
+export function createFloor(s: number, maps: FloorMaps | null, hallLight: ReturnType<typeof hallLightTexture>) {
   const lite = s <= FLOOR_SCALE.lite
   const c = document.createElement("canvas")
   c.width = W * s
@@ -33,63 +30,69 @@ export function createFloor(s: number, maps: FloorMaps | null, patch?: (sh: THRE
   const X = (x: number) => (x - HALL.x0) * s
   const Z = (z: number) => (z - HALL.z0) * s
 
-  /* бетон: ровный тон, пятна, следы колёс, швы */
-  ctx.fillStyle = light ? "#4f5358" : "#4e5257"
-  ctx.fillRect(0, 0, c.width, c.height)
-  for (let i = 0; i < 260; i++) {
+  const slab = 6
+  for (let z = HALL.z0; z < HALL.z1; z += slab) {
+    for (let x = HALL.x0; x < HALL.x1; x += slab) {
+      const tone = Math.round(69 + 3 * Math.sin(x / 13 + z / 11) + 6 * (hash(x * 13 + z * 7) - 0.5))
+      ctx.fillStyle = `rgb(${tone}, ${tone + 1}, ${tone + 3})`
+      ctx.fillRect(X(x), Z(z), slab * s, slab * s)
+    }
+  }
+  // Вытертость и пятна распределены по поверхности независимо от светильников.
+  for (let i = 0; i < 210; i++) {
     const x = hash(i) * c.width
     const y = hash(i + 500) * c.height
-    const r = (2 + hash(i + 900) * 9) * s
+    const r = (0.65 + hash(i + 900) * 5) * s
     const g = ctx.createRadialGradient(x, y, 0, x, y, r)
     const dark = hash(i + 1300) > 0.5
-    g.addColorStop(0, dark ? "rgba(30,32,36,0.10)" : "rgba(160,165,172,0.08)")
+    g.addColorStop(0, dark ? "rgba(33,34,37,0.19)" : "rgba(148,143,133,0.13)")
+    g.addColorStop(0.48, dark ? "rgba(33,34,37,0.09)" : "rgba(148,143,133,0.06)")
     g.addColorStop(1, "rgba(0,0,0,0)")
     ctx.fillStyle = g
     ctx.fillRect(x - r, y - r, r * 2, r * 2)
   }
-  /* блики светильников вдоль дальней стены и по залу — пол глянцевый (с запечённым светом пятна ламп — из карты) */
-  if (!light)
-    for (let x = -54; x <= 54; x += 12)
-    for (const z of [-30, -12, 6, 22]) {
-      const r = 7 * s
-      const g = ctx.createRadialGradient(X(x), Z(z), 0, X(x), Z(z), r)
-      g.addColorStop(0, "rgba(205,210,218,0.20)")
-      g.addColorStop(1, "rgba(205,210,218,0)")
-      ctx.fillStyle = g
-      ctx.fillRect(X(x) - r, Z(z) - r, r * 2, r * 2)
-    }
-  /* следы шин по проездам AGV */
-  ctx.strokeStyle = "rgba(25,27,30,0.10)"
-  ctx.lineWidth = 0.25 * s
-  for (const off of [-0.45, 0.45]) {
+
+  const traceLanes = (wheel: number) => {
     ctx.beginPath()
-    for (const z of LANE.z) {
-      ctx.moveTo(X(-56), Z(z + off))
-      ctx.lineTo(X(56), Z(z + off))
-    }
-    for (const x of LANE.loopX) {
-      ctx.moveTo(X(x + off), Z(LANE.loopZ[0]))
-      ctx.lineTo(X(x + off), Z(LANE.loopZ[1]))
-    }
-    for (const z of LANE.loopZ) {
-      ctx.moveTo(X(LANE.loopX[0]), Z(z + off))
-      ctx.lineTo(X(LANE.loopX[1]), Z(z + off))
-    }
-    ctx.stroke()
+    // У тележек два замкнутых маршрута, поэтому следы плавно огибают повороты.
+    ctx.roundRect(X(-56 + wheel), Z(LANE.z[0] + wheel), (112 - 2 * wheel) * s, (LANE.z[1] - LANE.z[0] - 2 * wheel) * s, (1.1 - wheel / 2) * s)
+    const [x0, x1] = LANE.loopX
+    const [z0, z1] = LANE.loopZ
+    ctx.roundRect(X(x0 + wheel), Z(z0 + wheel), (x1 - x0 - 2 * wheel) * s, (z1 - z0 - 2 * wheel) * s, (1.5 - wheel / 2) * s)
   }
-  /* деформационные швы плит 6×6 м */
-  ctx.strokeStyle = "rgba(30,32,35,0.35)"
-  ctx.lineWidth = 1
-  for (let x = HALL.x0; x <= HALL.x1; x += 6) {
-    ctx.beginPath()
-    ctx.moveTo(X(x), 0)
-    ctx.lineTo(X(x), c.height)
+  traceLanes(0)
+  ctx.strokeStyle = "rgba(121,117,107,0.09)"
+  ctx.lineWidth = 1.65 * s
+  ctx.stroke()
+  ctx.lineCap = "round"
+  for (const wheel of [-0.4, 0.4]) {
+    traceLanes(wheel)
+    ctx.lineWidth = 0.36 * s
+    ctx.strokeStyle = "rgba(44,42,38,0.09)"
     ctx.stroke()
+    ctx.setLineDash([2.4, 1.8, 0.4, 2.7, 4.1, 0.9].map(n => n * s))
+    ctx.lineDashOffset = wheel * 13 * s
+    ctx.lineWidth = 0.15 * s
+    ctx.strokeStyle = "rgba(36,35,32,0.17)"
+    ctx.stroke()
+    ctx.setLineDash([])
   }
-  for (let z = HALL.z0; z <= HALL.z1; z += 6) {
+  ctx.lineDashOffset = 0
+  ctx.lineCap = "butt"
+
+  /* Узкая прорезь и светлая кромка деформационного шва бетонной плиты. */
+  for (const [offset, color] of [[0, "rgba(27,28,30,0.46)"], [.032, "rgba(149,146,136,0.11)"]] as const) {
+    ctx.strokeStyle = color
+    ctx.lineWidth = Math.max(.7, .021 * s)
     ctx.beginPath()
-    ctx.moveTo(0, Z(z))
-    ctx.lineTo(c.width, Z(z))
+    for (let x = HALL.x0 + slab; x < HALL.x1; x += slab) {
+      ctx.moveTo(X(x + offset), 0)
+      ctx.lineTo(X(x + offset), c.height)
+    }
+    for (let z = HALL.z0 + slab; z < HALL.z1; z += slab) {
+      ctx.moveTo(0, Z(z + offset))
+      ctx.lineTo(c.width, Z(z + offset))
+    }
     ctx.stroke()
   }
   /* мелкая крошка */
@@ -110,8 +113,8 @@ export function createFloor(s: number, maps: FloorMaps | null, patch?: (sh: THRE
     ctx.roundRect(X(x0), Z(z0), (x1 - x0) * s, (z1 - z0) * s, r * s)
     ctx.stroke()
   }
-  const YEL = "#e8b10e"
-  const WHT = "rgba(236,238,240,0.92)"
+  const YEL = "#d9a51c"
+  const WHT = "rgba(225,226,223,0.88)"
   for (const zn of ZONES) {
     line(zn.color === "yellow" ? YEL : WHT, zn.color === "yellow" ? 0.14 : 0.1, zn.dash ? [1.2, 0.6] : [])
     rect(zn.x0, zn.z0, zn.x1, zn.z1, 0.4)
@@ -151,18 +154,16 @@ export function createFloor(s: number, maps: FloorMaps | null, patch?: (sh: THRE
    * Бетон: разметка с холста + плитка настоящего бетона (цвет — тонкой модуляцией, нормали и шероховатость — как есть)
    * + отражение цеха (Reflector рендерит отражённую камеру; здесь — размытие по шероховатости и Френель).
    */
-  const material = new THREE.MeshStandardMaterial({ map, roughness: 0.62, metalness: 0.0, envMapIntensity: 0.7 })
+  const material = new THREE.MeshStandardMaterial({ map, roughness: 0.79, metalness: 0.0, envMapIntensity: 0.56 })
   const uniforms = {
     tDetail: { value: maps?.diff ?? null },
     detailRepeat: { value: new THREE.Vector2(...TILE) },
     tRefl: { value: null as THREE.Texture | null },
     reflMatrix: { value: new THREE.Matrix4() },
     reflStrength: { value: 0 },
-    tLight: { value: light },
-  }
-  if (light) {
-    light.colorSpace = THREE.NoColorSpace
-    light.anisotropy = 8
+    tHallLight: { value: hallLight.texture },
+    lampHeights: { value: hallLight.heights },
+    invHallSize: { value: new THREE.Vector2(1 / W, -1 / D) },
   }
   if (maps) {
     for (const t of [maps.diff, maps.nor, maps.rough]) {
@@ -173,20 +174,21 @@ export function createFloor(s: number, maps: FloorMaps | null, patch?: (sh: THRE
     maps.diff.colorSpace = THREE.SRGBColorSpace
     maps.nor.colorSpace = maps.rough.colorSpace = THREE.NoColorSpace
     material.normalMap = maps.nor
-    material.normalScale.set(0.55, 0.55)
+    material.normalScale.set(0.62, 0.62)
     material.roughnessMap = maps.rough
   }
   material.onBeforeCompile = (sh) => {
-    patch?.(sh)
     Object.assign(sh.uniforms, uniforms)
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", `#include <common>
 uniform mat4 reflMatrix;
 varying vec4 vReflCoord;
-varying vec2 vFloorUv;`)
+varying vec2 vFloorUv;
+varying vec3 vFloorWorld;`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>
 vReflCoord = reflMatrix * vec4( position, 1.0 );
-vFloorUv = uv;`)
+vFloorUv = uv;
+vFloorWorld = ( modelMatrix * vec4( position, 1.0 ) ).xyz;`)
     sh.fragmentShader = sh.fragmentShader
       .replace(
         "#include <common>",
@@ -195,21 +197,16 @@ uniform sampler2D tDetail;
 uniform vec2 detailRepeat;
 uniform sampler2D tRefl;
 uniform float reflStrength;
-uniform sampler2D tLight;
+uniform sampler2D tHallLight;
+uniform vec2 lampHeights;
+uniform vec2 invHallSize;
 varying vec4 vReflCoord;
-varying vec2 vFloorUv;`
-      )
-      .replace(
-        "#include <aomap_fragment>",
-        `#include <aomap_fragment>
-${
-  light
-    ? `// свет из Cycles: 1 — открытый пол; контраст чуть выше — пятна ламп и тени под оборудованием, как в кадре Blender
-float baked = pow( 2.0 * texture2D( tLight, vFloorUv ).r, 1.6 );
-reflectedLight.directDiffuse *= baked;
-reflectedLight.indirectDiffuse *= baked;
-reflectedLight.indirectSpecular *= mix( 1.0, baked, 0.6 );`
-    : ""
+varying vec2 vFloorUv;
+varying vec3 vFloorWorld;
+
+vec3 sampleHallLight( vec2 uv ) {
+  if ( any( lessThan( uv, vec2( 0.0 ) ) ) || any( greaterThan( uv, vec2( 1.0 ) ) ) ) return vec3( 0.0 );
+  return texture2D( tHallLight, uv ).rgb;
 }`
       )
       .replace(
@@ -219,7 +216,22 @@ ${maps ? "vec3 det = texture2D( tDetail, vFloorUv * detailRepeat ).rgb; diffuseC
       )
       .replace(
         "#include <opaque_fragment>",
-        `if ( reflStrength > 0.0 ) {
+        `float lampIrradiance = texture2D( tHallLight, vFloorUv ).r;
+outgoingLight += diffuseColor.rgb * vec3( 1.0, 0.96, 0.89 ) * lampIrradiance * 0.74;
+
+// Пересекаем отражённый луч с плоскостями подвесных и пристенных светильников.
+vec3 worldNormal = normalize( mix( vec3( 0.0, 1.0, 0.0 ), transformDirectionByInverseViewMatrix( normal, viewMatrix ), 0.042 ) );
+vec3 toEye = normalize( cameraPosition - vFloorWorld );
+vec3 lampRay = reflect( -toEye, worldNormal );
+if ( lampRay.y > 0.025 ) {
+  vec2 slope = lampRay.xz * invHallSize / lampRay.y;
+  float bay = sampleHallLight( vFloorUv + slope * ( lampHeights.x - vFloorWorld.y ) ).g;
+  float wall = sampleHallLight( vFloorUv + slope * ( lampHeights.y - vFloorWorld.y ) ).b;
+  float fresnel = 0.32 + 0.68 * pow( 1.0 - saturate( dot( worldNormal, toEye ) ), 3.0 );
+  outgoingLight += vec3( 1.0, 0.92, 0.81 ) * ( bay * 0.24 + wall * 0.34 ) * fresnel
+    * ( 1.0 - 0.5 * roughnessFactor ) * ( 1.0 - reflStrength );
+}
+if ( reflStrength > 0.0 ) {
   vec2 ruv = vReflCoord.xy / vReflCoord.w + normal.xz * 0.018;
   float spread = 0.0025 + roughnessFactor * 0.012;
   vec3 refl = texture2D( tRefl, ruv ).rgb * 0.36;
@@ -236,7 +248,6 @@ ${maps ? "vec3 det = texture2D( tDetail, vFloorUv * detailRepeat ).rgb; diffuseC
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(W, D), material)
   mesh.rotation.x = -Math.PI / 2
   mesh.position.set((HALL.x0 + HALL.x1) / 2, 0, (HALL.z0 + HALL.z1) / 2)
-  mesh.receiveShadow = true
   return {
     mesh,
     /** Отражение: текстура и матрица Reflector; strength 0 — выключено. */
@@ -247,7 +258,7 @@ ${maps ? "vec3 det = texture2D( tDetail, vFloorUv * detailRepeat ).rgb; diffuseC
     },
     dispose() {
       map.dispose()
-      light?.dispose()
+      hallLight.texture.dispose()
       mesh.geometry.dispose()
       material.dispose()
     },

@@ -20,6 +20,8 @@ const VIEWS = [
   { id: "line1", title: "Линия 1" },
   { id: "line2", title: "Линия 2" },
   { id: "line3", title: "Линия 3" },
+  { id: "weld-cell", title: "Сварочная ячейка" },
+  { id: "line3-rail", title: "Каретка линии 3" },
   { id: "cells", title: "Ячейки" },
 ]
 
@@ -29,8 +31,10 @@ export function BodyShopStage() {
   const [status, setStatus] = React.useState<"loading" | "ready" | "error">("loading")
   const [attempt, setAttempt] = React.useState(0)
   const [view, setView] = React.useState("overview")
-  const [playing, setPlaying] = React.useState(true)
+  const [playOverride, setPlayOverride] = React.useState<boolean | null>(null)
   const [quality, setQuality] = React.useState(true)
+  const [reflections, setReflections] = React.useState(false)
+  const [canReflect, setCanReflect] = React.useState(false)
   /** Пользователь сам переключал качество — тогда его выбор важнее умолчания сцены (на телефоне оно выключено). */
   const qualityTouched = React.useRef(false)
   const [native, setNative] = React.useState(false)
@@ -40,6 +44,7 @@ export function BodyShopStage() {
   /** Сцену строим, только когда до неё долистали: при открытии страницы ничего тяжёлого. */
   const [near, setNear] = React.useState(false)
   const [reduced, setReduced] = React.useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+  const playing = playOverride ?? !reduced
 
   React.useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)")
@@ -53,6 +58,8 @@ export function BodyShopStage() {
     s.play(playing)
     if (qualityTouched.current) s.quality(quality)
     else setQuality(s.highQuality)
+    s.reflections(reflections)
+    setCanReflect(s.canReflect)
     if (view !== "overview") s.view(view)
     s.wheelZoom(document.activeElement === hostRef.current || full)
   })
@@ -89,6 +96,7 @@ export function BodyShopStage() {
   }, [attempt, near])
 
   React.useEffect(() => sceneRef.current?.reducedMotion(reduced), [reduced])
+  React.useEffect(() => sceneRef.current?.play(playing), [playing])
 
   React.useEffect(() => {
     const on = () => {
@@ -143,6 +151,7 @@ export function BodyShopStage() {
   const go = (id: string) => {
     setView(id)
     sceneRef.current?.view(id)
+    if (sceneRef.current) hostRef.current?.scrollIntoView({ block: "nearest" })
   }
 
   return (
@@ -158,10 +167,10 @@ export function BodyShopStage() {
         <Button
           size="sm"
           variant="outline"
-          disabled={status !== "ready" || reduced}
+          disabled={status !== "ready"}
           onClick={() => {
-            setPlaying(!playing)
-            sceneRef.current?.play(!playing)
+            if (!playing) hostRef.current?.scrollIntoView({ block: "nearest" })
+            setPlayOverride(!playing)
           }}
         >
           {playing ? <PauseIcon /> : <PlayIcon />}
@@ -178,6 +187,18 @@ export function BodyShopStage() {
             }}
           />
           <Label htmlFor="body-quality">Высокое качество</Label>
+        </div>
+        <div className="flex items-center gap-2">
+          <Switch
+            id="body-reflections"
+            checked={reflections}
+            disabled={status !== "ready" || !canReflect}
+            onCheckedChange={(on) => {
+              setReflections(on)
+              sceneRef.current?.reflections(on)
+            }}
+          />
+          <Label htmlFor="body-reflections">Отражения пола</Label>
         </div>
         <Button
           size="sm"

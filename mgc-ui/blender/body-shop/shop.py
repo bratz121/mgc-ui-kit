@@ -13,6 +13,8 @@ import numpy as np
 import assets as A
 from assets import BLUE, YELLOW
 from core import HERE, WORLD, G, T, Ry, Rz, S, beam, box, cyl, flat, panel, place, put, target
+from railway import build_rail_hardware, define_rail_assets, preview_carriage
+from wall_services import BAY, define_wall_services
 
 LAY = json.load(open(os.path.join(HERE, "layout.json"), encoding="utf-8"))
 HALL = LAY["HALL"]
@@ -22,7 +24,7 @@ SPOTS = LAY["SPOTS"]
 
 GREEN = "#2f7a4a"
 CELL_RED = "#d8453b"
-SPINE = "#c4c8cc"
+SPINE = "#727b85"
 
 
 def fract(x):
@@ -43,20 +45,44 @@ def min_gap(zs):
 ARM = {"j1": (0, 0.62, 0), "j2": (0.16, 0.56, 0), "j3": (0, 1.24, 0), "j5": (1.22, 0.1, 0)}
 
 
-def robot(x, z, face, scale=1.0, yaw=0.0, a=0.6, e=0.1):
+def robot(x, z, face, scale=1.0, yaw=0.0, a=0.6, e=0.1, detailed=False, base_y=0):
     """Робот в позе (как pose() в shop.ts): j1.rotation.y = yaw, j2.rotation.z = −a, j3.rotation.z = e, j5 = a − e − 0.15."""
-    mb = T(x, 0, z) @ Ry(face) @ S(scale)
+    mb = T(x, base_y, z) @ Ry(face) @ S(scale)
     m1 = mb @ T(*ARM["j1"]) @ Ry(yaw)
     m2 = m1 @ T(*ARM["j2"]) @ Rz(-a)
     m3 = m2 @ T(*ARM["j3"]) @ Rz(e)
     m5 = m3 @ T(*ARM["j5"]) @ Rz(a - e - 0.15)
     for name, m in (("robot_base", mb), ("robot_j1", m1), ("robot_j2", m2), ("robot_j3", m3), ("robot_j5", m5)):
         place(name, 0, m=m, coll="preview")
+        if detailed and name in ("robot_j2", "robot_j3", "robot_j5"):
+            place(name + "_detail", 0, m=m, coll="preview")
 
 
 def part(x, z, size, rot=0.0):
     w, d = size
     place("part", x, 0, z, rot, coll="preview", scale=(w * 0.74, 1, d * 0.7))
+    fixture = T(x, 0, z) @ Ry(rot)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            px, pz = sx * (w / 2 - .16), sz * (d / 2 - .16)
+            pivot = fixture @ T(px, 1.27, pz) @ Ry(math.atan2(pz, -px))
+            place("clamp_body", 0, m=pivot, coll="preview")
+            place("clamp_arm", 0, m=pivot @ Rz(-.12), coll="preview")
+
+
+def operator_preview(x, z, rot):
+    pelvis = T(x, .93, z) @ Ry(rot)
+    chest = pelvis @ T(0, .08, 0)
+    head = chest @ T(0, .602, 0)
+    for limb, matrix in (("hips", pelvis), ("torso", chest), ("head", head), ("helmet", head)):
+        place("worker_" + limb, 0, m=matrix, coll="preview")
+    for side in (-1, 1):
+        thigh = pelvis @ T(side * .10, -.04, 0)
+        knee = thigh @ T(0, -.45, 0)
+        shoulder = chest @ T(side * .23, .50, 0) @ Rz(side * .065)
+        for limb, matrix in (("thigh", thigh), ("shank", knee), ("boot", knee @ T(0, -.353, 0)),
+                             ("sleeve", shoulder), ("forearm", shoulder @ T(0, -.30, 0))):
+            place("worker_" + limb, 0, m=matrix, coll="preview")
 
 
 # ───────────── ограждения, ячейки, ширмы ─────────────
@@ -159,37 +185,58 @@ def platform(g, x0, x1, z, depth=1.4, y=2.4):
 
 
 def spine(g, L):
-    """Хребет линии: две светлые балки по краям, между ними — тёмный канал с шпалами и рельсами (конвейер)."""
+    """Хребет линии с рельсами внизу и секционными кабель-каналами по краям."""
     sx0, sx1 = L["spine"]["x"]
     sz0, sz1 = L["spine"]["z"]
     ln = sz1 - sz0
     zm = (sz0 + sz1) / 2
     bw = 0.55 if not L["spine"]["solid"] else 0.7
-    for xa in (sx0, sx1 - bw):
-        put(g, "M_paint", SPINE, (bw, 0.6, ln), (xa + bw / 2, 0, zm))
-        put(g, "M_paint", "#d8dbde", (bw + 0.06, 0.04, ln), (xa + bw / 2, 0.6, zm))
-        box(g, "M_dark", "#3b4046", (0.012, 0.3, ln), (xa + (0 if xa == sx0 else bw), 0.3, zm))
-    cx0, cx1 = sx0 + bw, sx1 - bw
+    rail = L.get("rail")
+    for sign, x in ((-1, sx0 + bw / 2), (1, sx1 - bw / 2)):
+        if rail and sign == -1:
+            put(g, "M_paint", SPINE, (.24, .19, ln), (sx0 + .12, 0, zm))
+            put(g, "M_metal", "#848d95", (.247, .026, ln), (sx0 + .12, .19, zm))
+            continue
+        put(g, "M_paint", SPINE, (bw, 0.6, ln), (x, 0, zm))
+        put(g, "M_dark", "#515961", (bw + .027, .031, ln), (x, .577, zm))
+        put(g, "M_metal", "#838c95", (.036, .021, ln - .08), (x - sign * (bw / 2 - .022), .607, zm))
+        box(g, "M_dark", "#414952", (.012, .094, ln), (x + sign * (bw / 2 + .002), .106, zm))
+        for start in np.arange(sz0 + .22, sz1 - .38, 2.8):
+            end = min(start + 2.77, sz1 - .22)
+            center = (start + end) / 2
+            put(g, "M_dark", "#353d46", (.194, .098, end - start), (x, .61, center))
+            put(g, "M_paint", "#535c65", (.21, .023, end - start), (x, .701, center))
+            for z in (start + .058, end - .058):
+                box(g, "M_metal", "#848d95", (.241, .019, .064), (x, .724, z))
+    cx0, cx1 = sx0 + (.24 if rail else bw), sx1 - bw
     put(g, "M_dark", "#34383d", (cx1 - cx0, 0.05, ln), ((cx0 + cx1) / 2, 0, zm))
+    center = L["robotX"] if rail else (cx0 + cx1) / 2
+    tie_width = 1.52 if rail else cx1 - cx0
+    gauge = rail["halfGauge"] if rail else .5
+    rail_top = rail["top"] if rail else .234
     z = sz0 + 0.6
     while z < sz1 - 0.3:
-        put(g, "M_dark", "#4a5056", (cx1 - cx0, 0.08, 0.16), ((cx0 + cx1) / 2, 0.05, z))
+        put(g, "M_dark", "#4a5056", (tie_width, 0.08, 0.16), (center, 0.05, z))
+        if rail:
+            for x in (center - gauge, center + gauge):
+                for dx in (-.053, .053):
+                    cyl(g, "M_dark", "#545e67", .014, .012, (x + dx, .159, z), segs=6)
         z += 1.2
-    for xr in ((cx0 + cx1) / 2 - 0.5, (cx0 + cx1) / 2 + 0.5):
-        put(g, "M_metal", "#9aa1a8", (0.08, 0.1, ln - 0.4), (xr, 0.13, zm))
+    for xr in (center - gauge, center + gauge):
+        put(g, "M_dark", "#525862", (.142, .023, ln - .4), (xr, .13, zm))
+        put(g, "M_metal", "#66717b", (.057, .065, ln - .4), (xr, .151, zm))
+        put(g, "M_metal", "#717c86", (.086, .022, ln - .4), (xr, .209, zm))
+        put(g, "M_rail", "#9aa9b4", (.052, .004, ln - .4), (xr, rail_top - .004, zm))
     # перемычки между станциями (линии 2, 3)
     for zb in L["spine"]["bars"]:
         put(g, "M_paint", SPINE, (cx1 - cx0, 0.12, 0.6), ((cx0 + cx1) / 2, 0.05, zb))
-    # кабель-канал по верху балки
-    put(g, "M_dark", "#2b2f34", (0.2, 0.1, ln - 0.6), (sx0 + bw / 2, 0.64, zm))
-    put(g, "M_dark", "#2b2f34", (0.2, 0.1, ln - 0.6), (sx1 - bw / 2, 0.64, zm))
 
 
 def build_line(g, L, li):
     toward = 1 if L["robotX"] > L["fixtureX"] else -1
     d = min_gap(L["fixtures"]) - 0.3
     w, dd = L["fixtureSize"]
-    fx = A.fixture_asset(w, dd)
+    fx = A.fixture_asset(w, dd, detailed=L["id"] == "line3")
     outer = L["cageX"][0] if toward > 0 else L["cageX"][1]
     # клетка — от внешнего ограждения до кондуктора: сам кондуктор стоит снаружи, у дорожки робота (как на схеме)
     edge = L["fixtureX"] - toward * (w / 2 + 0.05)
@@ -200,6 +247,9 @@ def build_line(g, L, li):
         cage(g, cx0, cx1, z, d, toward)
         place("bin_white", outer + toward * 1.25, 0, z + (0.5 if i % 2 else -0.5), math.pi / 2)
     spine(g, L)
+    rail = L.get("rail")
+    if rail:
+        build_rail_hardware(g, L)
     face = math.pi if toward > 0 else 0.0
     for i, z in enumerate(L["robots"]):
         x = L["robotX"]
@@ -207,9 +257,13 @@ def build_line(g, L, li):
         if hub:
             # робот узла у фронта: стоит ближе к своей паре и дотягивается до четырёх кондукторов
             x, z = hub["robot"]
-        robot(x, z, face, 1.3, yaw=(0.35 if i % 2 else -0.35), a=0.55 + 0.1 * (i % 2), e=0.1)
+        if rail:
+            preview_carriage(rail, x, z)
+        yaw = (.35 if i % 2 else -.35) + (math.pi if rail else 0)
+        robot(x, z, face, 1.3, yaw=yaw, a=0.55 + 0.1 * (i % 2), e=0.1,
+              detailed=li == 2 and i == 2, base_y=rail["deck"] if rail else 0)
         if not hub:
-            place("dresser", x - toward * 1.0, 0, z + 1.6)
+            place("dresser", x - toward * (2.24 if rail else 1.0), 0, z + 1.6)
     # шкафы роботов — снаружи, за ограждением подачи
     if L["feed"]:
         fd = min_gap(L["feed"]["z"]) - 0.3
@@ -310,9 +364,21 @@ def stock(spots, seed, kinds):
 # ───────────── зал ─────────────
 
 
+def wall_service_span(x, z, yaw=0):
+    place("wall_ladder_tray", x, 0, z, yaw)
+    place("wall_overhead_services", x, 0, z, yaw)
+
+
+def wall_switchboard(x, z, yaw=0):
+    wall = G(x, 0, z, yaw)
+    cabinet = wall.p(0, 0, .30)
+    place("epanel", *cabinet, yaw)
+    place("wall_electric_drop", x, 0, z, yaw)
+
+
 def hall(g):
     x0, x1, z0, z1, h = HALL["x0"], HALL["x1"], HALL["z0"], HALL["z1"], HALL["h"]
-    bay = 10
+    bay = BAY
     base_h = 1.2
     # стены: светлые сэндвич-панели, тёмный цоколь, ригели, лента окон
     x = x0
@@ -323,17 +389,23 @@ def hall(g):
         for yy in (3.2, 6.4):
             put(g, "M_paint", "#8d949a", (bay, 0.14, 0.14), (cx, yy, z0 + 0.17))
         put(g, "M_glow_window", "#fff", (bay - 1.6, 1.0, 0.05), (cx, h - 2.9, z0 + 0.13))
+        wall_service_span(cx, z0)
         x += bay
     for side in (-1, 1):
         xs = x0 if side < 0 else x1
+        gate = -14 if side < 0 else 8
         z = z0
         while z < z1:
             ln = min(bay, z1 - z)
             put(g, "M_clad", "#c9cdd0", (0.2, h - base_h, ln), (xs, base_h, z + ln / 2))
             put(g, "M_paint", "#50565c", (0.26, base_h, ln), (xs, 0, z + ln / 2))
             for yy in (3.2, 6.4):
-                put(g, "M_paint", "#8d949a", (0.14, 0.14, ln), (xs - side * 0.17, yy, z + ln / 2))
+                spans = [(z, min(gate - 2.65, z + ln)), (max(z, gate + 2.65), z + ln)] if yy < 4.6 else [(z, z + ln)]
+                for start, end in spans:
+                    if start < end:
+                        put(g, "M_paint", "#8d949a", (0.14, 0.14, end - start), (xs - side * 0.17, yy, (start + end) / 2))
             put(g, "M_glow_window", "#fff", (0.05, 1.0, ln - 1.6), (xs - side * 0.13, h - 2.9, z + ln / 2))
+            wall_service_span(xs, z + ln / 2, -side * math.pi / 2)
             z += bay
     # колонны с «зеброй», светильники над ними
     x = x0
@@ -354,24 +426,25 @@ def hall(g):
     put(g, "M_paint", "#4f565d", (0.5, 0.8, z1 - z0), (x0 + 0.6, h - 1.0, (z0 + z1) / 2))
     put(g, "M_paint", "#4f565d", (0.5, 0.8, z1 - z0), (x1 - 0.6, h - 1.0, (z0 + z1) / 2))
     # ворота, щиты, пожарные шкафы
-    put(g, "M_door", "#d5d8dc", (0.12, 4.6, 5), (x1 - 0.16, 0, 8))
-    for zz in (5.35, 10.65):
-        put(g, "M_hazard", "#ffffff", (0.14, 4.8, 0.3), (x1 - 0.18, 0, zz), uv_scale=(2, 2))
-    put(g, "M_door", "#d5d8dc", (0.12, 4.6, 5), (x0 + 0.16, 0, -14))
+    place("sectional_gate", x1, 0, 8, -math.pi / 2)
+    place("sectional_gate", x0, 0, -14, math.pi / 2)
     for xx in (-47, -21, 8, 33):
-        place("epanel", xx, 0, z0 + 0.3)
+        wall_switchboard(xx, z0)
+    wall_switchboard(x0, -21.2, math.pi / 2)
+    wall_switchboard(x1, 13.5, -math.pi / 2)
     for xx in (-27, 14, 46):
         place("fire_cab", xx, 0, z0 + 0.25)
-    # лоток и трубы вдоль дальней стены
-    put(g, "M_metal", "#9aa1a8", (x1 - x0 - 2, 0.12, 0.5), (0, 5.2, z0 + 0.9))
-    cyl(g, "M_paint", "#3e6fae", 0.12, x1 - x0 - 2, (0, 6.0, z0 + 0.55), "x", 12)
-    cyl(g, "M_paint", "#c9ced3", 0.09, x1 - x0 - 2, (0, 6.35, z0 + 0.55), "x", 12)
+    for xx in (-52, -32, -12, 22, 42.7, 52):
+        place("wall_pneumatic_drop", xx, 0, z0)
+    for zz in (-28, 1.6, 25.9):
+        place("wall_pneumatic_drop", x0, 0, zz, math.pi / 2)
+        place("wall_pneumatic_drop", x1, 0, zz, -math.pi / 2)
 
 
 def envelope():
     """Передняя стена (front) и перекрытие (roof) — живая сцена прячет их, когда камера снаружи."""
     x0, x1, z0, z1, h = HALL["x0"], HALL["x1"], HALL["z0"], HALL["z1"], HALL["h"]
-    bay = 10
+    bay = BAY
     with target("world:statics"):
         put(WORLD, "M_paint", "#50565c", (x1 - x0, 1.2, 0.26), (0, 0, z1))
     with target("world:front"):
@@ -380,15 +453,22 @@ def envelope():
             cx = x + bay / 2
             put(WORLD, "M_clad", "#cfd3d6", (bay, h - 1.2, 0.2), (cx, 1.2, z1))
             put(WORLD, "M_glow_window", "#fff", (bay - 1.6, 1.0, 0.05), (cx, h - 2.9, z1 - 0.13))
+            place("wall_overhead_services", cx, .56, z1, math.pi, coll="front")
             x += bay
         put(WORLD, "M_paint", "#4f565d", (x1 - x0, 0.8, 0.5), (0, h - 1.0, z1 - 0.6))
         for xx in (-30, 20):
-            put(WORLD, "M_door", "#d5d8dc", (6, 5.2, 0.14), (xx, 1.2, z1 - 0.16))
+            place("sectional_gate_front", xx, 0, z1, math.pi, coll="front")
     x = x0
     while x <= x1 + 1e-6:
         place("column", x, 0, z1 - 0.45, 0, coll="front")
         x += bay
     with target("world:roof"):
+        roof_y = h + 2.38
+        put(WORLD, "M_clad", "#555d66", (x1 - x0, .13, z1 - z0), (0, roof_y, (z0 + z1) / 2), uv_scale=(.25, .6))
+        for z in (z0, z1):
+            put(WORLD, "M_clad", "#687079", (x1 - x0, roof_y - h + .04, .16), (0, h - .02, z))
+        for x in (x0, x1):
+            put(WORLD, "M_clad", "#687079", (.16, roof_y - h + .04, z1 - z0), (x, h - .02, (z0 + z1) / 2))
         z = z0 + bay
         while z < z1:
             put(WORLD, "M_paint", "#5d636a", (x1 - x0, 0.22, 0.22), (0, h + 0.1, z))
@@ -415,6 +495,8 @@ def envelope():
 
 def build():
     A.define_all()
+    define_wall_services()
+    define_rail_assets(LINES[2]["rail"])
     g = WORLD
     with target("world:statics"):
         hall(g)
@@ -429,6 +511,8 @@ def build():
     stock(SPOTS["line3Left"], 5, ["blue2", "white", "boxes", "blue"])
     stock([SPOTS["cellsRight"][0]], 6, ["red"])
     stock(SPOTS["cellsRight"][1:], 7, ["white", "boxes", "blue2", "pallet"])
+    operator_preview(LINES[2]["cageX"][0] - .6, LINES[2]["fixtures"][4] - .24, math.pi / 2)
+    operator_preview(-22.8, 19, .85 * math.pi)
     envelope()
 
 
@@ -444,10 +528,8 @@ def extras(g):
     # линия 2: белые шкафы между станциями, длинный синий шкаф справа, тара у фронта
     for z in L2["spine"]["bars"]:
         place("cabinet_small", L2["cageX"][0] - 0.7, 0, z, -math.pi / 2)
-    put(g, "M_paint", BLUE, (1.4, 1.9, 9.4), (-0.2, 0, 8.4))
-    for zz in np.arange(4.4, 12.6, 0.94):
-        box(g, "M_dark", "#17448f", (0.01, 1.7, 0.02), (0.505, 1.0, zz))
-    box(g, "M_glow_blue", "#fff", (0.02, 0.3, 0.5), (0.51, 1.5, 6))
+    for i in range(9):
+        place("line_panel", -.2, 0, 8.4 + (i - 4) * 1.05, math.pi / 2, scale=(1.03, 1.18, 1.15))
     # узел у фронта: последний робот линии 2 варит свою пару и эти два кондуктора, не сходя с места
     hub = L2["hub"]
     for fxz in hub["fixtures"]:
@@ -470,8 +552,12 @@ def extras(g):
         for dz in (-0.5, 0.5):
             place("bollard", 33.6, 0, z + dz)
         z += 4.8
-    place("gbox_red", 18.6, 0, 17.6)
-    put(g, "M_paint", BLUE, (6.0, 1.6, 1.2), (23.8, 0, 16.9))
-    for xx in np.arange(21.3, 26.4, 1.0):
-        box(g, "M_dark", "#17448f", (0.02, 1.4, 0.01), (xx, 0.85, 17.505))
+    place("isolation_rack", 18.6, 0, 17.6)
+    # В файле Blender видна тележка с грузом у изолятора; в GLB эти экземпляры двигает сценарий.
+    for asset in ("agv_drive", "agv_panel_rack"):
+        place(asset, 18.6, .02, 19.3, math.pi, coll="preview")
+    w, d = LINES[2]["fixtureSize"]
+    place("part", 18.6, .27, 19.3, math.pi, coll="preview", scale=(w * .74, 1, d * .7))
+    for i in range(6):
+        place("line_panel", 23.8 + (i - 2.5), 0, 16.9)
     place("machine_white", 28.2, 0, 16.9, 0)
