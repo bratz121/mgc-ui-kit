@@ -571,6 +571,7 @@ export async function createBodyShop({
   let reduced = false
   /** Камера у события медленно облетает его (кинокадр); любое касание мыши или клавиша — управление снова у человека. */
   let drift = false
+  let driftDir = 1
   controls.addEventListener("start", () => (drift = false))
   function flyTo(v: { position: [number, number, number]; target: [number, number, number]; fov?: number }) {
     const to = new THREE.Vector3(...v.position)
@@ -643,6 +644,12 @@ export async function createBodyShop({
   let best = 0
   const fails = RUNGS.map(() => 0)
   let raisedAt = -Infinity
+  /*
+   * Смена ступени — в начале следующего кадра, до отрисовки. Замер идёт после draw(), а смена разрешения
+   * пересоздаёт буфер холста и стирает уже нарисованный кадр: на экране на кадр мигал чёрный экран
+   * (чаще всего в начале события — разворот камеры и новые эффекты дают тяжёлый кадр).
+   */
+  let pendingRung = -1
   function setRung(i: number) {
     rung = i
     const r = RUNGS[i]
@@ -688,10 +695,10 @@ export async function createBodyShop({
     const now = performance.now()
     if (slow >= 1200 && rung < RUNGS.length - 1) {
       if (now - raisedAt < 8000 && ++fails[rung] >= 2) best = Math.max(best, rung + 1)
-      setRung(rung + 1)
+      pendingRung = rung + 1
     } else if (fast >= 5000 && rung > best) {
       raisedAt = now
-      setRung(rung - 1)
+      pendingRung = rung - 1
     }
   }
 
@@ -747,6 +754,10 @@ export async function createBodyShop({
     // raf не обнуляем до конца кадра: событие камеры внутри кадра не должно запустить второй цикл
     const dt = clamp((now - last) / 1000, 0, 0.05)
     last = now
+    if (pendingRung >= 0) {
+      setRung(pendingRung)
+      pendingRung = -1
+    }
     resize()
     const live = playing && !reduced
     const activeIncident = playing && inc?.active ? inc : null
@@ -775,12 +786,17 @@ export async function createBodyShop({
     }
     const flying = flyKeys(dt)
     if (drift && !fly && !flying && !reduced && playing) {
-      // 2,6° в секунду вокруг точки события
-      const a = dt * 0.045
+      // 2,6° в секунду вокруг точки события; у стены зала облёт разворачивается, камера не уходит за стену
+      const a = dt * 0.045 * driftDir
       const dx = camera.position.x - controls.target.x
       const dz = camera.position.z - controls.target.z
-      camera.position.x = controls.target.x + dx * Math.cos(a) - dz * Math.sin(a)
-      camera.position.z = controls.target.z + dx * Math.sin(a) + dz * Math.cos(a)
+      const nx = controls.target.x + dx * Math.cos(a) - dz * Math.sin(a)
+      const nz = controls.target.z + dx * Math.sin(a) + dz * Math.cos(a)
+      const pad = 3
+      if (nx > HALL.x0 + pad && nx < HALL.x1 - pad && nz > HALL.z0 + pad && nz < HALL.z1 - pad) {
+        camera.position.x = nx
+        camera.position.z = nz
+      } else driftDir = -driftDir
     }
     clampTarget()
     const moved = controls.update()

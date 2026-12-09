@@ -484,7 +484,10 @@ function moveCart(cart: Shop["actors"]["carts"][number], path: P2[], d: number) 
 
 /* ───────────── шейдеры ───────────── */
 
+/* Страховка от NaN: блум размазывает одну битую точку на весь кадр — экран мигает чёрным. */
 const OUT = /* glsl */ `
+  if (!(gl_FragColor.a >= 0.0) || !(dot(gl_FragColor.rgb, vec3(1.0)) >= 0.0)) discard;
+  gl_FragColor = clamp(gl_FragColor, 0.0, 8.0);
   #include <colorspace_fragment>`
 
 const VERT = /* glsl */ `
@@ -496,7 +499,7 @@ const VERT = /* glsl */ `
     vUv = uv;
     vec4 w = modelMatrix * vec4(position, 1.0);
     vWorld = w.xyz;
-    vNormalW = normalize(mat3(modelMatrix) * normal);
+    vNormalW = mat3(modelMatrix) * normal;
     vView = cameraPosition - w.xyz;
     gl_Position = projectionMatrix * viewMatrix * w;
   }`
@@ -534,7 +537,7 @@ const ringFrag = /* glsl */ `
     float d = length(p);
     float ring = 1.0 - smoothstep(0.0, uWidth, abs(d - uRadius));
     if (uDash > 0.5) ring *= step(0.45, fract(atan(p.y, p.x) / 6.2832 * 30.0 + uTime * 0.25));
-    float fill = uFill * smoothstep(uRadius, 0.0, d) * step(d, uRadius);
+    float fill = uFill * (1.0 - smoothstep(0.0, max(uRadius, 1e-4), d)) * step(d, uRadius);
     float a = (ring + fill) * uOpacity;
     if (a < 0.003) discard;
     gl_FragColor = vec4(uColor * 1.35, a);
@@ -548,7 +551,7 @@ const fenceFrag = /* glsl */ `
   void main() {
     float y = vUv.y;
     float h = uHeight;
-    float a = 0.28 * pow(1.0 - y, 2.2) + 0.95 * smoothstep(1.0 - 0.13 / h, 1.0, y) + 1.0 * (1.0 - smoothstep(0.0, 0.1 / h, y));
+    float a = 0.28 * pow(clamp(1.0 - y, 0.0, 1.0), 2.2) + 0.95 * smoothstep(1.0 - 0.13 / h, 1.0, y) + 1.0 * (1.0 - smoothstep(0.0, 0.1 / h, y));
     if (uDash > 0.5) a *= 0.25 + 0.75 * step(0.42, fract(vUv.x / 1.3 - uTime * 0.18));
     a *= uOpacity;
     if (a < 0.003) discard;
@@ -560,10 +563,10 @@ const fenceFrag = /* glsl */ `
 const domeFrag = /* glsl */ `
   void main() {
     vec3 n = normalize(vNormalW);
-    float fres = pow(1.0 - abs(dot(n, normalize(vView))), 3.0);
+    float fres = pow(clamp(1.0 - abs(dot(n, normalize(vView))), 0.0, 1.0), 3.0);
     float lat = 1.0 - smoothstep(0.0, 0.06, abs(fract(vUv.y * 9.0) - 0.5) * 2.0 - 0.9);
     float lon = 1.0 - smoothstep(0.0, 0.06, abs(fract(vUv.x * 24.0) - 0.5) * 2.0 - 0.9);
-    float scan = smoothstep(0.07, 0.0, abs(vUv.y - fract(uTime * 0.35)));
+    float scan = (1.0 - smoothstep(0.0, 0.07, abs(vUv.y - fract(uTime * 0.35))));
     float a = (0.012 + fres * 0.45 + max(lat, lon) * 0.15 + scan * 0.32) * uOpacity;
     gl_FragColor = vec4(uColor * 1.35, a);
     OUT
@@ -605,7 +608,7 @@ const bandFrag = /* glsl */ `
 const beamFrag = /* glsl */ `
   void main() {
     float facing = abs(dot(normalize(vNormalW), normalize(vView)));
-    float a = pow(vUv.y, 2.2) * 0.26 * pow(facing, 1.6) * uOpacity;
+    float a = pow(clamp(vUv.y, 0.0, 1.0), 2.2) * 0.26 * pow(clamp(facing, 0.0, 1.0), 1.6) * uOpacity;
     gl_FragColor = vec4(uColor * 1.3, a);
     OUT
   }`
@@ -616,10 +619,10 @@ const sweepFrag = /* glsl */ `
   void main() {
     vec2 p = (vUv - 0.5) * 2.0;
     float d = length(p);
-    if (d > 1.0) discard;
+    if (d > 1.0 || d < 0.02) discard;
     float da = abs(mod(atan(p.y, p.x) - uAngle + 3.14159, 6.28318) - 3.14159);
     float cone = 1.0 - smoothstep(0.06, 0.38, da);
-    float fall = pow(1.0 - d, 1.4) * smoothstep(0.02, 0.1, d);
+    float fall = pow(clamp(1.0 - d, 0.0, 1.0), 1.4) * smoothstep(0.02, 0.1, d);
     float a = cone * fall * 0.6 * uOpacity;
     gl_FragColor = vec4(uColor * 1.3, a);
     OUT
@@ -629,9 +632,9 @@ const sweepFrag = /* glsl */ `
 const pillarFrag = /* glsl */ `
   void main() {
     float facing = abs(dot(normalize(vNormalW), normalize(vView)));
-    float fade = pow(1.0 - vUv.y, 0.7);
+    float fade = pow(clamp(1.0 - vUv.y, 0.0, 1.0), 0.7);
     float rings = smoothstep(0.9, 1.0, fract(vUv.y * 2.2 - uTime * 0.55)) * (1.0 - vUv.y);
-    float a = (pow(facing, 3.0) * 0.34 * fade + rings * 0.55 * facing) * uOpacity;
+    float a = (pow(clamp(facing, 0.0, 1.0), 3.0) * 0.34 * fade + rings * 0.55 * facing) * uOpacity;
     gl_FragColor = vec4(uColor * 1.3, a);
     OUT
   }`
@@ -869,12 +872,19 @@ export function createIncidents(o: {
   let cardSize = { width: 0, height: 0, legend: 0, timeline: 0 }
   let cardFrame: { w: number; h: number; x: number; y: number; off: boolean } | null = null
 
+  /** Сторона карточки и её экранное место: держим между кадрами, чтобы при облёте камеры карточка не прыгала. */
+  let cardSide: "right" | "left" | null = null
+  let cardAt: { left: number; upper: number } | null = null
   function placeCard() {
     if (!card) return
     const frame = cardFrame
     const { width, height, legend, timeline } = cardSize
     card.style.visibility = frame && width && height ? "visible" : "hidden"
-    if (!frame || !width || !height) return
+    if (!frame || !width || !height) {
+      cardSide = null
+      cardAt = null
+      return
+    }
 
     const { w, h, x, y } = frame
     const off = frame.off || x < 0 || x > w || y < 0 || y > h
@@ -892,9 +902,22 @@ export function createIncidents(o: {
       return
     }
 
-    const right = x <= w / 2
-    const left = off ? w - width - margin : clamp(right ? x + gap : x - gap - width, margin, w - width - margin)
-    const upper = off ? top : clamp(y - height / 2, top, bottom - height)
+    // Камера ставит событие в центр кадра и облетает его — маяк ходит около середины экрана.
+    // Сторону меняем с запасом (маяк ушёл за 38 % / 62 % ширины), иначе карточка скачет слева направо.
+    if (!cardSide) cardSide = x <= w / 2 ? "right" : "left"
+    else if (cardSide === "right" && x > w * 0.62) cardSide = "left"
+    else if (cardSide === "left" && x < w * 0.38) cardSide = "right"
+    const right = cardSide === "right"
+    const targetLeft = off ? w - width - margin : clamp(right ? x + gap : x - gap - width, margin, w - width - margin)
+    const targetUpper = off ? top : clamp(y - height / 2, top, bottom - height)
+    // к новому месту карточка доезжает плавно; первый показ — сразу на месте
+    if (!cardAt) cardAt = { left: targetLeft, upper: targetUpper }
+    else {
+      cardAt.left += (targetLeft - cardAt.left) * 0.2
+      cardAt.upper += (targetUpper - cardAt.upper) * 0.2
+    }
+    const left = Math.round(cardAt.left)
+    const upper = Math.round(cardAt.upper)
     card.style.transform = `translate(${left}px, ${upper}px)`
 
     if (leaderEl) {
