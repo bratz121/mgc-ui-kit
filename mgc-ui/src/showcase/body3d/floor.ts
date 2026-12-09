@@ -7,9 +7,9 @@ import * as THREE from "three"
 
 import { hash } from "@/showcase/plant3d/util"
 
-import { LANE, SPOTS, ZONES } from "./layout"
+import { HALL, LANE, SPOTS, ZONES } from "./layout"
 
-export const HALL = { x0: -60, x1: 60, z0: -36, z1: 34, h: 11 }
+export { HALL }
 const W = HALL.x1 - HALL.x0
 const D = HALL.z1 - HALL.z0
 /** Пикселей холста на метр: полное качество, слабые машины, без видеокарты и ТВ. */
@@ -20,7 +20,11 @@ export type FloorMaps = { diff: THREE.Texture; nor: THREE.Texture; rough: THREE.
 /** Сколько раз плитка бетона (1×1 текстуры) укладывается на пол: ~3 м на плитку. */
 const TILE: [number, number] = [W / 3, D / 3]
 
-export function createFloor(s: number, maps: FloorMaps | null, patch?: (sh: THREE.WebGLProgramParametersWithUniforms) => void) {
+/**
+ * light — запечённый в Blender свет пола (blender/body-shop/build.py, floor_light.jpg): освещённость относительно
+ * открытого пола, делённая на 2. С ним пол светлее (как на референсе), а тени и пятна ламп берутся из карты.
+ */
+export function createFloor(s: number, maps: FloorMaps | null, patch?: (sh: THREE.WebGLProgramParametersWithUniforms) => void, light: THREE.Texture | null = null) {
   const lite = s <= FLOOR_SCALE.lite
   const c = document.createElement("canvas")
   c.width = W * s
@@ -30,7 +34,7 @@ export function createFloor(s: number, maps: FloorMaps | null, patch?: (sh: THRE
   const Z = (z: number) => (z - HALL.z0) * s
 
   /* бетон: ровный тон, пятна, следы колёс, швы */
-  ctx.fillStyle = "#4e5257"
+  ctx.fillStyle = light ? "#4f5358" : "#4e5257"
   ctx.fillRect(0, 0, c.width, c.height)
   for (let i = 0; i < 260; i++) {
     const x = hash(i) * c.width
@@ -43,8 +47,9 @@ export function createFloor(s: number, maps: FloorMaps | null, patch?: (sh: THRE
     ctx.fillStyle = g
     ctx.fillRect(x - r, y - r, r * 2, r * 2)
   }
-  /* блики светильников вдоль дальней стены и по залу — пол глянцевый */
-  for (let x = -54; x <= 54; x += 12)
+  /* блики светильников вдоль дальней стены и по залу — пол глянцевый (с запечённым светом пятна ламп — из карты) */
+  if (!light)
+    for (let x = -54; x <= 54; x += 12)
     for (const z of [-30, -12, 6, 22]) {
       const r = 7 * s
       const g = ctx.createRadialGradient(X(x), Z(z), 0, X(x), Z(z), r)
@@ -153,6 +158,11 @@ export function createFloor(s: number, maps: FloorMaps | null, patch?: (sh: THRE
     tRefl: { value: null as THREE.Texture | null },
     reflMatrix: { value: new THREE.Matrix4() },
     reflStrength: { value: 0 },
+    tLight: { value: light },
+  }
+  if (light) {
+    light.colorSpace = THREE.NoColorSpace
+    light.anisotropy = 8
   }
   if (maps) {
     for (const t of [maps.diff, maps.nor, maps.rough]) {
@@ -185,8 +195,22 @@ uniform sampler2D tDetail;
 uniform vec2 detailRepeat;
 uniform sampler2D tRefl;
 uniform float reflStrength;
+uniform sampler2D tLight;
 varying vec4 vReflCoord;
 varying vec2 vFloorUv;`
+      )
+      .replace(
+        "#include <aomap_fragment>",
+        `#include <aomap_fragment>
+${
+  light
+    ? `// свет из Cycles: 1 — открытый пол; контраст чуть выше — пятна ламп и тени под оборудованием, как в кадре Blender
+float baked = pow( 2.0 * texture2D( tLight, vFloorUv ).r, 1.6 );
+reflectedLight.directDiffuse *= baked;
+reflectedLight.indirectDiffuse *= baked;
+reflectedLight.indirectSpecular *= mix( 1.0, baked, 0.6 );`
+    : ""
+}`
       )
       .replace(
         "#include <map_fragment>",
@@ -223,6 +247,7 @@ ${maps ? "vec3 det = texture2D( tDetail, vFloorUv * detailRepeat ).rgb; diffuseC
     },
     dispose() {
       map.dispose()
+      light?.dispose()
       mesh.geometry.dispose()
       material.dispose()
     },

@@ -20,19 +20,23 @@ function canvasTexture(w: number, h: number, draw: (ctx: CanvasRenderingContext2
   return t
 }
 
+/*
+ * Сегментов — минимум, при котором форма читается: деталей сотни (люди, прижимы, тележки), и на слабой видеокарте кадр
+ * упирается в вершины, а не в пиксели. Скругление в 2 сегмента и капсула 3×8 с обзорной высоты не отличить от гладких.
+ */
 export function createKit() {
   const geo = {
     box: new THREE.BoxGeometry(1, 1, 1),
-    cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 20),
+    cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 16),
     cyl8: new THREE.CylinderGeometry(0.5, 0.5, 1, 8),
-    sphere: new THREE.SphereGeometry(0.5, 16, 10),
+    sphere: new THREE.SphereGeometry(0.5, 12, 8),
     dome: new THREE.SphereGeometry(0.5, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2),
     plane: new THREE.PlaneGeometry(1, 1),
     /** Скруглённый куб: корпуса роботов, шкафы, кабины — без «картонных» рёбер. */
-    rbox: new RoundedBoxGeometry(1, 1, 1, 3, 0.14),
+    rbox: new RoundedBoxGeometry(1, 1, 1, 2, 0.14),
     /** Капсула: руки, ноги и туловища людей, кабели. */
-    capsule: new THREE.CapsuleGeometry(0.5, 1, 4, 12),
-    cone: new THREE.CylinderGeometry(0.31, 0.5, 1, 20),
+    capsule: new THREE.CapsuleGeometry(0.5, 1, 3, 8),
+    cone: new THREE.CylinderGeometry(0.31, 0.5, 1, 16),
   }
 
   /* сетка ограждения: тонкая проволока ячейкой ~5 см на панели — полупрозрачная, без муара издалека */

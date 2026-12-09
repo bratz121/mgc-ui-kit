@@ -13,9 +13,9 @@ import { HALL } from "./floor"
 import type { Kit, V3 } from "./kit"
 import { CELLS, LINE1, LINE2, LINE3, LINES, type LinePlan, type Rect, SPOTS } from "./layout"
 
-const ORANGE = "#e66d12"
-const YELLOW = "#f0b90f"
-const BLUE = "#2f5fb3"
+const ORANGE = "#ef6a12"
+const YELLOW = "#f5c210"
+const BLUE = "#1f56c0"
 const DARK = "#3a3e44"
 const RAW = "#a8b0b8"
 const WHITE = "#e3e6e9"
@@ -48,23 +48,52 @@ export type Robot = {
 }
 const HOME: Pose = { yaw: 0, a: 0.05, e: 0.55 }
 
+/**
+ * Шаблоны подвижного из Blender (узел kit в shop.glb): звенья робота — каждое в системе своего сустава, как группы ниже, —
+ * и свариваемый узел 1×1 м (растягивается под кондуктор). Нет модели — всё собирается из примитивов kit.ts.
+ */
+export type ShopKit = { base: THREE.Object3D; j1: THREE.Object3D; j2: THREE.Object3D; j3: THREE.Object3D; j5: THREE.Object3D; part: THREE.Object3D }
+let TPL: ShopKit | null = null
+
 function robot(k: Kit, parent: THREE.Object3D, flashParent: THREE.Object3D, pos: V3, face: number, seed: number, scale = 1): Robot {
   const base = k.group(parent, pos, face)
   base.scale.setScalar(scale)
+  const j1 = k.group(base, [0, 0.62, 0])
+  const j2 = k.group(j1, [0.16, 0.56, 0])
+  const j3 = k.group(j2, [0, 1.24, 0])
+  const j5 = k.group(j3, [1.22, 0.1, 0])
+  if (TPL) {
+    const t = TPL
+    for (const [g, from] of [
+      [base, t.base],
+      [j1, t.j1],
+      [j2, t.j2],
+      [j3, t.j3],
+      [j5, t.j5],
+    ] as const)
+      g.add(from.clone())
+  } else robotParts(k, base, j1, j2, j3, j5)
+  const tip = new THREE.Object3D()
+  tip.position.set(0.08, -0.68, 0)
+  j5.add(tip)
+  const flash = k.ball(flashParent, "add", "#bcd8ff", 0.16, [0, -50, 0]) as Robot["flash"]
+  return { base, j1, j2, j3, j5, tip, flash, seed, welding: false, x: pos[0], z: pos[2], face, scale }
+}
+
+/** Робот из примитивов (запасной, когда нет модели из Blender). */
+function robotParts(k: Kit, base: THREE.Group, j1: THREE.Group, j2: THREE.Group, j3: THREE.Group, j5: THREE.Group) {
   // постамент: плита с анкерами, «зебра» по краю, фланец
   k.rput(base, "paint", DARK, [1.05, 0.3, 1.05], [0, 0, 0])
   k.put(base, "hazard", "#ffffff", [1.08, 0.06, 1.08], [0, 0.3, 0])
   for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) k.cyl(base, "metal", "#9aa1a8", 0.04, 0.05, [sx * 0.42, 0.38, sz * 0.42], "y", true)
   k.cyl(base, "metal", "#55595e", 0.4, 0.08, [0, 0.4, 0])
   k.cone(base, "paint", ORANGE, 0.36, 0.2, [0, 0.52, 0])
-  const j1 = k.group(base, [0, 0.62, 0])
   // поворотная колонна
   k.cyl(j1, "paint", ORANGE, 0.34, 0.14, [0, 0.07, 0])
   k.rput(j1, "paint", ORANGE, [0.62, 0.5, 0.58], [0.06, 0.08, 0])
   k.cyl(j1, "metal", "#3f4348", 0.13, 0.28, [-0.25, 0.4, 0.28], "z")
   k.cyl(j1, "metal", "#8d939a", 0.135, 0.04, [-0.25, 0.4, 0.43], "z")
   k.cyl(j1, "metal", "#3f4348", 0.11, 0.26, [-0.22, 0.24, -0.3], "z")
-  const j2 = k.group(j1, [0.16, 0.56, 0])
   // плечо: ступица, звено, мотор и пружинный балансир
   k.cyl(j2, "paint", ORANGE, 0.22, 0.6, [0, 0, 0], "z")
   k.cyl(j2, "metal", "#8d939a", 0.12, 0.62, [0, 0, 0], "z")
@@ -72,7 +101,6 @@ function robot(k: Kit, parent: THREE.Object3D, flashParent: THREE.Object3D, pos:
   k.cyl(j2, "metal", "#3f4348", 0.14, 0.2, [0, 0, -0.38], "z")
   k.cyl(j2, "paint", "#d5d8db", 0.06, 0.75, [-0.22, 0.42, 0.22])
   k.capsule(j2, "rubber", "#141518", 0.05, 1.15, [-0.18, 0.62, -0.2])
-  const j3 = k.group(j2, [0, 1.24, 0])
   // предплечье: ступица локтя, кожух мотора-противовеса, звено, кабель
   k.cyl(j3, "paint", ORANGE, 0.19, 0.48, [0, 0, 0], "z")
   k.cyl(j3, "metal", "#8d939a", 0.1, 0.5, [0, 0, 0], "z")
@@ -81,18 +109,12 @@ function robot(k: Kit, parent: THREE.Object3D, flashParent: THREE.Object3D, pos:
   k.rbox(j3, "paint", DARK, [0.3, 0.3, 0.28], [-0.26, 0.06, 0])
   k.cyl(j3, "metal", "#3f4348", 0.1, 0.22, [-0.48, 0.06, 0], "x")
   k.capsule(j3, "rubber", "#141518", 0.045, 1.0, [0.55, 0.27, 0.06]).rotation.z = Math.PI / 2
-  const j5 = k.group(j3, [1.22, 0.1, 0])
   // кисть и сварочные клещи / горелка
   k.cyl(j5, "paint", ORANGE, 0.1, 0.24, [0, 0, 0], "z")
   k.cyl(j5, "metal", "#2b2d30", 0.06, 0.12, [0.06, -0.08, 0])
   k.rbox(j5, "metal", "#4a4e54", [0.18, 0.16, 0.14], [0.08, -0.2, 0])
   k.cyl(j5, "metal", "#2b2d30", 0.035, 0.34, [0.08, -0.42, 0])
   k.cyl(j5, "metal", "#c9a46a", 0.03, 0.08, [0.08, -0.62, 0])
-  const tip = new THREE.Object3D()
-  tip.position.set(0.08, -0.68, 0)
-  j5.add(tip)
-  const flash = k.ball(flashParent, "add", "#bcd8ff", 0.16, [0, -50, 0]) as Robot["flash"]
-  return { base, j1, j2, j3, j5, tip, flash, seed, welding: false, x: pos[0], z: pos[2], face, scale }
 }
 
 function pose(rb: Robot, p: Pose) {
@@ -305,15 +327,15 @@ function fixture(k: Kit, st: THREE.Object3D, dyn: THREE.Object3D, x: number, z: 
   k.put(g, "metal", "#6d747b", [w, 0.1, d], [0, 0.8, 0])
   for (const [sx, sz] of [[-0.3, -0.3], [0.3, 0.3]]) k.put(g, "metal", "#c7a352", [0.07, 0.16, 0.07], [sx * w, 0.9, sz * d])
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.put(g, "metal", "#8a9198", [0.16, 0.1, 0.16], [sx * w * 0.28, 0.9, sz * d * 0.28])
-  // узел: лист, рёбра по краю, раскосы крест-накрест
+  // узел: из Blender или из примитивов
   const part = k.group(dyn, [x, 0, z], rot)
   const pw = w * 0.74
   const pd = d * 0.7
-  k.put(part, "metal", RAW, [pw, 0.04, pd], [0, 0.98, 0])
-  for (const sz of [-1, 1]) k.put(part, "metal", "#9aa3ac", [pw, 0.07, 0.08], [0, 0.98, (sz * pd) / 2])
-  for (const sx of [-1, 1]) k.put(part, "metal", "#9aa3ac", [0.08, 0.07, pd], [(sx * pw) / 2, 0.98, 0])
-  k.beam(part, "metal", "#8d969f", [-pw / 2 + 0.06, PART_Y, -pd / 2 + 0.06], [pw / 2 - 0.06, PART_Y, pd / 2 - 0.06], 0.07)
-  k.beam(part, "metal", "#8d969f", [-pw / 2 + 0.06, PART_Y, pd / 2 - 0.06], [pw / 2 - 0.06, PART_Y, -pd / 2 + 0.06], 0.07)
+  if (TPL) {
+    const p = TPL.part.clone()
+    p.scale.set(pw, 1, pd)
+    part.add(p)
+  } else partParts(k, part, pw, pd)
   // прижимы: стойка на столе, рычаг смотрит в центр и откидывается вверх
   const rig = k.group(dyn, [x, 0, z], rot)
   const clamps: THREE.Group[] = []
@@ -330,6 +352,15 @@ function fixture(k: Kit, st: THREE.Object3D, dyn: THREE.Object3D, x: number, z: 
   return { x, z, rot, w, d, part, clamps, plan: null, busy: [0, 0], offset }
 }
 
+/** Узел из примитивов: лист, рёбра по краю, раскосы крест-накрест. */
+function partParts(k: Kit, part: THREE.Group, pw: number, pd: number) {
+  k.put(part, "metal", RAW, [pw, 0.04, pd], [0, 0.98, 0])
+  for (const sz of [-1, 1]) k.put(part, "metal", "#9aa3ac", [pw, 0.07, 0.08], [0, 0.98, (sz * pd) / 2])
+  for (const sx of [-1, 1]) k.put(part, "metal", "#9aa3ac", [0.08, 0.07, pd], [(sx * pw) / 2, 0.98, 0])
+  k.beam(part, "metal", "#8d969f", [-pw / 2 + 0.06, PART_Y, -pd / 2 + 0.06], [pw / 2 - 0.06, PART_Y, pd / 2 - 0.06], 0.07)
+  k.beam(part, "metal", "#8d969f", [-pw / 2 + 0.06, PART_Y, pd / 2 - 0.06], [pw / 2 - 0.06, PART_Y, -pd / 2 + 0.06], 0.07)
+}
+
 /** Точки шва на узле (в мире): сетка по листу; робот берёт те, до которых дотягивается. */
 function seamPoints(f: Fixture) {
   const c = Math.cos(f.rot)
@@ -344,7 +375,7 @@ function seamPoints(f: Fixture) {
   return pts
 }
 
-/** Ячейка: жёлтая рама, сетка по торцам и снаружи (к дорожке открыта), оранжевая диагональная связь по верху. */
+/** Ячейка: жёлтая рама, сетка по торцам и снаружи (к дорожке открыта). */
 function cage(k: Kit, st: THREE.Object3D, x0: number, x1: number, zc: number, d: number, toward: 1 | -1) {
   const h = 2.1
   const z0 = zc - d / 2
@@ -361,7 +392,6 @@ function cage(k: Kit, st: THREE.Object3D, x0: number, x1: number, zc: number, d:
   k.box(st, "paint", YELLOW, [0.06, 0.06, d], [outer, h, zc])
   k.box(st, "paint", YELLOW, [0.06, 0.06, d], [inner, h, zc])
   k.panel(st, "wire", "#6f9fa8", d, h - 0.35, [outer, h / 2 + 0.1, zc], Math.PI / 2)
-  k.beam(st, "paint", ORANGE, [outer, h - 0.04, z0], [inner, h - 0.04, z1], 0.05)
 }
 
 /** Сварочная ширма: одно прямое высокое полотно поперёк головы линии — стойки, зелёные шторки, верхняя штанга. */
@@ -405,15 +435,14 @@ function reachPose(rb: Robot, p: THREE.Vector3, lift = 0, z = rb.z) {
 
 /**
  * Цикл робота: пауза дома → к первому кондуктору → шов из точек (подвод, сварка) → отвод → к следующему → домой.
- * Пока робот у кондуктора, прижимы закрыты; в остальное время оператор меняет узел.
- * track — рельс вдоль z: робот подъезжает к каждому кондуктору (так один робот варит четыре).
+ * Пока робот у кондуктора, прижимы закрыты; в остальное время оператор меняет узел. Роботы стоят на месте и только поворачиваются.
  */
-function planFor(rb: Robot, fixtures: Fixture[], track?: [number, number]): Plan {
-  const station = (f: Fixture) => (track ? clamp(f.z, track[0], track[1]) : rb.z)
+function planFor(rb: Robot, fixtures: Fixture[]): Plan {
+  const station = () => rb.z
   const home = (z: number): Pose => ({ ...HOME, z })
   const segs: Seg[] = []
   let t = 0
-  let cur = home(station(fixtures[0]))
+  let cur = home(station())
   const go = (b: Pose, dur: number, weld = false) => {
     segs.push({ t0: t, t1: t + dur, a: cur, b, weld })
     t += dur
@@ -422,7 +451,7 @@ function planFor(rb: Robot, fixtures: Fixture[], track?: [number, number]): Plan
   go(cur, 1 + hash(rb.seed) * 1.6)
   const robotAt = new THREE.Vector3()
   for (const f of fixtures) {
-    const z = station(f)
+    const z = station()
     robotAt.set(rb.x, 0, z)
     const all = seamPoints(f).map((p) => ({ p, r: reachPose(rb, p, 0, z) }))
     let pts = all.filter((x) => x.r.ok)
@@ -439,7 +468,7 @@ function planFor(rb: Robot, fixtures: Fixture[], track?: [number, number]): Plan
     go(reachPose(rb, seam[n - 1].p, 0.45, z).pose, 0.45)
     f.busy = [start, t]
   }
-  const first = station(fixtures[0])
+  const first = station()
   go(home(first), 1.3 + Math.abs(first - (cur.z ?? first)) * 0.45)
   const plan = { segs, T: t, offset: hash(rb.seed + 3) * t }
   for (const f of fixtures) f.plan = plan
@@ -502,7 +531,10 @@ function buildLine(k: Kit, st: THREE.Object3D, dyn: THREE.Object3D, fx: THREE.Ob
   const fixtures = L.fixtures.map((z, i) => fixture(k, st, dyn, L.fixtureX, z, L.fixtureSize, 0, i))
   const d = minGap(L.fixtures) - 0.3
   const toward: 1 | -1 = L.robotX > L.fixtureX ? 1 : -1
-  for (const z of L.fixtures) cage(k, st, L.cageX[0], L.cageX[1], z, d, toward)
+  // клетка — от внешнего ограждения до кондуктора; кондуктор стоит снаружи, у дорожки робота
+  const edge = L.fixtureX - toward * (L.fixtureSize[0] / 2 + 0.05)
+  const outer = toward > 0 ? L.cageX[0] : L.cageX[1]
+  for (const z of L.fixtures) cage(k, st, Math.min(outer, edge), Math.max(outer, edge), z, d, toward)
   // центральная дорожка: плита (линия 1) или рамка с перемычками
   const [sx0, sx1] = L.spine.x
   const [sz0, sz1] = L.spine.z
@@ -517,8 +549,10 @@ function buildLine(k: Kit, st: THREE.Object3D, dyn: THREE.Object3D, fx: THREE.Ob
     for (const z of [sz0 + 0.35, sz1 - 0.35, ...L.spine.bars]) strip(Math.min(sx0, L.cageX[1] + 0.1), sx1, z - 0.35, z + 0.35)
   }
   // роботы — по одному на пару кондукторов; рядом стойка зачистки электродов
-  const robots = L.robots.map((z, i) => {
-    const rb = robot(k, dyn, fx, [L.robotX, 0, z], toward > 0 ? Math.PI : 0, li * 10 + i + 1, 1.3)
+  const robots = L.robots.map((z0, i) => {
+    // робот узла у фронта стоит ближе к своей паре: оттуда дотягивается до четырёх кондукторов
+    const [x, z] = L.hub && i === L.robots.length - 1 ? L.hub.robot : [L.robotX, z0]
+    const rb = robot(k, dyn, fx, [x, 0, z], toward > 0 ? Math.PI : 0, li * 10 + i + 1, 1.3)
     const sx = L.robotX + toward * 1.5
     k.put(st, "paint", "#7d848b", [0.45, 1.0, 0.45], [sx, 0, z - 1.7])
     k.put(st, "metal", "#3a3e44", [0.6, 0.25, 0.5], [sx, 1.0, z - 1.7])
@@ -880,7 +914,8 @@ function stock(k: Kit, st: THREE.Object3D, spots: Rect[], seed: number, kinds: (
   })
 }
 
-export function buildShop(k: Kit, statics: THREE.Object3D, dynamics: THREE.Object3D, flashes: THREE.Object3D): Shop {
+export function buildShop(k: Kit, statics: THREE.Object3D, dynamics: THREE.Object3D, flashes: THREE.Object3D, tpl: ShopKit | null = null): Shop {
+  TPL = tpl
   hall(k, statics)
   const lines = [...LINES.map((L, i) => buildLine(k, statics, dynamics, flashes, L, i)), buildCells(k, statics, dynamics, flashes)]
   const st = statics
@@ -911,15 +946,13 @@ export function buildShop(k: Kit, statics: THREE.Object3D, dynamics: THREE.Objec
   k.box(st, "glow", "#5ab0ff", [0.02, 0.3, 0.5], [0.56, 1.5, 6])
   k.put(st, "paint", "#d9dcdf", [0.9, 0.8, 0.7], [2.3, 0, 4.6])
   k.put(st, "paint", BLUE, [0.9, 0.3, 0.7], [2.3, 0.8, 4.6])
-  // два кондуктора внизу варит последний робот линии 2: он на рельсе и подъезжает к каждому из четырёх
-  const bottom = [fixture(k, st, dynamics, -6.6, 13.7, [1.9, 1.7], Math.PI / 2, 3), fixture(k, st, dynamics, -4.2, 13.7, [1.9, 1.7], Math.PI / 2, 7.5)]
+  // узел у фронта линии 2: последний робот стоит на месте и варит четыре кондуктора — свою пару и два за концом дорожки
+  const hub = LINE2.hub!
+  const bottom = hub.fixtures.map(([x, z], i) => fixture(k, st, dynamics, x, z, hub.size, Math.PI / 2, 3 + i * 4.5))
   const l2 = lines[1]
   const last = l2.robots.length - 1
-  const TRACK: [number, number] = [6.0, 11.4]
-  l2.plans[last] = planFor(l2.robots[last], [...l2.fixtures.slice(last * 2, last * 2 + 2), ...bottom], TRACK)
+  l2.plans[last] = planFor(l2.robots[last], [...l2.fixtures.slice(last * 2, last * 2 + 2), ...bottom])
   l2.fixtures.push(...bottom)
-  for (const dx of [-0.45, 0.45]) k.put(st, "metal", "#5f666d", [0.16, 0.12, TRACK[1] - TRACK[0] + 2.2], [LINE2.robotX + dx, 0, (TRACK[0] + TRACK[1]) / 2])
-  for (let z = TRACK[0] - 1; z <= TRACK[1] + 1; z += 0.8) k.put(st, "metal", "#3e4349", [1.2, 0.06, 0.14], [LINE2.robotX, 0, z])
   for (const x of [-7.4, -5.4, -3.4]) k.cone(st, "paint", ORANGE, 0.16, 0.7, [x, 0.35, 15.4])
   for (const [x, z] of [[-15.2, 13.6], [-13.6, 13.6], [-15.2, 15.2]]) wireBox(k, st, x, 0, z, "#cfd3d7", "#9aa0a6", 1.4, 1.2, 1.0)
   for (const x of [-11.6, -8.6, -5.6])

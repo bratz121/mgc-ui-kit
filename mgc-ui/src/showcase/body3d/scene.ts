@@ -21,6 +21,7 @@ import { N8AOPostPass } from "n8ao"
 import { BloomEffect, EffectComposer, EffectPass, RenderPass, SMAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode, VignetteEffect } from "postprocessing"
 import { OrbitControls } from "three/addons/controls/OrbitControls.js"
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js"
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js"
 import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js"
 import { Reflector } from "three/addons/objects/Reflector.js"
@@ -31,12 +32,16 @@ import { approach, clamp } from "@/showcase/plant3d/util"
 import { createBakedAo } from "./bakedao"
 import { createFloor, FLOOR_SCALE, type FloorMaps, HALL } from "./floor"
 import { createKit } from "./kit"
-import { buildEnvelope, buildShop } from "./shop"
+import { buildEnvelope, buildShop, type ShopKit } from "./shop"
 
-export type BodyView = { id: string; title: string; position: [number, number, number]; target: [number, number, number] }
+/** fov — угол обзора по вертикали, градусы (по умолчанию 36). */
+export type BodyView = { id: string; title: string; position: [number, number, number]; target: [number, number, number]; fov?: number }
+const FOV = 36
 
 export const BODY_VIEWS: BodyView[] = [
-  { id: "overview", title: "Общий вид", position: [0, 62, 66], target: [0, 0, -4] },
+  // кинокадр как на референсе: сверху спереди по центру, верх дальней стены с лампами — по верхнему краю кадра, все линии
+  // и ячейки с полями по бокам, перспектива глубже (42°) — опорный кадр для индикаторов поверх сцены
+  { id: "overview", title: "Общий вид", position: [0, 57, 50], target: [0, 0, -1.5], fov: 42 },
   { id: "top", title: "Сверху", position: [0, 118, 0.1], target: [0, 0, -1] },
   { id: "eye", title: "Из прохода", position: [-23, 2.1, 19], target: [-8, 1.6, -4] },
   { id: "line1", title: "Линия 1", position: [-27, 15, 14], target: [-43, 1, -10] },
@@ -98,41 +103,76 @@ async function deviceTier(): Promise<{ tier: Tier; gpu: number; info: TierResult
   return { tier: "strong", gpu: 3, info }
 }
 
-/** Бетон: KTX2 (сжат и в видеопамяти); браузер не потянул — JPG. */
+/**
+ * Цех из Blender (blender/body-shop/build.py): неподвижное — цех, передняя стена, перекрытие; kit — шаблоны подвижного
+ * (звенья роботов, свариваемый узел), из которых shop.ts собирает живых роботов.
+ */
+export type ShopModel = { statics: THREE.Object3D; front: THREE.Object3D; roof: THREE.Object3D; kit: ShopKit | null }
+
+/**
+ * Материалы из GLB — под нашу сцену: сетка ограждений и ширмы — полупрозрачные без записи глубины (как в kit.ts),
+ * свечение ламп — умеренное, чтобы bloom не выжигал (в Blender у ламп сила для Cycles).
+ */
+function tuneModel(root: THREE.Object3D) {
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh
+    if (!mesh.isMesh) return
+    const m = mesh.material as THREE.MeshStandardMaterial
+    if (m.name === "M_wire" || m.name === "M_curtain") {
+      Object.assign(m, { transparent: true, alphaTest: 0, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true })
+      if (m.map) m.map.anisotropy = 8
+    }
+    if (m.name.startsWith("M_glow")) m.emissiveIntensity = m.name === "M_glow_lamp" ? 2.2 : m.name === "M_glow_window" ? 0.3 : 1.2
+    if (m.map) m.map.anisotropy = Math.max(m.map.anisotropy, 4)
+  })
+}
+
+/** Бетон: KTX2 (сжат и в видеопамяти); браузер не потянул — JPG. Цех из Blender и запечённый свет пола — если есть. */
 async function loadAssets(base: string, skipHdr: boolean, renderer: THREE.WebGLRenderer) {
   const ktx2 = new KTX2Loader().setTranscoderPath(`${base}/../basis/`).detectSupport(renderer)
   const tl = new THREE.TextureLoader()
   const tex = (name: string) => ktx2.loadAsync(`${base}/${name}.ktx2`).catch(() => tl.loadAsync(`${base}/${name}.jpg`)).catch(() => null)
-  const [hdr, diff, nor, rough] = await Promise.all([
+  const gltf = new GLTFLoader()
+  const [hdr, diff, nor, rough, glb, floorLight] = await Promise.all([
     skipHdr ? Promise.resolve(null) : new HDRLoader().loadAsync(`${base}/warehouse.hdr`).catch(() => null),
     tex("concrete_diff"),
     tex("concrete_nor"),
     tex("concrete_rough"),
+    gltf.loadAsync(`${base}/shop.glb`).catch(() => null),
+    tl.loadAsync(`${base}/floor_light.jpg`).catch(() => null),
   ])
   ktx2.dispose()
   const maps: FloorMaps | null = diff && nor && rough ? { diff, nor, rough } : null
-  return { hdr, maps }
+  let model: ShopModel | null = null
+  const part = (name: string) => glb?.scene.getObjectByName(name)
+  const [statics, front, roof] = [part("statics"), part("front"), part("roof")]
+  if (statics && front && roof) {
+    tuneModel(glb!.scene)
+    const t = ["robot_base", "robot_j1", "robot_j2", "robot_j3", "robot_j5", "part"].map((n) => part("kit_" + n))
+    const kit = t.every(Boolean) ? { base: t[0]!, j1: t[1]!, j2: t[2]!, j3: t[3]!, j5: t[4]!, part: t[5]! } : null
+    model = { statics, front, roof, kit }
+  }
+  // свет пола и модель — одна пара: без модели свет пола не про тот цех
+  return { hdr, maps, model, floorLight: model ? floorLight : null }
 }
 
 /*
  * Лестница качества: ступень = доля разрешения × уровень эффектов. Уровни: 3 — всё; 2 — отражения в трети разрешения,
  * AO «Performance»; 1 — без отражений; 0 — без постобработки (тогда затенение — заранее посчитанное).
+ * Сначала снимаются эффекты, разрешение — полное до последней ступени: уменьшенный кадр на большом экране мылится.
  */
 const RUNGS = [
   { k: 1, level: 3 },
   { k: 1, level: 2 },
-  { k: 0.85, level: 2 },
-  { k: 0.85, level: 1 },
-  { k: 0.72, level: 1 },
-  { k: 0.72, level: 0 },
-  { k: 0.6, level: 0 },
+  { k: 1, level: 1 },
+  { k: 1, level: 0 },
+  { k: 0.85, level: 0 },
 ]
 /** С какой ступени начинать: по классу машины и уровню видеокарты. */
 function startRung(tier: Tier, gpu: number) {
   if (tier === "soft") return RUNGS.length - 1
-  if (tier === "tv") return 5
-  if (gpu <= 1) return 5
-  if (tier === "mobile" || gpu === 2) return 3
+  if (tier === "tv" || gpu <= 1) return 3
+  if (tier === "mobile" || gpu === 2) return 1
   return 0
 }
 
@@ -160,16 +200,17 @@ export async function createBodyShop({ host, base, onSafe }: { host: HTMLElement
   const tv = tier === "tv"
   /** Без видеокарты — не чаще 30 кадров в секунду: процессору нужно время и на страницу. */
   const minFrameMs = lite ? 1000 / 30 : 0
-  // сглаживание делает SMAA в постобработке: у холста MSAA не нужен
-  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" })
-  /** Разрешение на верхней ступени; лестница уменьшает его до 60 %, но не ниже dprMin. */
-  const dprMax = lite ? 0.5 : tv ? 0.75 : weak || gpu <= 2 ? 1 : Math.min(window.devicePixelRatio, 1.25)
+  // с постобработкой сглаживает SMAA, без неё (нижние ступени, телефон) — MSAA холста: иначе края лесенкой
+  const renderer = new THREE.WebGLRenderer({ antialias: !lite, powerPreference: "high-performance" })
+  /** Разрешение: экранное (до 1,25× на слабых, до 1,5× на сильных); лестница уменьшает его только на последней ступени. */
+  const dpr = window.devicePixelRatio || 1
+  const dprMax = lite ? 0.5 : tv ? 0.75 : Math.min(dpr, weak || gpu <= 2 ? 1.25 : 1.5)
   const dprMin = lite ? 0.35 : 0.5
   let rung = startRung(tier, gpu)
   renderer.setPixelRatio(Math.max(dprMin, dprMax * RUNGS[rung].k))
   // на телефонах и ТВ — без HDR: часть мобильных видеокарт портит его свёртку, и цех выходит белым
   const assets = await loadAssets(base, lite || tv || mobile, renderer)
-  renderer.toneMapping = THREE.ACESFilmicToneMapping
+  renderer.toneMapping = THREE.AgXToneMapping
   renderer.toneMappingExposure = 1.05
   renderer.shadowMap.enabled = !lite && !tv
   renderer.shadowMap.type = THREE.PCFShadowMap
@@ -191,26 +232,29 @@ export async function createBodyShop({ host, base, onSafe }: { host: HTMLElement
     assets.hdr.mapping = THREE.EquirectangularReflectionMapping
     env = pmrem.fromEquirectangular(assets.hdr).texture
     assets.hdr.dispose()
-    scene.environmentIntensity = 0.75
+    scene.environmentIntensity = assets.model ? 0.7 : 0.75
   } else {
     env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
     scene.environmentIntensity = 0.45
   }
   scene.environment = env
 
-  const camera = new THREE.PerspectiveCamera(36, 16 / 9, 0.3, 600)
+  const camera = new THREE.PerspectiveCamera(BODY_VIEWS[0].fov ?? FOV, 16 / 9, 0.3, 600)
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, stencilBuffer: true, depthBuffer: true })
   composer.addPass(new RenderPass(scene, camera))
   const ao = new N8AOPostPass(scene, camera, 512, 512)
   Object.assign(ao.configuration, { aoRadius: 1.6, distanceFalloff: 0.8, intensity: 3.2, halfRes: true, transparencyAware: false })
   ao.setQualityMode(weak || RUNGS[rung].level < 3 ? "Performance" : "Medium")
   composer.addPass(ao)
+  // у цеха из Blender затенение уже запечено в цвет вершин и свет пола — экранное AO (самый дорогой проход) не нужно
+  ao.enabled = !assets.model
   composer.addPass(
     new EffectPass(
       camera,
-      new BloomEffect({ luminanceThreshold: 0.85, luminanceSmoothing: 0.2, intensity: 0.7, mipmapBlur: true, radius: 0.6 }),
+      // у цеха из Blender светятся только лампы и индикаторы: порог выше, чем у белых ящиков и жёлтых ограждений под солнцем
+      new BloomEffect({ luminanceThreshold: assets.model ? 1.6 : 0.85, luminanceSmoothing: 0.2, intensity: assets.model ? 0.45 : 0.7, mipmapBlur: true, radius: 0.6 }),
       new ToneMappingEffect({ mode: ToneMappingMode.AGX }),
-      new VignetteEffect({ offset: 0.3, darkness: 0.45 }),
+      new VignetteEffect({ offset: 0.3, darkness: assets.model ? 0.28 : 0.45 }),
       new SMAAEffect({ preset: SMAAPreset.HIGH })
     )
   )
@@ -224,14 +268,16 @@ export async function createBodyShop({ host, base, onSafe }: { host: HTMLElement
   const applyQuality = () => {
     post = hq && level > 0
     // в цепочке тон-маппинг делает ToneMappingEffect; без неё — сам рендерер
-    renderer.toneMapping = post ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping
+    // без цепочки — тот же AgX, что в ToneMappingEffect и в Blender: при смене ступени тон картинки не прыгает
+    renderer.toneMapping = post ? THREE.NoToneMapping : THREE.AgXToneMapping
     // с экранным AO — лишь дальний полумрак, без него — заранее посчитанное затенение целиком
     bakedAo.strength(post ? 0.3 : 1)
   }
   applyQuality()
 
-  const hemi = new THREE.HemisphereLight("#e6edf5", "#3b3a38", assets.hdr ? 0.45 : 0.75)
-  const sun = new THREE.DirectionalLight("#fff5e8", 1.7)
+  // цех из Blender: мягкий верхний свет зала, как на референсе, — без жёсткого «солнца», которое выбеливает светлое
+  const hemi = new THREE.HemisphereLight("#e6edf5", "#3b3a38", (assets.hdr ? 0.45 : 0.75) * (assets.model ? 1.15 : 1))
+  const sun = new THREE.DirectionalLight("#fff5e8", assets.model ? 1.15 : 1.7)
   sun.position.set(-28, 70, 34)
   sun.castShadow = !lite
   sun.shadow.mapSize.setScalar(weak ? 2048 : 4096)
@@ -243,7 +289,11 @@ export async function createBodyShop({ host, base, onSafe }: { host: HTMLElement
   scene.add(hemi, sun, sun.target)
 
   /* ── цех ── */
-  const floor = createFloor(lite || tv ? FLOOR_SCALE.lite : weak || gpu <= 2 ? FLOOR_SCALE.weak : FLOOR_SCALE.full, assets.maps, bakedAo.patch)
+  // запечённый в Blender свет пола уже содержит тени и затенение от оборудования — высотное AO полу тогда не нужно
+  const floorLight = assets.floorLight
+  const floor = createFloor(lite || tv ? FLOOR_SCALE.lite : mobile ? FLOOR_SCALE.weak : FLOOR_SCALE.full, assets.maps, floorLight ? undefined : bakedAo.patch, floorLight)
+  // тени неподвижного цеха на полу уже запечены (мягкие, от ламп) — от солнца их не повторяем
+  floor.mesh.receiveShadow = !floorLight
   scene.add(floor.mesh)
   // отражение: Reflector не в сцене — рисуем его отражённую камеру сами, пол смешивает с Френелем
   const reflector = new Reflector(floor.mesh.geometry, { textureWidth: 512, textureHeight: 512, clipBias: 0.002 })
@@ -254,10 +304,21 @@ export async function createBodyShop({ host, base, onSafe }: { host: HTMLElement
   const kit = createKit()
   const statics = new THREE.Group()
   const dynamics = new THREE.Group()
-  const shop = buildShop(kit, statics, dynamics, dynamics)
+  const shop = buildShop(kit, statics, dynamics, dynamics, assets.model?.kit ?? null)
   const front = new THREE.Group()
   const roof = new THREE.Group()
   buildEnvelope(kit, statics, front, roof)
+  // есть цех из Blender — неподвижное берём из него (те же координаты плана), процедурное остаётся запасным
+  if (assets.model) {
+    for (const [own, from] of [
+      [statics, assets.model.statics],
+      [front, assets.model.front],
+      [roof, assets.model.roof],
+    ] as const) {
+      own.clear()
+      own.add(...from.children)
+    }
+  }
   statics.updateMatrixWorld(true)
   front.updateMatrixWorld(true)
   roof.updateMatrixWorld(true)
@@ -277,6 +338,8 @@ export async function createBodyShop({ host, base, onSafe }: { host: HTMLElement
     shafts.visible = inside
     dust.visible = inside
   }
+  // по клеткам плана не делим: замер (12.2026) — вызовов ×5, а треугольников в кадре почти столько же (любой ракурс видит
+  // большую часть цеха), видеокарте не легче, процессору тяжелее
   const still = createInstancer(statics, scene)
   still.sync()
   for (const m of still.meshes()) {
@@ -430,7 +493,7 @@ export async function createBodyShop({ host, base, onSafe }: { host: HTMLElement
   camera.position.set(...home.position)
   controls.target.set(...home.target)
   controls.update()
-  let fly: { from: THREE.Vector3; to: THREE.Vector3; tFrom: THREE.Vector3; tTo: THREE.Vector3; k: number } | null = null
+  let fly: { from: THREE.Vector3; to: THREE.Vector3; tFrom: THREE.Vector3; tTo: THREE.Vector3; fovFrom: number; fovTo: number; k: number } | null = null
   const clampTarget = () => {
     controls.target.x = clamp(controls.target.x, HALL.x0, HALL.x1)
     controls.target.z = clamp(controls.target.z, HALL.z0, HALL.z1 + 10)
@@ -514,7 +577,7 @@ export async function createBodyShop({ host, base, onSafe }: { host: HTMLElement
    * за 8 с дважды пришлось спуститься, эта ступень закрывается навсегда: качество не мигает туда-сюда,
    * а один случайный рывок (сборка мусора, переключение вкладки) её не закрывает.
    */
-  let ema = 16.7
+  let ema = 10
   let slow = 0
   let fast = 0
   let settle = 0
@@ -532,18 +595,37 @@ export async function createBodyShop({ host, base, onSafe }: { host: HTMLElement
       applyQuality()
     }
     resize()
-    ema = 16.7
+    ema = 10 // ниже обоих порогов: после смены ступени замер начинается с «успеваем»
     slow = fast = 0
     settle = 800
     host.dataset.level = String(level)
     host.dataset.rung = String(rung)
   }
-  function budget(ms: number) {
+  /*
+   * Что считать «кадр не успевает». Есть таймер видеокарты — меряем саму работу: max(процессор, видеокарта), бюджет
+   * 13 мс из 16,7. Интервал между кадрами тут не годится: браузер сам ограничивает частоту (энергосбережение Chrome — 30 fps,
+   * батарея, фоновая панель), и лестница зря снимала бы качество. Нет таймера — по интервалу, как раньше.
+   */
+  const gl2 = renderer.getContext() as WebGL2RenderingContext
+  const timer = gl2.getExtension("EXT_disjoint_timer_query_webgl2") as { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null
+  let query: WebGLQuery | null = null
+  let gpuMs = 0
+  /** Результат прошлого замера видеокарты — без ожидания: не готов, значит спросим в следующем кадре. */
+  function readGpu() {
+    if (!timer || !query || !gl2.getQueryParameter(query, gl2.QUERY_RESULT_AVAILABLE)) return
+    if (!gl2.getParameter(timer.GPU_DISJOINT_EXT)) gpuMs = gl2.getQueryParameter(query, gl2.QUERY_RESULT) / 1e6
+    gl2.deleteQuery(query)
+    query = null
+  }
+  function budget(spent: number, work: number) {
+    const ms = timer ? Math.max(work, gpuMs) : spent
+    const [over, under] = timer ? [13, 8] : [18.5, 17.5]
     ema += (ms - ema) * 0.1
     host.dataset.ms = ema.toFixed(1)
-    if ((settle -= ms) > 0) return
-    slow = ema > 18.5 ? slow + ms : 0
-    fast = ema < 17.5 ? fast + ms : 0
+    host.dataset.gpu = gpuMs.toFixed(1)
+    if ((settle -= spent) > 0) return
+    slow = ema > over ? slow + spent : 0
+    fast = ema < under ? fast + spent : 0
     const now = performance.now()
     if (slow >= 1200 && rung < RUNGS.length - 1) {
       if (now - raisedAt < 8000 && ++fails[rung] >= 2) best = Math.max(best, rung + 1)
@@ -620,6 +702,10 @@ export async function createBodyShop({ host, base, onSafe }: { host: HTMLElement
       const e = clamp(fly.k)
       camera.position.lerpVectors(fly.from, fly.to, e)
       controls.target.lerpVectors(fly.tFrom, fly.tTo, e)
+      if (fly.fovFrom !== fly.fovTo) {
+        camera.fov = fly.fovFrom + (fly.fovTo - fly.fovFrom) * e
+        camera.updateProjectionMatrix()
+      }
       if (fly.k >= 1) fly = null
     }
     const flying = flyKeys(dt)
@@ -630,7 +716,24 @@ export async function createBodyShop({ host, base, onSafe }: { host: HTMLElement
       // пыль медленно плывёт и поднимается
       dust.position.set(Math.sin(t * 0.05) * 0.6, (t * 0.08) % 1.2 - 0.6, Math.cos(t * 0.04) * 0.6)
     }
-    if (raf && spent > 0 && spent < 200) budget(spent)
+    readGpu()
+    const measure = timer && !query
+    if (measure) {
+      query = gl2.createQuery()
+      gl2.beginQuery(timer.TIME_ELAPSED_EXT, query!)
+    }
+    draw(dt)
+    if (measure) gl2.endQuery(timer.TIME_ELAPSED_EXT)
+    if (raf && spent > 0 && spent < 200) budget(spent, performance.now() - now)
+    if (sane < SANE_FRAMES) checkFrame()
+    placeLabels(size.w, size.h)
+    // вызовы отрисовки за весь кадр: отражение, сцена и проходы постобработки
+    host.dataset.calls = String(renderer.info.render.calls)
+    renderer.info.reset()
+    raf = visible && (live || fly || moved || flying) ? requestAnimationFrame(frame) : 0
+  }
+  /** Сам кадр: отражение пола, сцена, постобработка. */
+  function draw(dt: number) {
     if (post && level >= 2) {
       // отражение: пол и пыль в нём не нужны
       floor.mesh.visible = false
@@ -642,12 +745,87 @@ export async function createBodyShop({ host, base, onSafe }: { host: HTMLElement
     } else floor.reflect(null, null, 0)
     if (post) composer.render(dt)
     else renderer.render(scene, camera)
-    if (sane < SANE_FRAMES) checkFrame()
-    placeLabels(size.w, size.h)
-    // вызовы отрисовки за весь кадр: отражение, сцена и проходы постобработки
-    host.dataset.calls = String(renderer.info.render.calls)
+  }
+  /*
+   * Замер до показа: пока видна заставка «Строим цех…», рисуем кадры с роботами в движении и спускаемся по лестнице,
+   * пока кадр не уложится в бюджет. Так цех сразу открывается в том качестве, которое машина тянет, — без рывков
+   * и без подстройки на глазах. Время меряет сама видеокарта (EXT_disjoint_timer_query_webgl2); нет расширения —
+   * ждём конца кадра через readPixels (грубее: в замер попадает простой синхронизации, поэтому бюджет у него шире).
+   */
+  async function calibrate() {
+    resize()
+    if (!size.w) return
+    const gl = renderer.getContext() as WebGL2RenderingContext
+    const timer = gl.getExtension("EXT_disjoint_timer_query_webgl2") as { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null
+    const one = new Uint8Array(4)
+    const step = () => {
+      t += 0.05
+      shop.animate(t)
+      dynamics.updateMatrixWorld(true)
+      moving.sync()
+    }
+    const median = (v: number[]) => v.sort((a, b) => a - b)[v.length >> 1] ?? Infinity
+    // не кадрами браузера: в фоновой вкладке их нет совсем, и заставка висела бы, пока вкладку не откроют
+    const tick = () => new Promise((r) => setTimeout(r, 0))
+    // замер не дольше 3 с: на совсем медленной машине лучше открыть цех на достигнутой ступени (дальше подстроит лестница)
+    const until = performance.now() + 3400
+    renderer.shadowMap.needsUpdate = true
+    async function cost() {
+      draw(0.016) // первый кадр ступени — компиляция шейдеров, не в счёт
+      const ms: number[] = []
+      if (timer) {
+        const qs: WebGLQuery[] = []
+        for (let i = 0; i < 8; i++) {
+          step()
+          const q = gl.createQuery()!
+          gl.beginQuery(timer.TIME_ELAPSED_EXT, q)
+          draw(0.016)
+          gl.endQuery(timer.TIME_ELAPSED_EXT)
+          qs.push(q)
+          await tick()
+        }
+        for (let tries = 0; tries < 30 && !gl.getQueryParameter(qs[qs.length - 1], gl.QUERY_RESULT_AVAILABLE); tries++) await new Promise((r) => setTimeout(r, 16))
+        const disjoint = gl.getParameter(timer.GPU_DISJOINT_EXT)
+        for (const q of qs) {
+          if (!disjoint && gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) ms.push(gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6)
+          gl.deleteQuery(q)
+        }
+        if (ms.length >= 4) return median(ms)
+      }
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one)
+      for (let i = 0; i < 7; i++) {
+        step()
+        const t0 = performance.now()
+        draw(0.016)
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one)
+        ms.push((performance.now() - t0) * 0.75)
+      }
+      return median(ms)
+    }
+    /*
+     * Бюджет видеокарты — 11 мс из 16,7: остальное — работа процессора (анимация, отрисовка ~3 мс), композитор браузера
+     * и запас на сборку мусора и соседние вкладки. Разрешение (последняя ступень) снижаем, только если и без эффектов
+     * кадр дольше 16 мс — иначе лучше чёткая картинка в чуть меньшем запасе.
+     */
+    // прогрев ~0,4 с: встроенная графика во время загрузки на низких частотах, и первые кадры вдвое дольше рабочих
+    for (const end = performance.now() + 400; performance.now() < end; ) {
+      step()
+      draw(0.016)
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one)
+      await tick()
+    }
+    const log: string[] = []
+    for (;;) {
+      const ms = await cost()
+      log.push(`${rung}:${ms.toFixed(1)}${timer ? "" : "~"}`)
+      const next = RUNGS[rung + 1]
+      if (!next || ms <= 11 || (next.k < 1 && ms <= 16) || performance.now() > until) break
+      setRung(rung + 1)
+    }
+    host.dataset.calibrated = log.join(" ")
+    // выше замеренной ступени лестница не поднимается: подъём — смена шейдеров (рывок) и риск снова не успеть
+    best = rung
     renderer.info.reset()
-    raf = visible && (live || fly || moved || flying) ? requestAnimationFrame(frame) : 0
   }
   function wake() {
     if (raf || !visible) return
@@ -670,6 +848,9 @@ export async function createBodyShop({ host, base, onSafe }: { host: HTMLElement
   // шейдеры всех материалов — при загрузке, а не на первом кадре (иначе первый кадр подвисает)
   await renderer.compileAsync(scene, camera)
   renderer.info.autoReset = false
+  await calibrate()
+  // для замеров из консоли в режиме разработки
+  if (import.meta.env.DEV) Object.assign(host, { __shop: { renderer, scene, camera, controls, draw, still, moving, frontParts, roofParts, floor, sun, setRung } })
   wake()
 
   /* колесо — только в фокусе: иначе листает страницу */
@@ -685,11 +866,14 @@ export async function createBodyShop({ host, base, onSafe }: { host: HTMLElement
       if (!v) return
       const to = new THREE.Vector3(...v.position)
       const tTo = new THREE.Vector3(...v.target)
+      const fovTo = v.fov ?? FOV
       if (reduced) {
         camera.position.copy(to)
         controls.target.copy(tTo)
+        camera.fov = fovTo
+        camera.updateProjectionMatrix()
         fly = null
-      } else fly = { from: camera.position.clone(), to, tFrom: controls.target.clone(), tTo, k: 0 }
+      } else fly = { from: camera.position.clone(), to, tFrom: controls.target.clone(), tTo, fovFrom: camera.fov, fovTo, k: 0 }
       wake()
     },
     play(on) {
