@@ -60,6 +60,12 @@ type Ctx = {
   dot: (x: number, y: number, z: number, level: Level) => void
   chip: (key: string, at: [number, number, number], text: string, level: Level | null) => void
   dim: (k: number) => void
+  /** Сноп искр от горелки робота: n искр, power — сила разлёта. */
+  burst: (robot: number, n: number, power?: number) => void
+  /** Красная вспышка по краям экрана (один раз на шаг). */
+  alarm: () => void
+  /** Первый кадр шага. */
+  entered: boolean
   hold: (robot: number, mode: "freeze" | "jitter" | "test") => void
   shop: Shop
   laneAgv: (on: boolean) => void
@@ -167,6 +173,10 @@ export const SCENARIOS: Scenario[] = [
     run(c, i) {
       const L = lenOf(REPAIR_PATH)
       const crew = c.shop.actors.crew[0]
+      // поломка: в момент инцидента — сноп искр от горелки, пока робот стоит — редкие короткие вспышки
+      if (i === 1 && c.entered) c.burst(R_L2_1, 170, 1.15)
+      else if (i === 1 && Math.random() < 0.06) c.burst(R_L2_1, 10, 0.6)
+      if (i === 0 && Math.random() < 0.03) c.burst(R_L2_1, 5, 0.4)
       if (i === 0) {
         c.hold(R_L2_1, "jitter")
         c.ring(L2R, 2.3)
@@ -475,7 +485,6 @@ function moveCart(cart: Shop["actors"]["carts"][number], path: P2[], d: number) 
 /* ───────────── шейдеры ───────────── */
 
 const OUT = /* glsl */ `
-  #include <tonemapping_fragment>
   #include <colorspace_fragment>`
 
 const VERT = /* glsl */ `
@@ -509,6 +518,8 @@ function glowMaterial(fragment: string, uniforms: Record<string, THREE.IUniform>
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     side,
+    // свечение событий — чистым цветом: тон-маппинг выбеливает насыщенный красный и жёлтый до розового и белого
+    toneMapped: false,
   })
 }
 
@@ -526,7 +537,7 @@ const ringFrag = /* glsl */ `
     float fill = uFill * smoothstep(uRadius, 0.0, d) * step(d, uRadius);
     float a = (ring + fill) * uOpacity;
     if (a < 0.003) discard;
-    gl_FragColor = vec4(uColor * 2.2, a);
+    gl_FragColor = vec4(uColor * 1.35, a);
     OUT
   }`
 
@@ -541,19 +552,20 @@ const fenceFrag = /* glsl */ `
     if (uDash > 0.5) a *= 0.25 + 0.75 * step(0.42, fract(vUv.x / 1.3 - uTime * 0.18));
     a *= uOpacity;
     if (a < 0.003) discard;
-    gl_FragColor = vec4(uColor * 2.0, a);
+    gl_FragColor = vec4(uColor * 1.35, a);
     OUT
   }`
 
-/** Купол безопасности: кромка по Френелю и сетка широт и меридианов. */
+/** Купол безопасности — голограмма: почти прозрачный, светится кромка, сетка и скан-полоса, бегущая снизу вверх. */
 const domeFrag = /* glsl */ `
   void main() {
     vec3 n = normalize(vNormalW);
-    float fres = pow(1.0 - abs(dot(n, normalize(vView))), 2.0);
-    float lat = 1.0 - smoothstep(0.0, 0.05, abs(fract(vUv.y * 7.0) - 0.5) * 2.0 - 0.93);
-    float lon = 1.0 - smoothstep(0.0, 0.05, abs(fract(vUv.x * 18.0) - 0.5) * 2.0 - 0.93);
-    float a = (0.05 + fres * 0.55 + max(lat, lon) * 0.22) * uOpacity;
-    gl_FragColor = vec4(uColor * 2.0, a);
+    float fres = pow(1.0 - abs(dot(n, normalize(vView))), 3.0);
+    float lat = 1.0 - smoothstep(0.0, 0.06, abs(fract(vUv.y * 9.0) - 0.5) * 2.0 - 0.9);
+    float lon = 1.0 - smoothstep(0.0, 0.06, abs(fract(vUv.x * 24.0) - 0.5) * 2.0 - 0.9);
+    float scan = smoothstep(0.07, 0.0, abs(vUv.y - fract(uTime * 0.35)));
+    float a = (0.012 + fres * 0.45 + max(lat, lon) * 0.15 + scan * 0.32) * uOpacity;
+    gl_FragColor = vec4(uColor * 1.35, a);
     OUT
   }`
 
@@ -574,7 +586,7 @@ const pathFrag = /* glsl */ `
     float edge = 1.0 - smoothstep(0.55, 1.0, abs(vUv.y - 0.5) * 2.0);
     float dash = step(0.5, fract(vUv.x / 1.0 - uTime * 1.1));
     float a = (0.16 + 0.84 * dash) * edge * uOpacity;
-    gl_FragColor = vec4(uColor * 1.9, a);
+    gl_FragColor = vec4(uColor * 1.35, a);
     OUT
   }`
 
@@ -585,15 +597,42 @@ const bandFrag = /* glsl */ `
     float edge = max(1.0 - smoothstep(0.0, 0.04, vUv.y), smoothstep(0.96, 1.0, vUv.y));
     float pulse = 0.75 + 0.25 * sin(uTime * 3.0);
     float a = (0.12 + 0.3 * stripe * pulse + 0.8 * edge) * uOpacity;
-    gl_FragColor = vec4(uColor * 1.8, a);
+    gl_FragColor = vec4(uColor * 1.35, a);
     OUT
   }`
 
-/** Луч маяка: конус, ярче у вершины. */
+/** Луч маяка: мягкий конус — ярче у вершины и по оси, края растворяются (без плоского «клина»). */
 const beamFrag = /* glsl */ `
   void main() {
-    float a = pow(vUv.y, 1.6) * 0.32 * uOpacity;
-    gl_FragColor = vec4(uColor * 1.8, a);
+    float facing = abs(dot(normalize(vNormalW), normalize(vView)));
+    float a = pow(vUv.y, 2.2) * 0.26 * pow(facing, 1.6) * uOpacity;
+    gl_FragColor = vec4(uColor * 1.3, a);
+    OUT
+  }`
+
+/** Блик вращающегося маяка на полу: световой сектор бежит по кругу вместе с лучом. */
+const sweepFrag = /* glsl */ `
+  uniform float uAngle;
+  void main() {
+    vec2 p = (vUv - 0.5) * 2.0;
+    float d = length(p);
+    if (d > 1.0) discard;
+    float da = abs(mod(atan(p.y, p.x) - uAngle + 3.14159, 6.28318) - 3.14159);
+    float cone = 1.0 - smoothstep(0.06, 0.38, da);
+    float fall = pow(1.0 - d, 1.4) * smoothstep(0.02, 0.1, d);
+    float a = cone * fall * 0.6 * uOpacity;
+    gl_FragColor = vec4(uColor * 1.3, a);
+    OUT
+  }`
+
+/** Световой столб маяка: объёмное свечение по оси и кольца, бегущие вверх. */
+const pillarFrag = /* glsl */ `
+  void main() {
+    float facing = abs(dot(normalize(vNormalW), normalize(vView)));
+    float fade = pow(1.0 - vUv.y, 0.7);
+    float rings = smoothstep(0.9, 1.0, fract(vUv.y * 2.2 - uTime * 0.55)) * (1.0 - vUv.y);
+    float a = (pow(facing, 3.0) * 0.34 * fade + rings * 0.55 * facing) * uOpacity;
+    gl_FragColor = vec4(uColor * 1.3, a);
     OUT
   }`
 
@@ -601,7 +640,7 @@ const beamFrag = /* glsl */ `
 const scanFrag = /* glsl */ `
   void main() {
     float a = (1.0 - abs(vUv.x - 0.5) * 2.0) * (0.35 + 0.65 * vUv.y) * uOpacity;
-    gl_FragColor = vec4(uColor * 2.2, a * 0.8);
+    gl_FragColor = vec4(uColor * 1.35, a * 0.8);
     OUT
   }`
 
@@ -705,19 +744,94 @@ export function createIncidents(o: {
 
   /* маяк: столб, шар на вершине, свечение у основания */
   const beaconGroup = add(new THREE.Group())
-  const poleMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })
-  const pole = new THREE.Mesh(track(new THREE.CylinderGeometry(0.07, 0.07, 1, 8, 1, true).translate(0, 0.5, 0)), poleMat)
-  const orbMat = new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })
+  const poleMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })
+  const pole = new THREE.Mesh(track(new THREE.CylinderGeometry(0.08, 0.08, 1, 8, 1, true).translate(0, 0.5, 0)), poleMat)
+  const pillar = new THREE.Mesh(track(new THREE.CylinderGeometry(0.6, 0.6, 1, 24, 1, true).translate(0, 0.5, 0)), mat(pillarFrag, {}, THREE.DoubleSide))
+  const orbMat = new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })
   const orb = new THREE.Mesh(track(new THREE.SphereGeometry(0.32, 16, 10)), orbMat)
-  beaconGroup.add(pole, orb)
+  beaconGroup.add(pillar, pole, orb)
   const baseRing = add(new THREE.Mesh(track(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), mat(ringFrag, { uRadius: { value: 0.32 }, uWidth: { value: 0.07 }, uDash: { value: 0 }, uFill: { value: 0.45 } })))
   baseRing.scale.setScalar(4)
   /* луч: конус с вершиной у шара, вращается */
   const beamPivot = add(new THREE.Group(), 11)
-  const beam = new THREE.Mesh(track(new THREE.ConeGeometry(2.6, 13, 28, 1, true).translate(0, -6.5, 0).rotateZ(Math.PI / 2)), mat(beamFrag, {}, THREE.DoubleSide))
+  const beam = new THREE.Mesh(track(new THREE.ConeGeometry(1.5, 12, 32, 1, true).translate(0, -6, 0).rotateZ(Math.PI / 2)), mat(beamFrag, {}, THREE.DoubleSide))
   beam.rotation.z = -0.32
   beam.frustumCulled = false
   beamPivot.add(beam)
+  const sweep = add(new THREE.Mesh(track(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), mat(sweepFrag, { uAngle: { value: 0 } })), 7)
+  sweep.scale.setScalar(26)
+
+  /* искры при поломке: короткий сноп от горелки и редкие вспышки, пока робот стоит */
+  const SPARK_N = 220
+  const sparkPos = new Float32Array(SPARK_N * 3)
+  const sparkCol = new Float32Array(SPARK_N * 3)
+  const sparkVel = new Float32Array(SPARK_N * 3)
+  const sparkLife = new Float32Array(SPARK_N)
+  let sparkNext = 0
+  let sparksAlive = 0
+  const sparkGeo = track(new THREE.BufferGeometry())
+  sparkGeo.setAttribute("position", new THREE.BufferAttribute(sparkPos, 3).setUsage(THREE.DynamicDrawUsage))
+  sparkGeo.setAttribute("color", new THREE.BufferAttribute(sparkCol, 3).setUsage(THREE.DynamicDrawUsage))
+  const sparkMat = new THREE.PointsMaterial({ size: 0.11, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })
+  const sparks = new THREE.Points(sparkGeo, sparkMat)
+  sparks.frustumCulled = false
+  sparks.visible = false
+  root.add(sparks)
+  const tipW = new THREE.Vector3()
+  function emitSparks(at: THREE.Vector3, n: number, power: number) {
+    for (let k = 0; k < n; k++) {
+      const i = sparkNext
+      sparkNext = (sparkNext + 1) % SPARK_N
+      const j = i * 3
+      sparkLife[i] = 0.5 + Math.random() * 0.9
+      sparkPos[j] = at.x
+      sparkPos[j + 1] = at.y
+      sparkPos[j + 2] = at.z
+      const a = Math.random() * Math.PI * 2
+      const sp = (1.5 + Math.random() * 4.5) * power
+      sparkVel[j] = Math.cos(a) * sp
+      sparkVel[j + 1] = (1.5 + Math.random() * 4) * power
+      sparkVel[j + 2] = Math.sin(a) * sp
+    }
+    sparksAlive = 2
+  }
+  function stepSparks(dt: number) {
+    if (sparksAlive <= 0) return void (sparks.visible = false)
+    sparksAlive -= dt
+    sparks.visible = true
+    for (let i = 0; i < SPARK_N; i++) {
+      const j = i * 3
+      if (sparkLife[i] <= 0) {
+        sparkCol[j] = sparkCol[j + 1] = sparkCol[j + 2] = 0
+        continue
+      }
+      sparksAlive = Math.max(sparksAlive, 0.1)
+      sparkLife[i] -= dt
+      sparkVel[j + 1] -= 9.8 * dt
+      sparkPos[j] += sparkVel[j] * dt
+      sparkPos[j + 1] += sparkVel[j + 1] * dt
+      sparkPos[j + 2] += sparkVel[j + 2] * dt
+      if (sparkPos[j + 1] < 0.03) {
+        sparkPos[j + 1] = 0.03
+        sparkVel[j + 1] *= -0.35
+        sparkVel[j] *= 0.55
+        sparkVel[j + 2] *= 0.55
+      }
+      const k = clamp(sparkLife[i] * 1.6)
+      sparkCol[j] = 1.7 * k
+      sparkCol[j + 1] = 1.1 * k * k
+      sparkCol[j + 2] = 0.35 * k * k * k
+    }
+    sparkGeo.attributes.position.needsUpdate = true
+    sparkGeo.attributes.color.needsUpdate = true
+  }
+
+  /* красная вспышка по краям экрана в момент аварии — три удара, затем гаснет */
+  const alarm = document.createElement("div")
+  alarm.className = "pointer-events-none absolute inset-0"
+  alarm.style.opacity = "0"
+  o.layer.append(alarm)
+  let alarmAge = 99
   /* волна и пунктирное кольцо */
   const plane = track(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2))
   const wave = add(new THREE.Mesh(plane, mat(ringFrag, { uRadius: { value: 0.2 }, uWidth: { value: 0.012 }, uDash: { value: 0 }, uFill: { value: 0 } })))
@@ -733,7 +847,7 @@ export function createIncidents(o: {
   let pathKey = ""
   const band = add(new THREE.Mesh(plane, mat(bandFrag)), 8)
   const scan = add(new THREE.Mesh(track(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0).rotateY(Math.PI / 2)), mat(scanFrag, {}, THREE.DoubleSide)))
-  const dotMat = new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false })
+  const dotMat = new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, toneMapped: false })
   const dot = add(new THREE.Mesh(track(new THREE.SphereGeometry(0.13, 12, 8)), dotMat), 14)
   const routeMat = new THREE.MeshBasicMaterial({ color: LEVEL_GLOW.warn, toneMapped: false })
   let trail: THREE.InstancedMesh | undefined
@@ -885,6 +999,8 @@ export function createIncidents(o: {
     for (const a of shop.actors.carts) a.show(false)
     shop.actors.laneAgv(true)
     shop.cargo.reset()
+    alarmAge = 99
+    alarm.style.opacity = "0"
     if (dimK) o.dim((dimK = 0))
     cardFrame = null
     placeCard()
@@ -897,6 +1013,7 @@ export function createIncidents(o: {
       s,
       k,
       t: time,
+      entered: false,
       clock: clockNow,
       reduced,
       shop,
@@ -906,8 +1023,10 @@ export function createIncidents(o: {
         pole.scale.y = h - 0.3
         orb.position.y = h
         const c = glow(level)
-        poleMat.color.set(c).multiplyScalar(1.6)
-        orbMat.color.set(c).multiplyScalar(2.6)
+        poleMat.color.set(c)
+        orbMat.color.set(c).multiplyScalar(1.25)
+        pillar.scale.y = h
+        ;(pillar.material as THREE.ShaderMaterial).uniforms.uColor.value.set(c)
         show(beaconGroup)
         baseRing.position.set(at[0], 0.04, at[1])
         ;(baseRing.material as THREE.ShaderMaterial).uniforms.uColor.value.set(c)
@@ -924,6 +1043,11 @@ export function createIncidents(o: {
           beamPivot.rotation.y = reduced ? 0.6 : -time * 2.4
           ;(beam.material as THREE.ShaderMaterial).uniforms.uColor.value.set(c)
           show(beamPivot)
+          sweep.position.set(at[0], 0.06, at[1])
+          const su = (sweep.material as THREE.ShaderMaterial).uniforms
+          su.uAngle.value = beamPivot.rotation.y
+          su.uColor.value.set(c)
+          show(sweep)
         }
       },
       wave(at, level) {
@@ -1027,7 +1151,7 @@ export function createIncidents(o: {
       dot(x, y, z, level) {
         dot.position.set(x, y, z)
         dot.scale.setScalar(1 + 0.35 * Math.sin(time * 8))
-        dotMat.color.set(glow(level)).multiplyScalar(3)
+        dotMat.color.set(glow(level)).multiplyScalar(1.4)
         show(dot)
       },
       chip(key, at, text, level) {
@@ -1051,6 +1175,14 @@ export function createIncidents(o: {
       },
       dim(kk) {
         dimK = rich ? clamp(kk) : 0
+      },
+      burst(robot, n, power = 1) {
+        if (reduced) return
+        shop.robots[robot]?.tip.getWorldPosition(tipW)
+        emitSparks(tipW, n, power)
+      },
+      alarm() {
+        if (!reduced && alarmAge > 2.2) alarmAge = 0
       },
       hold(robot, mode) {
         holds.set(robot, mode)
@@ -1157,6 +1289,7 @@ export function createIncidents(o: {
       for (const ch of chips.values()) ch.used = false
       signAt = null
       const c = ctxFor(pos.s, pos.k, clockNow, reduced)
+      c.entered = entered
       const prevDim = dimK
       dimK = 0
       sc.run(c, pos.i)
@@ -1168,6 +1301,16 @@ export function createIncidents(o: {
         }
       shop.robots.forEach((rb, i) => (rb.hold = holds.get(i) ?? null))
       shop.actors.laneAgv(!laneOff)
+      // авария и безопасность: в момент инцидента — вспышка по краям экрана
+      if (entered && (st.level === "crit" || st.level === "safety") && st.focus) c.alarm()
+      stepSparks(dt)
+      alarmAge += dt
+      const pulse = alarmAge < 2.2 ? Math.pow(Math.max(0, Math.sin((alarmAge / 2.2) * Math.PI * 3)), 1.5) * (1 - alarmAge / 2.2) : 0
+      const glowCol = st.level === "safety" ? LEVEL_GLOW.safety : LEVEL_GLOW.crit
+      if (pulse > 0.002) {
+        alarm.style.boxShadow = `inset 0 0 160px 40px ${glowCol}`
+        alarm.style.opacity = pulse.toFixed(3)
+      } else if (alarm.style.opacity !== "0") alarm.style.opacity = "0"
       if (dimK !== prevDim) o.dim(dimK)
       if (entered) emit(c)
       // таймер и строка карточки — без перерисовки React
@@ -1201,6 +1344,8 @@ export function createIncidents(o: {
       cardObserver?.disconnect()
       clearScene()
       sign.remove()
+      alarm.remove()
+      sparkMat.dispose()
       for (const m of materials) m.dispose()
       for (const m of basics) m.dispose()
       for (const g of geometries) g.dispose()

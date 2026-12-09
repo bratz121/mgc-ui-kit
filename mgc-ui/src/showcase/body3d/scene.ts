@@ -569,6 +569,9 @@ export async function createBodyShop({
   /* ── цикл ── */
   let playing = true
   let reduced = false
+  /** Камера у события медленно облетает его (кинокадр); любое касание мыши или клавиша — управление снова у человека. */
+  let drift = false
+  controls.addEventListener("start", () => (drift = false))
   function flyTo(v: { position: [number, number, number]; target: [number, number, number]; fov?: number }) {
     const to = new THREE.Vector3(...v.position)
     const tTo = new THREE.Vector3(...v.target)
@@ -582,13 +585,9 @@ export async function createBodyShop({
     } else fly = { from: camera.position.clone(), to, tFrom: controls.target.clone(), tTo, fovFrom: camera.fov, fovTo, k: 0 }
     wake()
   }
-  /* приглушение цеха вокруг события: свет и окружение тише, виньетка плотнее (только с постобработкой) */
-  const lightBase = { hemi: hemi.intensity, sun: sun.intensity, env: scene.environmentIntensity }
+  /* цех вокруг события не приглушаем и не обесцвечиваем — он остаётся цветным; только виньетка чуть плотнее */
   function dimShop(k: number) {
-    hemi.intensity = lightBase.hemi * (1 - 0.5 * k)
-    sun.intensity = lightBase.sun * (1 - 0.55 * k)
-    scene.environmentIntensity = lightBase.env * (1 - 0.5 * k)
-    vignette.darkness = vignetteDark + 0.3 * k
+    vignette.darkness = vignetteDark + 0.18 * k
   }
   if (withIncidents)
     inc = createIncidents({
@@ -596,8 +595,14 @@ export async function createBodyShop({
       camera,
       shop,
       layer: labelLayer,
-      focus: flyTo,
-      home: () => flyTo(BODY_VIEWS[0]),
+      focus: (v) => {
+        flyTo(v)
+        drift = true
+      },
+      home: () => {
+        drift = false
+        flyTo(BODY_VIEWS[0])
+      },
       dim: dimShop,
       onState: withIncidents.onState,
       onFeed: withIncidents.onFeed,
@@ -769,6 +774,14 @@ export async function createBodyShop({
       if (fly.k >= 1) fly = null
     }
     const flying = flyKeys(dt)
+    if (drift && !fly && !flying && !reduced && playing) {
+      // 2,6° в секунду вокруг точки события
+      const a = dt * 0.045
+      const dx = camera.position.x - controls.target.x
+      const dz = camera.position.z - controls.target.z
+      camera.position.x = controls.target.x + dx * Math.cos(a) - dz * Math.sin(a)
+      camera.position.z = controls.target.z + dx * Math.sin(a) + dz * Math.cos(a)
+    }
     clampTarget()
     const moved = controls.update()
     envelopeFor(camera.position)
@@ -924,6 +937,7 @@ export async function createBodyShop({
   return {
     view(id) {
       const v = BODY_VIEWS.find((x) => x.id === id)
+      drift = false
       if (v) flyTo(v)
     },
     focus: flyTo,
