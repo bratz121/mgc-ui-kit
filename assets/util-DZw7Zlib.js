@@ -1,0 +1,1 @@
+var e=(e,t=0,n=1)=>Math.min(n,Math.max(t,e)),t=e=>-(Math.cos(Math.PI*e)-1)/2,n=(e,t,n,r)=>e+(t-e)*(1-Math.exp(-n*r)),r=e=>e-Math.floor(e),i=e=>r(Math.sin(e*91.7+3.1)*43758.5453);export{t as a,i,e as n,r,n as t};
