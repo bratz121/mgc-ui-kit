@@ -350,9 +350,13 @@ export async function createBodyShop({
     m.receiveShadow = true
     m.instanceMatrix.setUsage(THREE.StaticDrawUsage)
   }
-  /** Внутри цеха под крышей — фермы и лучи; перед цехом — без передней стены. */
+  /**
+   * Внутри цеха под крышей — фермы и лучи; перед цехом или выше ферм — разрез без крыши и передней стены.
+   * Порог по высоте — с запасом под фермами: камера у самой крыши (ракурсы событий на 11–12 м) упиралась в неё вплотную,
+   * и вместо события в кадре были серые плоскости.
+   */
   function envelopeFor(cam: THREE.Vector3) {
-    const inside = cam.x > HALL.x0 && cam.x < HALL.x1 && cam.z > HALL.z0 && cam.z < HALL.z1 - 0.5 && cam.y < HALL.h + 1
+    const inside = cam.x > HALL.x0 && cam.x < HALL.x1 && cam.z > HALL.z0 && cam.z < HALL.z1 - 0.5 && cam.y < HALL.h - 2
     for (const m of frontParts.meshes()) m.visible = inside
     for (const m of roofParts.meshes()) m.visible = inside
     shafts.visible = inside
