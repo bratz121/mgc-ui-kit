@@ -31,6 +31,7 @@ import { approach, clamp } from "@/showcase/plant3d/util"
 
 import { createBakedAo } from "./bakedao"
 import { createFloor, FLOOR_SCALE, type FloorMaps, HALL } from "./floor"
+import { createIncidents, type FeedEntry, type Incidents, type IncidentState, type IncidentView } from "./incidents"
 import { createKit } from "./kit"
 import { buildEnvelope, buildShop, type ShopKit } from "./shop"
 
@@ -59,6 +60,10 @@ export type BodyShop = {
   readonly highQuality: boolean
   wheelZoom: (on: boolean) => void
   reducedMotion: (on: boolean) => void
+  /** Перелёт камеры к точке (сценарии инцидентов). */
+  focus: (v: IncidentView) => void
+  /** Сценарии инцидентов — если их просили при создании. */
+  incidents: Incidents | null
   dispose: () => void
 }
 
@@ -191,7 +196,18 @@ function shaftTexture() {
   return new THREE.CanvasTexture(c)
 }
 
-export async function createBodyShop({ host, base, onSafe }: { host: HTMLElement; base: string; onSafe?: () => void }): Promise<BodyShop> {
+export async function createBodyShop({
+  host,
+  base,
+  onSafe,
+  incidents: withIncidents,
+}: {
+  host: HTMLElement
+  base: string
+  onSafe?: () => void
+  /** Слой инцидентов: маяки, контуры, сценарии; состояние карточки и ленты — в эти функции. */
+  incidents?: { onState: (s: IncidentState | null) => void; onFeed: (e: FeedEntry) => void }
+}): Promise<BodyShop> {
   const { tier, gpu, info } = await deviceTier()
   const lite = tier === "soft"
   // планшет и слабая видеокарта — одинаково: AO попроще, тени 2048, разрешение 1×
@@ -240,6 +256,8 @@ export async function createBodyShop({ host, base, onSafe }: { host: HTMLElement
   scene.environment = env
 
   const camera = new THREE.PerspectiveCamera(BODY_VIEWS[0].fov ?? FOV, 16 / 9, 0.3, 600)
+  const vignetteDark = assets.model ? 0.28 : 0.45
+  const vignette = new VignetteEffect({ offset: 0.3, darkness: vignetteDark })
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, stencilBuffer: true, depthBuffer: true })
   composer.addPass(new RenderPass(scene, camera))
   const ao = new N8AOPostPass(scene, camera, 512, 512)
@@ -254,7 +272,7 @@ export async function createBodyShop({ host, base, onSafe }: { host: HTMLElement
       // у цеха из Blender светятся только лампы и индикаторы: порог выше, чем у белых ящиков и жёлтых ограждений под солнцем
       new BloomEffect({ luminanceThreshold: assets.model ? 1.6 : 0.85, luminanceSmoothing: 0.2, intensity: assets.model ? 0.45 : 0.7, mipmapBlur: true, radius: 0.6 }),
       new ToneMappingEffect({ mode: ToneMappingMode.AGX }),
-      new VignetteEffect({ offset: 0.3, darkness: assets.model ? 0.28 : 0.45 }),
+      vignette,
       new SMAAEffect({ preset: SMAAPreset.HIGH })
     )
   )
@@ -265,8 +283,10 @@ export async function createBodyShop({ host, base, onSafe }: { host: HTMLElement
   /** Постобработка идёт, если её разрешили (переключатель) и лестница не опустилась до уровня 0. */
   let post = false
   const bakedAo = createBakedAo()
+  let inc: Incidents | null = null
   const applyQuality = () => {
     post = hq && level > 0
+    inc?.rich(post)
     // в цепочке тон-маппинг делает ToneMappingEffect; без неё — сам рендерер
     // без цепочки — тот же AgX, что в ToneMappingEffect и в Blender: при смене ступени тон картинки не прыгает
     renderer.toneMapping = post ? THREE.NoToneMapping : THREE.AgXToneMapping
@@ -549,6 +569,40 @@ export async function createBodyShop({ host, base, onSafe }: { host: HTMLElement
   /* ── цикл ── */
   let playing = true
   let reduced = false
+  function flyTo(v: { position: [number, number, number]; target: [number, number, number]; fov?: number }) {
+    const to = new THREE.Vector3(...v.position)
+    const tTo = new THREE.Vector3(...v.target)
+    const fovTo = v.fov ?? FOV
+    if (reduced) {
+      camera.position.copy(to)
+      controls.target.copy(tTo)
+      camera.fov = fovTo
+      camera.updateProjectionMatrix()
+      fly = null
+    } else fly = { from: camera.position.clone(), to, tFrom: controls.target.clone(), tTo, fovFrom: camera.fov, fovTo, k: 0 }
+    wake()
+  }
+  /* приглушение цеха вокруг события: свет и окружение тише, виньетка плотнее (только с постобработкой) */
+  const lightBase = { hemi: hemi.intensity, sun: sun.intensity, env: scene.environmentIntensity }
+  function dimShop(k: number) {
+    hemi.intensity = lightBase.hemi * (1 - 0.5 * k)
+    sun.intensity = lightBase.sun * (1 - 0.55 * k)
+    scene.environmentIntensity = lightBase.env * (1 - 0.5 * k)
+    vignette.darkness = vignetteDark + 0.3 * k
+  }
+  if (withIncidents)
+    inc = createIncidents({
+      scene,
+      camera,
+      shop,
+      layer: labelLayer,
+      focus: flyTo,
+      home: () => flyTo(BODY_VIEWS[0]),
+      dim: dimShop,
+      onState: withIncidents.onState,
+      onFeed: withIncidents.onFeed,
+    })
+  inc?.rich(post)
   let visible = true
   let raf = 0
   let last = 0
@@ -690,6 +744,11 @@ export async function createBodyShop({ host, base, onSafe }: { host: HTMLElement
     last = now
     resize()
     const live = playing && !reduced
+    if (inc && playing) inc.update(dt, live ? t + dt : t, reduced)
+    if (!live && playing && inc?.active) {
+      dynamics.updateMatrixWorld(true)
+      moving.sync()
+    }
     if (live) {
       t += dt
       shop.animate(t)
@@ -727,10 +786,11 @@ export async function createBodyShop({ host, base, onSafe }: { host: HTMLElement
     if (raf && spent > 0 && spent < 200) budget(spent, performance.now() - now)
     if (sane < SANE_FRAMES) checkFrame()
     placeLabels(size.w, size.h)
+    inc?.place(size.w, size.h)
     // вызовы отрисовки за весь кадр: отражение, сцена и проходы постобработки
     host.dataset.calls = String(renderer.info.render.calls)
     renderer.info.reset()
-    raf = visible && (live || fly || moved || flying) ? requestAnimationFrame(frame) : 0
+    raf = visible && (live || fly || moved || flying || (playing && inc?.active)) ? requestAnimationFrame(frame) : 0
   }
   /** Сам кадр: отражение пола, сцена, постобработка. */
   function draw(dt: number) {
@@ -863,19 +923,10 @@ export async function createBodyShop({ host, base, onSafe }: { host: HTMLElement
   return {
     view(id) {
       const v = BODY_VIEWS.find((x) => x.id === id)
-      if (!v) return
-      const to = new THREE.Vector3(...v.position)
-      const tTo = new THREE.Vector3(...v.target)
-      const fovTo = v.fov ?? FOV
-      if (reduced) {
-        camera.position.copy(to)
-        controls.target.copy(tTo)
-        camera.fov = fovTo
-        camera.updateProjectionMatrix()
-        fly = null
-      } else fly = { from: camera.position.clone(), to, tFrom: controls.target.clone(), tTo, fovFrom: camera.fov, fovTo, k: 0 }
-      wake()
+      if (v) flyTo(v)
     },
+    focus: flyTo,
+    incidents: inc,
     play(on) {
       playing = on
       wake()
@@ -924,6 +975,7 @@ export async function createBodyShop({ host, base, onSafe }: { host: HTMLElement
       env.dispose()
       pmrem.dispose()
       renderer.dispose()
+      inc?.dispose()
       canvas.remove()
       labelLayer.remove()
     },

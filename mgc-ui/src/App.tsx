@@ -79,6 +79,7 @@ const LoaderPage = lazyPage(() => import("@/showcase/pages/loader"), "LoaderPage
 const StatesPage = lazyPage(() => import("@/showcase/pages/states"), "StatesPage")
 const StatisticsBenchPage = lazyPage(() => import("@/showcase/pages/statistics-bench"), "StatisticsBenchPage")
 const Layout3dPage = lazyPage(() => import("@/showcase/pages/layout-3d"), "Layout3dPage")
+const BodyIncidentsPage = lazyPage(() => import("@/showcase/pages/body-incidents"), "BodyIncidentsPage")
 
 const PAGES: ShowcasePage[] = [
   { id: "overview", title: "Обзор", summary: "Что внутри кита и как им пользоваться", render: (go) => <HomePage go={go} pages={PAGES} /> },
@@ -117,6 +118,7 @@ const PAGES: ShowcasePage[] = [
 
   { id: "layouts", title: "Макеты и расположение", group: "Шаблоны", summary: "Где что стоит на экране: меню, пользователь и роль, выход, шапка, кнопки, телефон и терминал; конструктор экрана", keywords: ["конструктор", "builder", "собрать экран", "макет", "layout", "расположение", "шапка", "header", "пользователь", "роль", "выход", "logout", "каркас", "кнопки", "где"], render: () => <LayoutsPage /> },
   { id: "layout-3d", title: "3D-лэйаут", group: "Шаблоны", summary: "Цех в 3D: свободная камера, ракурсы, ночь, движение по цеху", keywords: ["3D", "three.js", "WebGL", "завод", "цех", "план", "лэйаут", "layout", "300 секунд", "облёт"], render: () => <Layout3dPage /> },
+  { id: "body-incidents", title: "Монитор событий цеха", group: "Шаблоны", summary: "3D-цех кузова, где поломки, брак, нехватка и ТО проигрываются прямо в сцене", keywords: ["3D", "инцидент", "авария", "поломка", "безопасность", "НОК", "брак", "затор", "AGV", "ТО", "маяк", "ISA-101", "монитор"], render: () => <BodyIncidentsPage /> },
   { id: "tpl-dashboard", title: "Дашборд", group: "Шаблоны", summary: "Сводка по заводу", keywords: ["шаблон", "dashboard"], render: () => <DashboardTemplate /> },
   { id: "tpl-registry", title: "Реестр заявок", group: "Шаблоны", summary: "Список с фильтрами и массовыми действиями", keywords: ["шаблон", "реестр"], render: () => <RegistryTemplate /> },
   { id: "tpl-improvement", title: "Матрица и Исикава", group: "Шаблоны", reactPreview: true, summary: "Матрица приоритизации 2×2 и компактная диаграмма Исикавы", keywords: ["матрица", "приоритизация", "2×2", "Исикава", "Ishikawa", "6M", "причины", "шаблон"], render: () => <ImprovementTemplatesPage /> },
@@ -181,7 +183,7 @@ function ThemeToggle({ className }: { className?: string }) {
 }
 
 /** Экраны-композиции: собраны из компонентов на React, отдельных версий на Vue у них нет. */
-const REACT_ONLY = new Set(["mobile-screens", "tpl-dashboard", "tpl-registry", "layout-3d"])
+const REACT_ONLY = new Set(["mobile-screens", "tpl-dashboard", "tpl-registry", "layout-3d", "body-incidents"])
 
 function AppLauncher() {
   const { module, setModule } = useModule()

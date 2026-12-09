@@ -1,0 +1,1134 @@
+/*
+ * Инциденты цеха кузова: сценарии, которые проигрываются прямо в 3D (эскизы «Цех кузова — инциденты»).
+ *
+ * Цех серый и тихий — цвет и движение появляются только там, где что-то не так. Каждое событие — короткая история по шагам:
+ * предвестник → инцидент → реакция людей → восстановление. Сценарий описан данными (шаги со временем) и функцией шага,
+ * которая каждый кадр заново объявляет, что сейчас видно: маяк, луч, волну, контур клетки, купол, пунктир пути, подписи.
+ * Всё, что в этом кадре не объявлено, прячется — состояние не копится, перемотка и остановка ничего не ломают.
+ *
+ * Нагрузка: около десяти простых сеток с собственным свечением (без света и теней) и несколько HTML-подписей.
+ * Контур сквозь стены и приглушение цеха — только с постобработкой («высокое качество»), маяки и подписи — всегда.
+ */
+import * as THREE from "three"
+
+import { clamp } from "@/showcase/plant3d/util"
+
+import { CELLS, LINE1, LINE2, LINE3, SPOTS } from "./layout"
+import { clock, LEVEL_CHIP, LEVEL_GLOW, LEVEL_NAME, LEVEL_TEXT, type Level, signSvg } from "./signs"
+import type { Shop } from "./shop"
+
+type P2 = [number, number]
+type Rect = { x0: number; z0: number; x1: number; z1: number }
+export type IncidentView = { position: [number, number, number]; target: [number, number, number]; fov?: number }
+
+export type IncidentStep = { title: string; at: number }
+/** Что показывает карточка события: меняется на каждом шаге (время простоя карточка берёт из [data-timer]). */
+export type IncidentState = {
+  id: string
+  title: string
+  place: string
+  /** Уровень сейчас: меняется по ходу (авария → ремонт → норма); null — ещё предвестник, карточки нет. */
+  level: Level | null
+  status: string
+  note: string
+  steps: IncidentStep[]
+  step: number
+  timerLabel: string
+}
+export type FeedEntry = { key: number; id: string; title: string; place: string; level: Level; summary: string; time: string }
+
+/* ───────────── сценарии ───────────── */
+
+type Ctx = {
+  /** Секунды с начала шага, доля шага 0…1, время сцены (для движения рук). */
+  s: number
+  k: number
+  t: number
+  /** Часы сценария: как в реальном цехе (шаги сжаты для показа). */
+  clock: number
+  reduced: boolean
+  beacon: (at: P2, level: Level, beam?: boolean) => void
+  wave: (at: P2, level: Level) => void
+  ring: (at: P2, r: number) => void
+  fence: (r: Rect, level: Level, o?: { h?: number; dashed?: boolean; fade?: number }) => void
+  dome: (at: P2, r: number, grow: number, fade: number) => void
+  curtain: (x: number, z0: number, z1: number, flash: number) => void
+  path: (pts: P2[], color: Level | null, fade?: number) => void
+  band: (r: Rect, fade: number) => void
+  scan: (r: Rect, k: number) => void
+  dot: (x: number, y: number, z: number, level: Level) => void
+  chip: (key: string, at: [number, number, number], text: string, level: Level | null) => void
+  dim: (k: number) => void
+  hold: (robot: number, mode: "freeze" | "jitter" | "test") => void
+  shop: Shop
+  laneAgv: (on: boolean) => void
+}
+
+type Step = IncidentStep & {
+  /** Сколько секунд шаг идёт на экране. */
+  real: number
+  level: Level | null
+  status?: string
+  note?: string | ((c: Ctx) => string)
+  /** Камера подлетает к событию на этом шаге (в режиме «Тур»). */
+  focus?: boolean
+}
+
+type Scenario = {
+  id: string
+  title: string
+  place: string
+  level: Level
+  site: P2
+  view: IncidentView
+  timerLabel: string
+  /** С какого момента часов сценария идёт таймер карточки. */
+  timerFrom: number
+  summary: (total: string) => string
+  steps: Step[]
+  run: (c: Ctx, i: number) => void
+}
+
+const ease = (x: number) => {
+  const t = clamp(x)
+  return t * t * (3 - 2 * t)
+}
+const lenOf = (path: P2[]) => path.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - path[i][0], p[1] - path[i][1]), 0)
+const fadeIn = (s: number, d = 0.6) => clamp(s / d)
+const viewAt = (x: number, z: number, dx = 5, dist = 1): IncidentView => ({ position: [x + dx * dist, 16 * dist, z + 19 * dist], target: [x, 0.8, z], fov: 36 })
+
+/** Где стоит робот i (по порядку shop.robots: линия 1, 2, 3, ячейки). */
+const R_L1_0 = 0
+const R_L1_1 = 1
+const R_L2_0 = 3
+const R_L2_1 = 4
+const R_CELL_0 = 12
+
+/* 1 · поломка робота R2 на линии 2 */
+const L2R = [LINE2.robotX, LINE2.robots[1]] as P2
+const L2_CAGE: Rect = { x0: LINE2.cageX[0], z0: LINE2.fixtures[2] - 1.35, x1: LINE2.spine.x[1], z1: LINE2.fixtures[3] + 1.35 }
+const REPAIR_PATH: P2[] = [[3.0, 21], [3.0, -14.35], [-2.5, -14.35]]
+
+/* 2 · безопасность: ячейка 1 */
+const CELL: P2 = [CELLS.x, CELLS.z[0]]
+const CELL_RECT: Rect = { x0: CELLS.x - CELLS.size[0] / 2, z0: CELLS.z[0] - CELLS.size[1] / 2, x1: CELLS.x + CELLS.size[0] / 2, z1: CELLS.z[0] + CELLS.size[1] / 2 }
+const DOOR_X = CELLS.x + CELLS.size[0] / 2 + 0.9
+const SAFETY_IN: P2[] = [[54.2, -27], [51.4, -21.45], [DOOR_X + 0.7, -21.45]]
+const SAFETY_STEP: P2[] = [[DOOR_X + 0.7, -21.45], [47.9, -21.45]]
+const SAFETY_OUT: P2[] = [[47.9, -21.45], [DOOR_X + 0.9, -21.45], [53.4, -24]]
+
+/* 3 · брак (НОК) на линии 3: кондуктор 5, изолятор — красный контейнер у фронта линии */
+const NOK: P2 = [LINE3.fixtureX, LINE3.fixtures[4]]
+const NOK_RECT: Rect = { x0: NOK[0] - 1.15, z0: NOK[1] - 1.1, x1: NOK[0] + 1.15, z1: NOK[1] + 1.1 }
+const ISO: P2 = [18.6, 17.6]
+const ISO_RECT: Rect = { x0: ISO[0] - 0.95, z0: ISO[1] - 0.85, x1: ISO[0] + 0.95, z1: ISO[1] + 0.85 }
+const NOK_ROUTE: P2[] = [[10.2, NOK[1]], [10.2, 21], [ISO[0], 21], [ISO[0], 19.3]]
+
+/* 4 · нехватка комплектующих: место тары у линии 1 */
+const BIN = SPOTS.line1Right[3]
+const BIN_AT: P2 = [BIN.x, BIN.z]
+const BIN_RECT: Rect = { x0: BIN.x - BIN.w / 2 - 0.1, z0: BIN.z - BIN.d / 2 - 0.1, x1: BIN.x + BIN.w / 2 + 0.1, z1: BIN.z + BIN.d / 2 + 0.1 }
+const SUPPLY: P2[] = [[-54, 23.5], [-29.2, 23.5], [-29.2, BIN.z]]
+
+/* 5 · затор AGV в проезде у фронта */
+const JAM_X = 6.2
+const JAM_Z = 23.5
+const QUEUE = [JAM_X, JAM_X - 2.3, JAM_X - 4.6, JAM_X - 6.9]
+const JAM_BAND: Rect = { x0: JAM_X - 9, z0: JAM_Z - 1.15, x1: JAM_X + 1.2, z1: JAM_Z + 1.15 }
+const JAM_WALK: P2[] = [[-14, 28.6], [JAM_X + 1.6, 28.6], [JAM_X + 1.6, 25]]
+
+/* 6 · плановое ТО робота R1 линии 1 */
+const L1R = [LINE1.robotX, LINE1.robots[0]] as P2
+const L1_CAGE: Rect = { x0: LINE1.cageX[0], z0: LINE1.fixtures[0] - 1.4, x1: LINE1.spine.x[1], z1: LINE1.fixtures[1] + 1.4 }
+
+const at3 = (p: P2, y: number): [number, number, number] => [p[0], y, p[1]]
+
+export const SCENARIOS: Scenario[] = [
+  {
+    id: "breakdown",
+    title: "Поломка робота",
+    place: "Линия 2 · робот R2 · сварка",
+    level: "crit",
+    site: L2R,
+    view: viewAt(L2R[0], L2R[1]),
+    timerLabel: "простой",
+    timerFrom: 0,
+    summary: (t) => `Простой ${t}`,
+    steps: [
+      { title: "Предвестник", at: -6, real: 4, level: null },
+      { title: "Инцидент", at: 0, real: 5, level: "crit", status: "Авария", note: "Робот встал, сварка прервана", focus: true },
+      { title: "Реакция людей", at: 20, real: 8, level: "crit", status: "Авария", note: (c) => `Ремонтник в пути · ${clock(90 - c.clock)}` },
+      { title: "Ремонт", at: 90, real: 5, level: "warn", status: "Ремонт", note: "Ремонтник у станции" },
+      { title: "Пробный цикл", at: 230, real: 4.5, level: "warn", status: "Ремонт", note: "Пробный цикл R2 без сварки" },
+      { title: "Восстановление", at: 252, real: 3.5, level: "ok", status: "Восстановлено", note: "Робот R2 в работе" },
+    ],
+    run(c, i) {
+      const L = lenOf(REPAIR_PATH)
+      const crew = c.shop.actors.crew[0]
+      if (i === 0) {
+        c.hold(R_L2_1, "jitter")
+        c.ring(L2R, 2.3)
+        c.chip("pre", at3(L2R, 4.2), "R2 · рывок оси", null)
+        return
+      }
+      if (i < 5) {
+        c.hold(R_L2_1, i === 4 ? "test" : "freeze")
+        if (i >= 2) c.hold(R_L2_0, "freeze")
+      }
+      if (i <= 2) {
+        c.beacon(L2R, "crit", true)
+        c.fence(L2_CAGE, "crit")
+        c.dim(i === 1 ? fadeIn(c.s, 0.8) : 1)
+        if (i === 1) c.wave(L2R, "crit")
+      }
+      if (i === 2) {
+        c.chip("stop", [LINE2.fixtureX, 3.2, LINE2.robots[0]], "Встали 2 кузова", "crit")
+        c.path(REPAIR_PATH, null)
+        crew.show(true)
+        crew.walk(REPAIR_PATH, c.k * L)
+        c.chip("crew", [crew.pos.x, 2.6, crew.pos.z], `Ремонтник · ${clock(90 - c.clock)}`, null)
+      }
+      if (i === 3 || i === 4) {
+        c.beacon(L2R, "warn")
+        c.fence(L2_CAGE, "warn")
+        c.dim(1)
+        crew.show(true)
+        if (i === 3) crew.work(REPAIR_PATH[2][0], REPAIR_PATH[2][1], -Math.PI / 2, c.t)
+        else crew.walk(REPAIR_PATH, L)
+        if (i === 4) c.chip("test", at3(L2R, 4.2), "Пробный цикл R2", "warn")
+      }
+      if (i === 5) {
+        c.beacon(L2R, "ok")
+        c.fence(L2_CAGE, "ok", { fade: 1 - c.k })
+        c.dim(1 - fadeIn(c.s, 1.2))
+        crew.show(c.k < 0.75)
+        crew.walk(REPAIR_PATH, L)
+      }
+    },
+  },
+  {
+    id: "safety",
+    title: "Нарушение безопасности",
+    place: "Ячейка 1 · робот R1",
+    level: "safety",
+    site: CELL,
+    view: viewAt(CELL[0], CELL[1], -4),
+    timerLabel: "стоп",
+    timerFrom: 0,
+    summary: (t) => `Стоп ${t}`,
+    steps: [
+      { title: "Человек у клетки", at: -2, real: 4, level: null },
+      { title: "Завеса пересечена", at: 0, real: 3, level: "safety", status: "Стоп", note: "Световая завеса пересечена", focus: true },
+      { title: "Аварийный стоп", at: 3, real: 5, level: "safety", status: "Стоп", note: "Человек в зоне робота · аварийный стоп" },
+      { title: "Человек вышел", at: 40, real: 4, level: "safety", status: "Стоп", note: "Зона освобождается" },
+      { title: "Зона свободна", at: 65, real: 3.5, level: "ok", status: "Сброшено", note: "Мастер сбросил стоп" },
+    ],
+    run(c, i) {
+      const man = c.shop.actors.crew[1]
+      man.show(i < 4 || c.k < 0.6)
+      if (i < 4) c.hold(R_CELL_0, i === 0 ? "test" : "freeze")
+      if (i === 0) {
+        man.walk(SAFETY_IN, c.k * lenOf(SAFETY_IN))
+        c.chip("man", [man.pos.x, 2.6, man.pos.z], "Наладчик", null)
+        c.curtain(DOOR_X, CELLS.z[0] - 1.35, CELLS.z[0] + 1.35, 0)
+        return
+      }
+      if (i === 1) {
+        man.walk(SAFETY_STEP, ease(c.k * 1.4) * lenOf(SAFETY_STEP))
+        c.curtain(DOOR_X, CELLS.z[0] - 1.35, CELLS.z[0] + 1.35, 0.5 + 0.5 * Math.cos(c.s * 18))
+        c.wave(CELL, "safety")
+        c.dim(fadeIn(c.s, 0.8))
+      }
+      if (i === 2) {
+        man.walk(SAFETY_STEP, lenOf(SAFETY_STEP))
+        c.curtain(DOOR_X, CELLS.z[0] - 1.35, CELLS.z[0] + 1.35, 0.35)
+        c.dome(CELL, 4.6, ease(c.s / 0.9), 1)
+      }
+      if (i === 3) {
+        man.walk(SAFETY_OUT, c.k * lenOf(SAFETY_OUT))
+        c.dome(CELL, 4.6, 1, 0.75 - 0.3 * c.k)
+      }
+      if (i >= 1 && i <= 3) {
+        c.beacon(CELL, "safety", true)
+        c.fence(CELL_RECT, "safety")
+        if (i > 1) c.dim(1)
+      }
+      if (i === 4) {
+        man.walk(SAFETY_OUT, lenOf(SAFETY_OUT))
+        c.beacon(CELL, "ok")
+        c.fence(CELL_RECT, "ok", { fade: 1 - c.k })
+        c.dome(CELL, 4.6, 1, 0.4 * (1 - fadeIn(c.s, 1)))
+        c.dim(1 - fadeIn(c.s, 1.2))
+      }
+    },
+  },
+  {
+    id: "nok",
+    title: "Брак (НОК)",
+    place: "Линия 3 · кондуктор 5 · шов 7",
+    level: "warn",
+    site: NOK,
+    view: viewAt(NOK[0] - 3, NOK[1] + 6, 4, 1.15),
+    timerLabel: "с отметки",
+    timerFrom: 0,
+    summary: (t) => `Изолировано за ${t}`,
+    steps: [
+      { title: "Деталь под подозрением", at: 0, real: 4, level: "warn", status: "НОК", note: "Контроль шва отметил узел", focus: true },
+      { title: "Сканер ищет шов", at: 4, real: 5, level: "warn", status: "НОК", note: "Сканер проходит по узлу" },
+      { title: "AGV везёт в изолятор", at: 20, real: 7, level: "warn", status: "НОК", note: (c) => `AGV-03 · в изолятор через ${clock(55 - c.clock)}` },
+      { title: "Деталь изолирована", at: 55, real: 3.5, level: "ok", status: "Изолировано", note: "Станция работает дальше" },
+    ],
+    run(c, i) {
+      const cart = c.shop.actors.carts[0]
+      if (i <= 1) {
+        c.beacon(NOK, "warn")
+        c.fence(NOK_RECT, "warn", { h: 1.5 })
+      }
+      if (i === 0) c.chip("nok", at3(NOK, 2.4), "НОК · шов 7", "warn")
+      if (i === 1) {
+        c.scan(NOK_RECT, ease(c.k / 0.75))
+        if (c.k > 0.6) {
+          c.dot(NOK[0] + 0.35, 1.15, NOK[1] - 0.3, "warn")
+          c.chip("seam", [NOK[0] + 0.35, 2.2, NOK[1] - 0.3], "Шов 7 · непровар", "warn")
+        }
+      }
+      if (i === 2) {
+        c.beacon(NOK, "warn")
+        c.fence(NOK_RECT, "warn", { h: 1.5, fade: 1 - c.k * 0.6 })
+        c.path([NOK, ...NOK_ROUTE], "warn")
+        c.fence(ISO_RECT, "crit", { h: 1.3 })
+        const L = lenOf(NOK_ROUTE)
+        cart.show(true)
+        moveCart(cart, NOK_ROUTE, ease(c.k) * L)
+        c.chip("cart", [cart.pos.x, 2.2, cart.pos.z], `AGV-03 · ${clock(55 - c.clock)}`, "warn")
+      }
+      if (i === 3) {
+        c.beacon(NOK, "ok")
+        c.fence(ISO_RECT, "crit", { h: 1.3, fade: 1 - c.k * 0.7 })
+        c.chip("iso", at3(ISO, 2.2), "Изолятор", "crit")
+        cart.show(c.k < 0.7)
+        moveCart(cart, NOK_ROUTE, lenOf(NOK_ROUTE))
+      }
+    },
+  },
+  {
+    id: "shortage",
+    title: "Нехватка комплектующих",
+    place: "Линия 1 · тара у робота R2",
+    level: "warn",
+    site: BIN_AT,
+    view: viewAt(BIN.x - 4, BIN.z + 6, 6, 1.1),
+    timerLabel: "ожидание",
+    timerFrom: 40,
+    summary: (t) => `Ожидание ${t}`,
+    steps: [
+      { title: "Контейнер пустеет", at: 0, real: 4, level: null },
+      { title: "Станция ждёт", at: 40, real: 4, level: "warn", status: "Ждёт деталей", note: "Контейнер пуст, робот R2 ждёт", focus: true },
+      { title: "AGV в пути", at: 60, real: 7, level: "warn", status: "Ждёт деталей", note: (c) => `AGV-07 прибудет через ${clock(140 - c.clock)}` },
+      { title: "Пополнено", at: 140, real: 3.5, level: "ok", status: "Пополнено", note: "Робот R2 в работе" },
+    ],
+    run(c, i) {
+      const cart = c.shop.actors.carts[1]
+      if (i === 0) {
+        c.ring(BIN_AT, 2.1)
+        c.chip("low", at3(BIN_AT, 2.4), "Осталось на 2 цикла", null)
+        return
+      }
+      if (i < 3) {
+        c.hold(R_L1_1, "freeze")
+        c.beacon(BIN_AT, "warn")
+        c.fence(BIN_RECT, "warn", { h: 1.4 })
+      }
+      if (i === 2) {
+        const L = lenOf(SUPPLY)
+        c.path(SUPPLY, "warn")
+        cart.show(true)
+        moveCart(cart, SUPPLY, ease(c.k) * (L - 0.5))
+        c.chip("eta", [cart.pos.x, 2.2, cart.pos.z], `AGV-07 · через ${clock(140 - c.clock)}`, "warn")
+      }
+      if (i === 3) {
+        c.beacon(BIN_AT, "ok")
+        c.fence(BIN_RECT, "ok", { h: 1.4, fade: 1 - c.k })
+        cart.show(c.k < 0.7)
+        moveCart(cart, SUPPLY, lenOf(SUPPLY) - 0.5)
+      }
+    },
+  },
+  {
+    id: "jam",
+    title: "Затор AGV",
+    place: "Проезд у фронта цеха",
+    level: "crit",
+    site: [JAM_X - 3.4, JAM_Z],
+    view: viewAt(JAM_X - 3, JAM_Z - 2, 2, 0.95),
+    timerLabel: "затор",
+    timerFrom: 0,
+    summary: (t) => `Затор ${t}`,
+    steps: [
+      { title: "Тележка встала", at: 0, real: 3.5, level: null },
+      { title: "Очередь", at: 40, real: 5, level: "crit", status: "Затор", note: "В очереди 4 тележки", focus: true },
+      { title: "Разбор", at: 90, real: 6, level: "crit", status: "Затор", note: "Оператор в пути" },
+      { title: "Поток пошёл", at: 220, real: 4, level: "ok", status: "Снято", note: "Тележки разъезжаются" },
+    ],
+    run(c, i) {
+      const { carts, crew } = c.shop.actors
+      c.laneAgv(false)
+      const site: P2 = [JAM_X - 3.4, JAM_Z]
+      carts.forEach((cart, n) => {
+        // первая стоит с начала, остальные подъезжают в очередь
+        const arrive = n === 0 || i >= 2 ? 1 : i === 1 ? ease(c.k * 1.3 - (n - 1) * 0.18) : 0
+        const leave = i === 3 ? ease(c.k * 1.2 - n * 0.08) * 26 : 0
+        cart.show(arrive > 0 && (i < 3 || c.k < 0.85))
+        cart.at(QUEUE[n] - (1 - arrive) * 16 + leave, JAM_Z, Math.PI / 2)
+      })
+      if (i === 0) c.chip("stuck", [JAM_X, 2.2, JAM_Z], "AGV-04 стоит", null)
+      if (i === 1 || i === 2) {
+        c.band(JAM_BAND, fadeIn(c.s, 0.5))
+        c.beacon(site, "crit", true)
+        c.dim(i === 1 ? fadeIn(c.s, 0.8) : 1)
+        if (i === 1) c.wave(site, "crit")
+      }
+      if (i === 2) {
+        c.path(JAM_WALK, null)
+        crew[1].show(true)
+        crew[1].walk(JAM_WALK, c.k * lenOf(JAM_WALK))
+        c.chip("op", [crew[1].pos.x, 2.6, crew[1].pos.z], "Оператор", null)
+      }
+      if (i === 3) {
+        c.band(JAM_BAND, 1 - c.k)
+        c.beacon(site, "ok")
+        c.dim(1 - fadeIn(c.s, 1.2))
+        crew[1].show(c.k < 0.7)
+        crew[1].walk(JAM_WALK, lenOf(JAM_WALK))
+      }
+    },
+  },
+  {
+    id: "maintenance",
+    title: "Плановое ТО",
+    place: "Линия 1 · робот R1",
+    level: "pm",
+    site: L1R,
+    view: viewAt(L1R[0] + 2, L1R[1] + 2, 6),
+    timerLabel: "идёт",
+    timerFrom: 0,
+    summary: (t) => `ТО ${t} — в графике`,
+    steps: [
+      { title: "Анонс", at: -600, real: 4, level: null },
+      { title: "Остановка", at: 0, real: 4, level: "pm", status: "Плановое ТО", note: "По графику · до 11:30", focus: true },
+      { title: "Работы", at: 720, real: 6, level: "pm", status: "Плановое ТО", note: (c) => `Работы ${Math.min(5, 1 + Math.floor(c.k * 5))} из 5` },
+      { title: "Готово", at: 1680, real: 3.5, level: "ok", status: "ТО завершено", note: "В графике" },
+    ],
+    run(c, i) {
+      const fitter = c.shop.actors.crew[1]
+      if (i === 0) {
+        c.chip("soon", at3(L1R, 4.2), "ТО через 10 мин", "pm")
+        return
+      }
+      if (i < 3) {
+        c.hold(R_L1_0, "freeze")
+        c.beacon(L1R, "pm")
+        c.fence(L1_CAGE, "pm", { dashed: true })
+      }
+      fitter.show(i === 2)
+      if (i === 2) {
+        fitter.work(L1R[0] + 1.7, L1R[1] + 0.4, -Math.PI / 2, c.t)
+      }
+      if (i === 3) {
+        c.beacon(L1R, "ok")
+        c.fence(L1_CAGE, "ok", { dashed: true, fade: 1 - c.k })
+      }
+    },
+  },
+]
+
+function moveCart(cart: Shop["actors"]["carts"][number], path: P2[], d: number) {
+  let r = Math.max(0, d)
+  for (let i = 0; i < path.length - 1; i++) {
+    const [ax, az] = path[i]
+    const [bx, bz] = path[i + 1]
+    const l = Math.hypot(bx - ax, bz - az)
+    if (r <= l || i === path.length - 2) {
+      const f = Math.min(1, r / l)
+      return cart.at(ax + (bx - ax) * f, az + (bz - az) * f, Math.atan2(bx - ax, bz - az))
+    }
+    r -= l
+  }
+}
+
+/* ───────────── шейдеры ───────────── */
+
+const OUT = /* glsl */ `
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>`
+
+const VERT = /* glsl */ `
+  varying vec2 vUv;
+  varying vec3 vWorld;
+  varying vec3 vNormalW;
+  varying vec3 vView;
+  void main() {
+    vUv = uv;
+    vec4 w = modelMatrix * vec4(position, 1.0);
+    vWorld = w.xyz;
+    vNormalW = normalize(mat3(modelMatrix) * normal);
+    vView = cameraPosition - w.xyz;
+    gl_Position = projectionMatrix * viewMatrix * w;
+  }`
+
+function glowMaterial(fragment: string, uniforms: Record<string, THREE.IUniform>, side: THREE.Side = THREE.FrontSide) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color() }, uOpacity: { value: 1 }, uTime: { value: 0 }, ...uniforms },
+    vertexShader: VERT,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      uniform float uTime;
+      varying vec2 vUv;
+      varying vec3 vWorld;
+      varying vec3 vNormalW;
+      varying vec3 vView;
+      ${fragment.replace("OUT", OUT)}`,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side,
+  })
+}
+
+/** Кольцо на полу: волна, пунктир предвестника. Плоскость 1×1, радиус — в её долях. */
+const ringFrag = /* glsl */ `
+  uniform float uRadius;
+  uniform float uWidth;
+  uniform float uDash;
+  uniform float uFill;
+  void main() {
+    vec2 p = vUv - 0.5;
+    float d = length(p);
+    float ring = 1.0 - smoothstep(0.0, uWidth, abs(d - uRadius));
+    if (uDash > 0.5) ring *= step(0.45, fract(atan(p.y, p.x) / 6.2832 * 30.0 + uTime * 0.25));
+    float fill = uFill * smoothstep(uRadius, 0.0, d) * step(d, uRadius);
+    float a = (ring + fill) * uOpacity;
+    if (a < 0.003) discard;
+    gl_FragColor = vec4(uColor * 2.2, a);
+    OUT
+  }`
+
+/** Стенки контура: светятся низ и верх, к середине прозрачнее; пунктир — бегущий по периметру. */
+const fenceFrag = /* glsl */ `
+  uniform float uDash;
+  uniform float uHeight;
+  void main() {
+    float y = vUv.y;
+    float h = uHeight;
+    float a = 0.28 * pow(1.0 - y, 2.2) + 0.95 * smoothstep(1.0 - 0.13 / h, 1.0, y) + 1.0 * (1.0 - smoothstep(0.0, 0.1 / h, y));
+    if (uDash > 0.5) a *= 0.25 + 0.75 * step(0.42, fract(vUv.x / 1.3 - uTime * 0.18));
+    a *= uOpacity;
+    if (a < 0.003) discard;
+    gl_FragColor = vec4(uColor * 2.0, a);
+    OUT
+  }`
+
+/** Купол безопасности: кромка по Френелю и сетка широт и меридианов. */
+const domeFrag = /* glsl */ `
+  void main() {
+    vec3 n = normalize(vNormalW);
+    float fres = pow(1.0 - abs(dot(n, normalize(vView))), 2.0);
+    float lat = 1.0 - smoothstep(0.0, 0.05, abs(fract(vUv.y * 7.0) - 0.5) * 2.0 - 0.93);
+    float lon = 1.0 - smoothstep(0.0, 0.05, abs(fract(vUv.x * 18.0) - 0.5) * 2.0 - 0.93);
+    float a = (0.05 + fres * 0.55 + max(lat, lon) * 0.22) * uOpacity;
+    gl_FragColor = vec4(uColor * 2.0, a);
+    OUT
+  }`
+
+/** Световая завеса: вертикальные лучи; при пересечении вспыхивают. */
+const curtainFrag = /* glsl */ `
+  uniform float uFlash;
+  void main() {
+    float beam = 1.0 - smoothstep(0.0, 0.18, abs(fract(vUv.x * 9.0) - 0.5) * 2.0 - 0.82);
+    float a = (beam * (0.35 + 1.4 * uFlash) + uFlash * 0.12) * uOpacity;
+    vec3 c = mix(vec3(0.85, 0.9, 1.0), uColor, clamp(uFlash * 1.6, 0.0, 1.0));
+    gl_FragColor = vec4(c * 1.8, a);
+    OUT
+  }`
+
+/** Пунктир пути по полу: белые штрихи бегут в сторону цели. */
+const pathFrag = /* glsl */ `
+  void main() {
+    float edge = 1.0 - smoothstep(0.55, 1.0, abs(vUv.y - 0.5) * 2.0);
+    float dash = step(0.5, fract(vUv.x / 1.0 - uTime * 1.1));
+    float a = (0.16 + 0.84 * dash) * edge * uOpacity;
+    gl_FragColor = vec4(uColor * 1.9, a);
+    OUT
+  }`
+
+/** Красный участок маршрута: косые полосы, медленно дышат. */
+const bandFrag = /* glsl */ `
+  void main() {
+    float stripe = step(0.5, fract((vWorld.x + vWorld.z) / 1.1));
+    float edge = max(1.0 - smoothstep(0.0, 0.04, vUv.y), smoothstep(0.96, 1.0, vUv.y));
+    float pulse = 0.75 + 0.25 * sin(uTime * 3.0);
+    float a = (0.12 + 0.3 * stripe * pulse + 0.8 * edge) * uOpacity;
+    gl_FragColor = vec4(uColor * 1.8, a);
+    OUT
+  }`
+
+/** Луч маяка: конус, ярче у вершины. */
+const beamFrag = /* glsl */ `
+  void main() {
+    float a = pow(vUv.y, 1.6) * 0.32 * uOpacity;
+    gl_FragColor = vec4(uColor * 1.8, a);
+    OUT
+  }`
+
+/** Луч сканера: тонкий лист, ярче к центру. */
+const scanFrag = /* glsl */ `
+  void main() {
+    float a = (1.0 - abs(vUv.x - 0.5) * 2.0) * (0.35 + 0.65 * vUv.y) * uOpacity;
+    gl_FragColor = vec4(uColor * 2.2, a * 0.8);
+    OUT
+  }`
+
+/** Стенки прямоугольника: u — метры по периметру, v — 0…1 по высоте. */
+function wallsGeometry(r: Rect, h: number) {
+  const pts: P2[] = [[r.x0, r.z0], [r.x1, r.z0], [r.x1, r.z1], [r.x0, r.z1], [r.x0, r.z0]]
+  const pos: number[] = []
+  const uv: number[] = []
+  const idx: number[] = []
+  let u = 0
+  for (let i = 0; i < 4; i++) {
+    const [ax, az] = pts[i]
+    const [bx, bz] = pts[i + 1]
+    const l = Math.hypot(bx - ax, bz - az)
+    const b = pos.length / 3
+    pos.push(ax, 0, az, bx, 0, bz, bx, h, bz, ax, h, az)
+    uv.push(u, 0, u + l, 0, u + l, 1, u, 1)
+    idx.push(b, b + 1, b + 2, b, b + 2, b + 3)
+    u += l
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3))
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2))
+  g.setIndex(idx)
+  return g
+}
+
+/** Лента по ломаной на полу: u — метры от начала, v — 0…1 поперёк. */
+function stripGeometry(path: P2[], w: number) {
+  const pos: number[] = []
+  const uv: number[] = []
+  const idx: number[] = []
+  let u = 0
+  for (let i = 0; i < path.length - 1; i++) {
+    const [ax, az] = path[i]
+    const [bx, bz] = path[i + 1]
+    const l = Math.hypot(bx - ax, bz - az)
+    const nx = (-(bz - az) / l) * (w / 2)
+    const nz = ((bx - ax) / l) * (w / 2)
+    // концы сегментов чуть заходят друг на друга, чтобы на поворотах не было щели
+    const ex = ((bx - ax) / l) * (w / 2)
+    const ez = ((bz - az) / l) * (w / 2)
+    const b = pos.length / 3
+    const sx = i ? ax - ex : ax
+    const sz = i ? az - ez : az
+    pos.push(sx + nx, 0, sz + nz, sx - nx, 0, sz - nz, bx - nx + ex, 0, bz - nz + ez, bx + nx + ex, 0, bz + nz + ez)
+    uv.push(u - (i ? w / 2 : 0), 1, u - (i ? w / 2 : 0), 0, u + l + w / 2, 0, u + l + w / 2, 1)
+    idx.push(b, b + 2, b + 1, b, b + 3, b + 2)
+    u += l
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3))
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2))
+  g.setIndex(idx)
+  return g
+}
+
+/* ───────────── режиссёр ───────────── */
+
+const SIGN_CLASS = "pointer-events-none absolute top-0 left-0 drop-shadow-[0_2px_6px_rgb(0_0_0/0.6)] will-change-transform"
+
+export type Incidents = ReturnType<typeof createIncidents>
+
+export function createIncidents(o: {
+  scene: THREE.Scene
+  camera: THREE.PerspectiveCamera
+  shop: Shop
+  layer: HTMLElement
+  focus: (v: IncidentView) => void
+  home: () => void
+  dim: (k: number) => void
+  onState: (s: IncidentState | null) => void
+  onFeed: (e: FeedEntry) => void
+}) {
+  const { shop, camera } = o
+  const root = new THREE.Group()
+  root.name = "incidents"
+  o.scene.add(root)
+  const materials: THREE.ShaderMaterial[] = []
+  const geometries: THREE.BufferGeometry[] = []
+  const track = <T extends THREE.BufferGeometry>(g: T) => (geometries.push(g), g)
+  const mat = (frag: string, u: Record<string, THREE.IUniform> = {}, side: THREE.Side = THREE.FrontSide) => {
+    const m = glowMaterial(frag, u, side)
+    materials.push(m)
+    return m
+  }
+  /** Объект «объявлен» в этом кадре — иначе прячется. */
+  const used = new Set<THREE.Object3D>()
+  const show = (m: THREE.Object3D) => {
+    m.visible = true
+    used.add(m)
+  }
+  const add = <T extends THREE.Object3D>(m: T, order = 10) => {
+    m.visible = false
+    m.renderOrder = order
+    m.frustumCulled = false
+    root.add(m)
+    return m
+  }
+  const glow = (l: Level | null) => (l ? LEVEL_GLOW[l] : "#e9eef4")
+
+  /* маяк: столб, шар на вершине, свечение у основания */
+  const beaconGroup = add(new THREE.Group())
+  const poleMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })
+  const pole = new THREE.Mesh(track(new THREE.CylinderGeometry(0.07, 0.07, 1, 8, 1, true).translate(0, 0.5, 0)), poleMat)
+  const orbMat = new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })
+  const orb = new THREE.Mesh(track(new THREE.SphereGeometry(0.32, 16, 10)), orbMat)
+  beaconGroup.add(pole, orb)
+  const baseRing = add(new THREE.Mesh(track(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), mat(ringFrag, { uRadius: { value: 0.32 }, uWidth: { value: 0.07 }, uDash: { value: 0 }, uFill: { value: 0.45 } })))
+  baseRing.scale.setScalar(4)
+  /* луч: конус с вершиной у шара, вращается */
+  const beamPivot = add(new THREE.Group(), 11)
+  const beam = new THREE.Mesh(track(new THREE.ConeGeometry(2.6, 13, 28, 1, true).translate(0, -6.5, 0).rotateZ(Math.PI / 2)), mat(beamFrag, {}, THREE.DoubleSide))
+  beam.rotation.z = -0.32
+  beam.frustumCulled = false
+  beamPivot.add(beam)
+  /* волна и пунктирное кольцо */
+  const plane = track(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2))
+  const wave = add(new THREE.Mesh(plane, mat(ringFrag, { uRadius: { value: 0.2 }, uWidth: { value: 0.012 }, uDash: { value: 0 }, uFill: { value: 0 } })))
+  const ring = add(new THREE.Mesh(plane, mat(ringFrag, { uRadius: { value: 0.42 }, uWidth: { value: 0.025 }, uDash: { value: 1 }, uFill: { value: 0 } })))
+  /* контуры (до двух сразу: деталь и изолятор) */
+  const fences = [0, 1].map(() => {
+    const m = add(new THREE.Mesh(new THREE.BufferGeometry(), mat(fenceFrag, { uDash: { value: 0 }, uHeight: { value: 2.6 } }, THREE.DoubleSide)), 12)
+    return { m, key: "" }
+  })
+  const dome = add(new THREE.Mesh(track(new THREE.SphereGeometry(1, 40, 16, 0, Math.PI * 2, 0, Math.PI / 2)), mat(domeFrag, {}, THREE.DoubleSide)), 13)
+  const curtain = add(new THREE.Mesh(track(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0).rotateY(Math.PI / 2)), mat(curtainFrag, { uFlash: { value: 0 } }, THREE.DoubleSide)))
+  const pathMesh = add(new THREE.Mesh(new THREE.BufferGeometry(), mat(pathFrag)), 9)
+  let pathKey = ""
+  const band = add(new THREE.Mesh(plane, mat(bandFrag)), 8)
+  const scan = add(new THREE.Mesh(track(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0).rotateY(Math.PI / 2)), mat(scanFrag, {}, THREE.DoubleSide)))
+  const dotMat = new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false })
+  const dot = add(new THREE.Mesh(track(new THREE.SphereGeometry(0.13, 12, 8)), dotMat), 14)
+  const basics = [poleMat, orbMat, dotMat]
+
+  /* HTML: знак над маяком и подписи */
+  const sign = document.createElement("div")
+  sign.className = SIGN_CLASS
+  sign.style.visibility = "hidden"
+  o.layer.append(sign)
+  let signLevel: Level | null = null
+  const chips = new Map<string, { el: HTMLDivElement; at: THREE.Vector3; text: string; level: Level | null | undefined; used: boolean }>()
+  let signAt: THREE.Vector3 | null = null
+  let card: HTMLElement | null = null
+  let timerEl: HTMLElement | null = null
+  let noteEl: HTMLElement | null = null
+
+  /* состояние проигрывания */
+  let current: Scenario | null = null
+  let real = 0
+  let stepIndex = -1
+  let waveAge = -1
+  let gap = -1
+  let loop = true
+  let tour = true
+  let rich = true
+  let focused = false
+  let feedKey = 0
+  let time = 0
+  const holds = new Map<number, "freeze" | "jitter" | "test">()
+  let laneOff = false
+  let dimK = 0
+  let lastId: string | null = null
+  const signPos = new THREE.Vector3()
+
+  const totalReal = (s: Scenario) => s.steps.reduce((a, x) => a + x.real, 0)
+
+  function emit(c: Ctx | null) {
+    if (!current || stepIndex < 0) return o.onState(null)
+    const st = current.steps[stepIndex]
+    if (!st.level) return o.onState(null)
+    o.onState({
+      id: current.id,
+      title: current.title,
+      place: current.place,
+      level: st.level,
+      status: st.status ?? LEVEL_NAME[st.level],
+      note: typeof st.note === "function" ? (c ? st.note(c) : "") : (st.note ?? ""),
+      steps: current.steps.filter((x) => x.level).map(({ title, at }) => ({ title, at })),
+      step: current.steps.filter((x, i) => x.level && i <= stepIndex).length - 1,
+      timerLabel: current.timerLabel,
+    })
+  }
+
+  function start(id: string | null) {
+    current = SCENARIOS.find((s) => s.id === id) ?? null
+    real = 0
+    stepIndex = -1
+    gap = -1
+    focused = false
+    if (!current) {
+      clearScene()
+      o.onState(null)
+    }
+  }
+
+  function finish() {
+    if (!current) return
+    const s = current
+    const last = s.steps[s.steps.length - 1]
+    const now = new Date()
+    o.onFeed({
+      key: ++feedKey,
+      id: s.id,
+      title: s.title,
+      place: s.place,
+      level: s.level,
+      summary: s.summary(clock(last.at - s.timerFrom)),
+      time: `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`,
+    })
+    if (focused && tour) o.home()
+    focused = false
+    current = null
+    stepIndex = -1
+    clearScene()
+    o.onState(null)
+    gap = loop ? 2.6 : -1
+  }
+
+  /** Всё прячется, роботы работают, AGV проезда едет. */
+  function clearScene() {
+    for (const m of root.children) m.visible = false
+    used.clear()
+    for (const ch of chips.values()) ch.el.remove()
+    chips.clear()
+    sign.style.visibility = "hidden"
+    signAt = null
+    for (const rb of shop.robots) rb.hold = null
+    for (const a of shop.actors.crew) a.show(false)
+    for (const a of shop.actors.carts) a.show(false)
+    shop.actors.laneAgv(true)
+    if (dimK) o.dim((dimK = 0))
+    if (card) card.style.visibility = "hidden"
+  }
+
+  const v3 = new THREE.Vector3()
+
+  function ctxFor(s: number, k: number, clockNow: number, reduced: boolean): Ctx {
+    return {
+      s,
+      k,
+      t: time,
+      clock: clockNow,
+      reduced,
+      shop,
+      beacon(at, level, withBeam = false) {
+        const h = level === "crit" || level === "safety" ? 6.4 : level === "ok" ? 4.6 : 5
+        beaconGroup.position.set(at[0], 0, at[1])
+        pole.scale.y = h - 0.3
+        orb.position.y = h
+        const c = glow(level)
+        poleMat.color.set(c).multiplyScalar(1.6)
+        orbMat.color.set(c).multiplyScalar(2.6)
+        show(beaconGroup)
+        baseRing.position.set(at[0], 0.04, at[1])
+        ;(baseRing.material as THREE.ShaderMaterial).uniforms.uColor.value.set(c)
+        ;(baseRing.material as THREE.ShaderMaterial).uniforms.uOpacity.value = 0.55 + 0.25 * Math.sin(time * 3)
+        show(baseRing)
+        signAt = signPos.set(at[0], h + 0.9, at[1])
+        if (signLevel !== level) {
+          signLevel = level
+          sign.innerHTML = signSvg(level, 30)
+          sign.className = `${SIGN_CLASS} ${LEVEL_TEXT[level]}`
+        }
+        if (withBeam) {
+          beamPivot.position.set(at[0], h, at[1])
+          beamPivot.rotation.y = reduced ? 0.6 : -time * 2.4
+          ;(beam.material as THREE.ShaderMaterial).uniforms.uColor.value.set(c)
+          show(beamPivot)
+        }
+      },
+      wave(at, level) {
+        if (waveAge < 0 || reduced) return
+        const life = 1.9
+        if (waveAge > life) return
+        const f = waveAge / life
+        wave.position.set(at[0], 0.05, at[1])
+        wave.scale.setScalar(36)
+        const u = (wave.material as THREE.ShaderMaterial).uniforms
+        u.uRadius.value = 0.02 + f * 0.46
+        u.uWidth.value = 0.006 + f * 0.012
+        u.uOpacity.value = (1 - f) * (1 - f)
+        u.uColor.value.set(glow(level))
+        show(wave)
+      },
+      ring(at, r) {
+        ring.position.set(at[0], 0.05, at[1])
+        ring.scale.setScalar(r / 0.42)
+        const u = (ring.material as THREE.ShaderMaterial).uniforms
+        u.uColor.value.set(glow(null))
+        u.uOpacity.value = 0.55 + 0.3 * Math.sin(time * 4)
+        show(ring)
+      },
+      fence(r, level, f = {}) {
+        const slot = fences.find((x) => !used.has(x.m))
+        if (!slot) return
+        const h = f.h ?? 2.6
+        const key = `${r.x0},${r.z0},${r.x1},${r.z1},${h}`
+        if (slot.key !== key) {
+          slot.m.geometry.dispose()
+          slot.m.geometry = wallsGeometry(r, h)
+          slot.key = key
+        }
+        const m = slot.m.material as THREE.ShaderMaterial
+        m.uniforms.uColor.value.set(glow(level))
+        m.uniforms.uDash.value = f.dashed ? 1 : 0
+        m.uniforms.uHeight.value = h
+        m.uniforms.uOpacity.value = clamp(f.fade ?? 1) * (0.85 + 0.15 * Math.sin(time * 3.2))
+        // контур сквозь ограждение и оборудование — только с постобработкой
+        m.depthTest = !rich
+        show(slot.m)
+      },
+      dome(at, r, grow, fade) {
+        dome.position.set(at[0], 0, at[1])
+        dome.scale.set(r, Math.max(0.001, r * 0.8 * grow), r)
+        const m = dome.material as THREE.ShaderMaterial
+        m.uniforms.uColor.value.set(LEVEL_GLOW.safety)
+        m.uniforms.uOpacity.value = fade
+        show(dome)
+      },
+      curtain(x, z0, z1, flash) {
+        curtain.position.set(x, 0.05, (z0 + z1) / 2)
+        curtain.scale.set(1, 2.3, Math.abs(z1 - z0))
+        const m = curtain.material as THREE.ShaderMaterial
+        m.uniforms.uFlash.value = flash
+        m.uniforms.uColor.value.set(LEVEL_GLOW.safety)
+        m.uniforms.uOpacity.value = 1
+        show(curtain)
+      },
+      path(pts, level, fade = 1) {
+        const key = pts.join(";")
+        if (key !== pathKey) {
+          pathMesh.geometry.dispose()
+          pathMesh.geometry = stripGeometry(pts, 0.36)
+          pathKey = key
+        }
+        pathMesh.position.y = 0.045
+        const m = pathMesh.material as THREE.ShaderMaterial
+        m.uniforms.uColor.value.set(glow(level))
+        m.uniforms.uOpacity.value = fade * fadeIn(s, 0.5)
+        show(pathMesh)
+      },
+      band(r, fade) {
+        band.position.set((r.x0 + r.x1) / 2, 0.04, (r.z0 + r.z1) / 2)
+        band.scale.set(r.x1 - r.x0, 1, r.z1 - r.z0)
+        const m = band.material as THREE.ShaderMaterial
+        m.uniforms.uColor.value.set(LEVEL_GLOW.crit)
+        m.uniforms.uOpacity.value = fade
+        show(band)
+      },
+      scan(r, kk) {
+        scan.position.set(r.x0 + 0.1 + (r.x1 - r.x0 - 0.2) * (reduced ? 0.5 : kk), 0.75, (r.z0 + r.z1) / 2)
+        scan.scale.set(1, 1.2, r.z1 - r.z0)
+        const m = scan.material as THREE.ShaderMaterial
+        m.uniforms.uColor.value.set(LEVEL_GLOW.warn)
+        m.uniforms.uOpacity.value = Math.sin(clamp(kk) * Math.PI) * 0.9 + 0.1
+        show(scan)
+      },
+      dot(x, y, z, level) {
+        dot.position.set(x, y, z)
+        dot.scale.setScalar(1 + 0.35 * Math.sin(time * 8))
+        dotMat.color.set(glow(level)).multiplyScalar(3)
+        show(dot)
+      },
+      chip(key, at, text, level) {
+        let ch = chips.get(key)
+        if (!ch) {
+          const el = document.createElement("div")
+          el.className = "pointer-events-none absolute top-0 left-0 will-change-transform"
+          o.layer.append(el)
+          ch = { el, at: new THREE.Vector3(), text: "", level: undefined, used: true }
+          chips.set(key, ch)
+        }
+        ch.used = true
+        ch.at.set(...at)
+        if (ch.level !== level) {
+          ch.level = level
+          ch.el.className = `pointer-events-none absolute top-0 left-0 rounded-md border px-2 py-0.5 text-xs font-medium whitespace-nowrap shadow-[0_4px_14px_rgb(0_0_0/0.5)] will-change-transform ${
+            level ? LEVEL_CHIP[level] : "border-white/15 bg-neutral-950/80 text-white"
+          }`
+        }
+        if (ch.text !== text) ch.el.textContent = ch.text = text
+      },
+      dim(kk) {
+        dimK = rich ? clamp(kk) : 0
+      },
+      hold(robot, mode) {
+        holds.set(robot, mode)
+      },
+      laneAgv(on) {
+        laneOff = !on
+      },
+    }
+  }
+
+  /** Шаг сценария по прошедшему времени показа; k — доля шага. */
+  function locate(s: Scenario, r: number) {
+    let acc = 0
+    for (let i = 0; i < s.steps.length; i++) {
+      const st = s.steps[i]
+      if (r < acc + st.real) return { i, s: r - acc, k: (r - acc) / st.real }
+      acc += st.real
+    }
+    return null
+  }
+
+  return {
+    /** Запустить сценарий по id (null — остановить и убрать всё). */
+    play(id: string | null) {
+      if (current && focused && tour && !id) o.home()
+      start(id)
+    },
+    /** Следующий по списку. */
+    next() {
+      const i = current ? SCENARIOS.indexOf(current) : -1
+      if (current && focused && tour) o.home()
+      start(SCENARIOS[(i + 1) % SCENARIOS.length].id)
+    },
+    loop(on: boolean) {
+      loop = on
+      if (!on && !current) gap = -1
+    },
+    tour(on: boolean) {
+      tour = on
+    },
+    /** Есть ли что проигрывать (держит кадры). */
+    get active() {
+      return !!current || gap >= 0
+    },
+    get id() {
+      return current?.id ?? null
+    },
+    /** Постобработка включена: контур сквозь стены и приглушение цеха. */
+    rich(on: boolean) {
+      rich = on
+      if (!on && dimK) o.dim((dimK = 0))
+    },
+    /** Карточка события (HTML страницы): прилипает к верху маяка; [data-timer] и [data-note] обновляются здесь. */
+    attachCard(el: HTMLElement | null) {
+      card = el
+      timerEl = el?.querySelector<HTMLElement>("[data-timer]") ?? null
+      noteEl = el?.querySelector<HTMLElement>("[data-note]") ?? null
+    },
+    update(dt: number, t: number, reduced: boolean) {
+      time = t
+      for (const m of materials) m.uniforms.uTime.value = reduced ? 0 : t
+      if (!current) {
+        if (gap >= 0) {
+          gap -= dt
+          if (gap < 0) {
+            const i = Math.max(0, SCENARIOS.findIndex((s) => s.id === lastId) + 1) % SCENARIOS.length
+            start(SCENARIOS[i].id)
+          }
+        }
+        if (!current) return
+      }
+      const sc = current
+      real += dt
+      if (real >= totalReal(sc)) {
+        lastId = sc.id
+        return finish()
+      }
+      const pos = locate(sc, real)!
+      const st = sc.steps[pos.i]
+      const next = sc.steps[pos.i + 1]
+      const clockNow = next ? st.at + (next.at - st.at) * pos.k : st.at
+      const entered = pos.i !== stepIndex
+      if (entered) {
+        stepIndex = pos.i
+        waveAge = 0
+        if (st.focus && tour && !focused) {
+          focused = true
+          o.focus(sc.view)
+        }
+      } else waveAge += dt
+      // объявляем кадр заново
+      used.clear()
+      holds.clear()
+      laneOff = false
+      for (const ch of chips.values()) ch.used = false
+      signAt = null
+      const c = ctxFor(pos.s, pos.k, clockNow, reduced)
+      const prevDim = dimK
+      dimK = 0
+      sc.run(c, pos.i)
+      for (const m of root.children) if (!used.has(m)) m.visible = false
+      for (const [key, ch] of chips)
+        if (!ch.used) {
+          ch.el.remove()
+          chips.delete(key)
+        }
+      shop.robots.forEach((rb, i) => (rb.hold = holds.get(i) ?? null))
+      shop.actors.laneAgv(!laneOff)
+      if (dimK !== prevDim) o.dim(dimK)
+      if (entered) emit(c)
+      // таймер и строка карточки — без перерисовки React
+      if (timerEl) {
+        const txt = clock(Math.max(0, clockNow - sc.timerFrom))
+        if (timerEl.textContent !== txt) timerEl.textContent = txt
+      }
+      if (noteEl) {
+        const txt = typeof st.note === "function" ? st.note(c) : (st.note ?? "")
+        if (noteEl.textContent !== txt) noteEl.textContent = txt
+      }
+    },
+    /** HTML поверх сцены: знак маяка, подписи, карточка — в экранные координаты. */
+    place(w: number, h: number) {
+      const put = (el: HTMLElement, p: THREE.Vector3, dy: number) => {
+        v3.copy(p).project(camera)
+        const off = v3.z > 1 || Math.abs(v3.x) > 1.05 || Math.abs(v3.y) > 1.05
+        el.style.visibility = off ? "hidden" : "visible"
+        const x = ((v3.x + 1) / 2) * w
+        const y = ((1 - v3.y) / 2) * h
+        el.style.transform = `translate(${x.toFixed(1)}px, ${(y + dy).toFixed(1)}px) translate(-50%, -100%)`
+        return { x, y, off }
+      }
+      if (signAt) put(sign, signAt, 14)
+      else sign.style.visibility = "hidden"
+      for (const ch of chips.values()) put(ch.el, ch.at, 0)
+      if (card) {
+        if (!signAt || stepIndex < 0 || !current?.steps[stepIndex].level) card.style.visibility = "hidden"
+        else {
+          v3.copy(signAt).project(camera)
+          const x = ((v3.x + 1) / 2) * w
+          const y = ((1 - v3.y) / 2) * h
+          const off = v3.z > 1
+          card.style.visibility = off ? "hidden" : "visible"
+          // карточка справа от маяка; у правого края — слева
+          const left = x > w * 0.62
+          card.dataset.side = left ? "left" : "right"
+          card.style.transform = `translate(${Math.round(x)}px, ${Math.round(clamp(y - 20, 8, h - 8))}px)`
+        }
+      }
+    },
+    dispose() {
+      clearScene()
+      sign.remove()
+      for (const m of materials) m.dispose()
+      for (const m of basics) m.dispose()
+      for (const g of geometries) g.dispose()
+      for (const f of fences) f.m.geometry.dispose()
+      pathMesh.geometry.dispose()
+      o.scene.remove(root)
+    },
+  }
+}

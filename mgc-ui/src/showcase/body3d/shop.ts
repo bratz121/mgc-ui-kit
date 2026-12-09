@@ -45,7 +45,11 @@ export type Robot = {
   z: number
   face: number
   scale: number
+  /** Сценарий инцидента: freeze — замер, jitter — дёргается на месте, test — пробный цикл без сварки; null — работает. */
+  hold: RobotHold
+  holdT: number | null
 }
+export type RobotHold = null | "freeze" | "jitter" | "test"
 const HOME: Pose = { yaw: 0, a: 0.05, e: 0.55 }
 
 /**
@@ -77,7 +81,7 @@ function robot(k: Kit, parent: THREE.Object3D, flashParent: THREE.Object3D, pos:
   tip.position.set(0.08, -0.68, 0)
   j5.add(tip)
   const flash = k.ball(flashParent, "add", "#bcd8ff", 0.16, [0, -50, 0]) as Robot["flash"]
-  return { base, j1, j2, j3, j5, tip, flash, seed, welding: false, x: pos[0], z: pos[2], face, scale }
+  return { base, j1, j2, j3, j5, tip, flash, seed, welding: false, x: pos[0], z: pos[2], face, scale, hold: null, holdT: null }
 }
 
 /** Робот из примитивов (запасной, когда нет модели из Blender). */
@@ -893,11 +897,25 @@ function agv(k: Kit, p: THREE.Object3D, path: [number, number][], offset: number
 
 /* ───────────── сборка цеха ───────────── */
 
+/** Человек для сценария инцидента: прячется, когда не нужен; двигает его сценарий, а не animate(). */
+export type Actor = {
+  show: (on: boolean) => void
+  /** Идёт по ломаной: d — пройденные метры; в конце — стоит. */
+  walk: (path: [number, number][], d: number) => void
+  /** Работает у поста в точке x, z лицом rot; t — время для движения рук. */
+  work: (x: number, z: number, rot: number, t: number) => void
+  readonly pos: THREE.Vector3
+}
+/** Тележка AGV для сценария: прячется, ставится в точку с поворотом. */
+export type Cart = { show: (on: boolean) => void; at: (x: number, z: number, rot: number) => void; readonly pos: THREE.Vector3 }
+
 export type Shop = {
   /** Бегунья: голова — над ней облачко «ВАУ!»; shouting — кричит ли сейчас. */
   wow: { head: THREE.Object3D; shouting: () => boolean }
   robots: Robot[]
   animate: (t: number) => void
+  /** Для сценариев инцидентов: ремонтник, наладчик, тележки и обычный AGV проезда у фронта (его прячут на время затора). */
+  actors: { crew: Actor[]; carts: Cart[]; laneAgv: (on: boolean) => void }
 }
 
 /** Что стоит на местах тары: по группе мест — свой набор (как на схеме). */
@@ -1014,11 +1032,71 @@ export function buildShop(k: Kit, statics: THREE.Object3D, dynamics: THREE.Objec
   const robots = lines.flatMap((l) => l.robots)
   const fixtures = lines.flatMap((l) => l.fixtures)
 
+  /* актёры сценариев инцидентов: созданы заранее (экземпляры собираются один раз), видны только в сценарии */
+  const crewPeople = [person(k, dynamics, 0, 0, 0, BLUE_SUIT, "walk", null, 9.1), person(k, dynamics, 0, 0, 0, GREY_SUIT, "walk", null, 2.7)]
+  const crew: Actor[] = crewPeople.map((pp) => {
+    pp.g.visible = false
+    return {
+      show: (on) => void (pp.g.visible = on),
+      walk(path, d) {
+        const L = pathLength(path)
+        const at = along(path, Math.min(Math.max(d, 0), L - 0.0001))
+        pp.g.position.set(at.x, 0, at.z)
+        pp.g.rotation.y = at.rot
+        pp.head.rotation.set(0, 0, 0)
+        if (d > 0 && d < L) gait(pp, d * 3.2, clamp(d / 0.5) * clamp((L - d) / 0.5), false)
+        else {
+          rest(pp)
+          for (const a of pp.arms) a.root.rotation.x = a.mid.rotation.x = 0
+        }
+      },
+      work(x, z, rot, t) {
+        pp.home = { x, z, rot }
+        pp.g.position.set(x, 0, z)
+        pp.g.rotation.y = rot
+        pp.job = "work"
+        animatePerson(pp, t)
+        pp.job = "walk"
+      },
+      get pos() {
+        return pp.g.position
+      },
+    }
+  })
+  const cartAgvs = [0, 1, 2, 3].map(() => agv(k, dynamics, [[0, 0], [1, 0]], 0))
+  const carts: Cart[] = cartAgvs.map((a) => {
+    a.g.visible = false
+    a.beacon.material.opacity = 0.9
+    return {
+      show: (on) => void (a.g.visible = on),
+      at(x, z, rot) {
+        a.g.position.set(x, 0.02, z)
+        a.g.rotation.y = rot
+      },
+      get pos() {
+        return a.g.position
+      },
+    }
+  })
+  const lane = agvs[1]
+
   return {
     wow: { head: runner.head, shouting: () => shouting },
     robots,
+    actors: { crew, carts, laneAgv: (on) => void (lane.g.visible = on) },
     animate(t) {
-      for (const l of lines) l.robots.forEach((rb, i) => planAt(rb, l.plans[i], t))
+      for (const l of lines)
+        l.robots.forEach((rb, i) => {
+          if (!rb.hold) {
+            rb.holdT = null
+            return planAt(rb, l.plans[i], t)
+          }
+          rb.holdT ??= t
+          if (rb.hold === "test") planAt(rb, l.plans[i], t)
+          // рывки: поза из соседних моментов цикла, скачками
+          else planAt(rb, l.plans[i], rb.holdT + (rb.hold === "jitter" ? (Math.floor(t * 7) % 3) * 0.09 * Math.sin(t * 31) : 0))
+          rb.welding = false
+        })
       for (const f of fixtures) fixtureAt(f, t)
       for (const p of people) animatePerson(p, t)
       shouting = runAt(runner, t)
