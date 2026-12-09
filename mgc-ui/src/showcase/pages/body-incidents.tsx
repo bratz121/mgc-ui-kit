@@ -36,9 +36,15 @@ function useReducedMotion() {
 /** Карточка события у маяка. Положение, таймер и строку состояния пишет сцена — без перерисовки React каждый кадр. */
 function IncidentCard({ state, ref }: { state: IncidentState | null; ref: React.Ref<HTMLDivElement> }) {
   return (
-    <div ref={ref} data-side="right" className="group pointer-events-none absolute top-0 left-0 z-10 will-change-transform" style={{ visibility: "hidden" }}>
-      <div className={cn("absolute top-0 left-0 h-px w-10 bg-current opacity-70 group-data-[side=left]:-left-10", state && LEVEL_TEXT[state.level ?? "ok"])} />
-      <div className="absolute top-0 left-10 w-64 -translate-y-1/2 rounded-lg border border-border bg-popover/95 p-3 text-popover-foreground shadow-[0_12px_32px_rgb(0_0_0/0.55)] backdrop-blur-sm group-data-[side=left]:right-10 group-data-[side=left]:left-auto">
+    <div
+      ref={ref}
+      hidden={!state?.level}
+      data-incident-card
+      className="relative z-20 w-64 max-w-full data-[placement=overlay]:pointer-events-none data-[placement=overlay]:absolute data-[placement=overlay]:top-0 data-[placement=overlay]:left-0 data-[placement=overlay]:will-change-transform"
+      style={{ visibility: "hidden" }}
+    >
+      <span data-leader aria-hidden="true" className={cn("pointer-events-none absolute top-0 left-0 h-px origin-left bg-current opacity-70", state && LEVEL_TEXT[state.level ?? "ok"])} />
+      <div className="relative rounded-lg border border-border bg-popover/95 p-3 text-popover-foreground shadow-[0_12px_32px_rgb(0_0_0/0.55)] backdrop-blur-sm">
         {state?.level && (
           <div className="flex items-center gap-2 text-xs font-semibold tracking-wide uppercase">
             <Sign level={state.level} size={14} />
@@ -72,6 +78,8 @@ function IncidentsStage() {
   const fullscreenRef = React.useRef<HTMLButtonElement>(null)
   const hostRef = React.useRef<HTMLDivElement>(null)
   const cardRef = React.useRef<HTMLDivElement>(null)
+  const legendRef = React.useRef<HTMLUListElement>(null)
+  const timelineRef = React.useRef<HTMLDivElement>(null)
   const sceneRef = React.useRef<BodyShop | null>(null)
   const [status, setStatus] = React.useState<"loading" | "ready" | "error">("loading")
   const [attempt, setAttempt] = React.useState(0)
@@ -91,7 +99,7 @@ function IncidentsStage() {
     setQuality(s.highQuality)
     s.incidents?.loop(loop)
     s.incidents?.tour(tour)
-    s.incidents?.attachCard(cardRef.current)
+    s.incidents?.attachCard(cardRef.current, legendRef.current, timelineRef.current)
     s.incidents?.play(INCIDENT_LIST[0].id)
   })
 
@@ -233,61 +241,65 @@ function IncidentsStage() {
           </Button>
         </div>
 
-        <div
-          ref={hostRef}
-          role="group"
-          aria-roledescription="3D-сцена"
-          aria-label="Цех «Системы кузова» в 3D с проигрываемыми событиями: поломка, безопасность, брак, нехватка, затор, плановое ТО"
-          tabIndex={0}
-          onFocus={(e) => e.target === e.currentTarget && sceneRef.current?.wheelZoom(true)}
-          onBlur={(e) => e.target === e.currentTarget && sceneRef.current?.wheelZoom(full)}
-          data-status={status}
-          className={cn(
-            "relative aspect-video min-w-0 overflow-hidden rounded-xl bg-[oklch(0.2_0.006_260)] select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-            full && "min-h-[40dvh] lg:aspect-auto lg:min-h-0 lg:flex-1"
-          )}
-        >
-          <IncidentCard ref={cardRef} state={incident} />
-          {/* легенда уровней — форма знака и подпись */}
-          <ul className="pointer-events-none absolute top-3 left-3 z-10 hidden flex-wrap gap-x-3 gap-y-1 rounded-md bg-background/70 px-2.5 py-1.5 text-xs backdrop-blur-sm sm:flex" aria-label="Уровни событий">
-            {LEVELS.map((l) => (
-              <li key={l} className="flex items-center gap-1.5">
-                <Sign level={l} size={13} />
-                {LEVEL_NAME[l]}
-              </li>
-            ))}
-          </ul>
-          {/* ход сценария */}
-          {incident && (
-            <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 rounded-lg bg-background/80 px-3 py-2 backdrop-blur-sm">
-              <p className="flex items-center gap-2 text-xs font-medium">
-                <Sign level={incident.level ?? "ok"} size={13} />
-                {incident.title} · {incident.place}
-              </p>
-              <ol className="mt-1.5 grid gap-2 text-[11px]" style={{ gridTemplateColumns: `repeat(${incident.steps.length}, minmax(0, 1fr))` }}>
-                {incident.steps.map((s, i) => (
-                  <li key={s.title} className={cn("border-t-2 pt-1", i < incident.step ? "border-muted-foreground" : i === incident.step ? cn("border-current font-semibold", LEVEL_TEXT[incident.level ?? "ok"]) : "border-border text-muted-foreground")}>
-                    <span className="font-mono tabular-nums">{clock(s.at)}</span> <span className="text-foreground">{s.title}</span>
-                  </li>
-                ))}
-              </ol>
+        <div className={cn("relative flex min-w-0 flex-col gap-3", full && "lg:min-h-0 lg:flex-1 lg:overflow-y-auto")}>
+          <div
+            ref={hostRef}
+            role="group"
+            aria-roledescription="3D-сцена"
+            aria-label="Цех «Системы кузова» в 3D с проигрываемыми событиями: поломка, безопасность, брак, нехватка, затор, плановое ТО"
+            tabIndex={0}
+            onFocus={(e) => e.target === e.currentTarget && sceneRef.current?.wheelZoom(true)}
+            onBlur={(e) => e.target === e.currentTarget && sceneRef.current?.wheelZoom(full)}
+            data-status={status}
+            className={cn(
+              "relative aspect-video min-w-0 overflow-hidden rounded-xl bg-[oklch(0.2_0.006_260)] select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+              full && "min-h-[40dvh] lg:aspect-auto lg:h-full lg:min-h-0 lg:shrink-0"
+            )}
+          >
+            {/* легенда уровней — форма знака и подпись */}
+            <ul ref={legendRef} className="pointer-events-none absolute top-3 right-3 left-3 z-10 hidden w-fit max-w-[calc(100%_-_1.5rem)] flex-wrap gap-x-3 gap-y-1 rounded-md bg-background/70 px-2.5 py-1.5 text-xs backdrop-blur-sm sm:flex" aria-label="Уровни событий">
+              {LEVELS.map((l) => (
+                <li key={l} className="flex items-center gap-1.5">
+                  <Sign level={l} size={13} />
+                  {LEVEL_NAME[l]}
+                </li>
+              ))}
+            </ul>
+            {/* ход сценария */}
+            <div ref={timelineRef} data-incident-timeline hidden={!incident} className="pointer-events-none absolute inset-x-3 bottom-3 z-10 rounded-lg bg-background/80 px-3 py-2 backdrop-blur-sm">
+              {incident && (
+                <>
+                  <p className="flex items-center gap-2 text-xs font-medium">
+                    <Sign level={incident.level ?? "ok"} size={13} />
+                    {incident.title} · {incident.place}
+                  </p>
+                  <ol className="mt-1.5 grid gap-2 text-[11px]" style={{ gridTemplateColumns: `repeat(${incident.steps.length}, minmax(0, 1fr))` }}>
+                    {incident.steps.map((s, i) => (
+                      <li key={s.title} className={cn("min-w-0 border-t-2 pt-1 [overflow-wrap:anywhere]", i < incident.step ? "border-muted-foreground" : i === incident.step ? cn("border-current font-semibold", LEVEL_TEXT[incident.level ?? "ok"]) : "border-border text-muted-foreground")}>
+                        <span className="font-mono tabular-nums">{clock(s.at)}</span> <span className="text-foreground">{s.title}</span>
+                      </li>
+                    ))}
+                  </ol>
+                </>
+              )}
             </div>
-          )}
-          {status === "loading" && (
-            <div role="status" className="absolute inset-0 grid place-items-center text-sm text-white/70">
-              Строим цех…
-            </div>
-          )}
-          {status === "error" && (
-            <div role="alert" className="absolute inset-0 grid place-items-center gap-3 text-sm text-white/80">
-              <div className="grid justify-items-center gap-3">
-                Не удалось показать 3D-сцену
-                <Button size="sm" variant="secondary" onClick={() => setAttempt((a) => a + 1)}>
-                  Повторить
-                </Button>
+            {status === "loading" && (
+              <div role="status" className="absolute inset-0 grid place-items-center text-sm text-white/70">
+                Строим цех…
               </div>
-            </div>
-          )}
+            )}
+            {status === "error" && (
+              <div role="alert" className="absolute inset-0 grid place-items-center gap-3 text-sm text-white/80">
+                <div className="grid justify-items-center gap-3">
+                  Не удалось показать 3D-сцену
+                  <Button size="sm" variant="secondary" onClick={() => setAttempt((a) => a + 1)}>
+                    Повторить
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+          <IncidentCard ref={cardRef} state={incident} />
         </div>
       </div>
 

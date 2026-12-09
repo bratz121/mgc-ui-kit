@@ -732,6 +732,49 @@ export function createIncidents(o: {
   let card: HTMLElement | null = null
   let timerEl: HTMLElement | null = null
   let noteEl: HTMLElement | null = null
+  let leaderEl: HTMLElement | null = null
+  let cardObserver: ResizeObserver | null = null
+  let cardSize = { width: 0, height: 0, legend: 0, timeline: 0 }
+  let cardFrame: { w: number; h: number; x: number; y: number; off: boolean } | null = null
+
+  function placeCard() {
+    if (!card) return
+    const frame = cardFrame
+    const { width, height, legend, timeline } = cardSize
+    card.style.visibility = frame && width && height ? "visible" : "hidden"
+    if (!frame || !width || !height) return
+
+    const { w, h, x, y } = frame
+    const off = frame.off || x < 0 || x > w || y < 0 || y > h
+    const margin = 12
+    const gap = 40
+    const top = legend ? 2 * margin + legend : margin
+    const bottom = h - (timeline ? 2 * margin + timeline : margin)
+    const fits = w >= 2 * (width + gap + margin) && bottom - top >= height
+    const placement = fits ? "overlay" : "below"
+    if (card.dataset.placement !== placement) card.dataset.placement = placement
+
+    if (!fits) {
+      card.style.transform = ""
+      if (leaderEl) leaderEl.hidden = true
+      return
+    }
+
+    const right = x <= w / 2
+    const left = off ? w - width - margin : clamp(right ? x + gap : x - gap - width, margin, w - width - margin)
+    const upper = off ? top : clamp(y - height / 2, top, bottom - height)
+    card.style.transform = `translate(${left}px, ${upper}px)`
+
+    if (leaderEl) {
+      leaderEl.hidden = off
+      if (!off) {
+        const dx = (right ? left : left + width) - x
+        const dy = clamp(y, upper + 8, upper + height - 8) - y
+        leaderEl.style.width = `${Math.hypot(dx, dy)}px`
+        leaderEl.style.transform = `translate(${x - left}px, ${y - upper}px) rotate(${Math.atan2(dy, dx)}rad)`
+      }
+    }
+  }
 
   /* состояние проигрывания */
   let current: Scenario | null = null
@@ -818,7 +861,8 @@ export function createIncidents(o: {
     for (const a of shop.actors.carts) a.show(false)
     shop.actors.laneAgv(true)
     if (dimK) o.dim((dimK = 0))
-    if (card) card.style.visibility = "hidden"
+    cardFrame = null
+    placeCard()
   }
 
   const v3 = new THREE.Vector3()
@@ -1024,10 +1068,21 @@ export function createIncidents(o: {
       if (!on && dimK) o.dim((dimK = 0))
     },
     /** Карточка события (HTML страницы): прилипает к верху маяка; [data-timer] и [data-note] обновляются здесь. */
-    attachCard(el: HTMLElement | null) {
+    attachCard(el: HTMLElement | null, legend: HTMLElement | null, timeline: HTMLElement | null) {
+      cardObserver?.disconnect()
       card = el
       timerEl = el?.querySelector<HTMLElement>("[data-timer]") ?? null
       noteEl = el?.querySelector<HTMLElement>("[data-note]") ?? null
+      leaderEl = el?.querySelector<HTMLElement>("[data-leader]") ?? null
+      if (!el) return
+      // Размеры читаем при изменении разметки, а не каждый кадр при движении камеры.
+      cardObserver = new ResizeObserver(() => {
+        cardSize = { width: el.offsetWidth, height: el.offsetHeight, legend: legend?.offsetHeight ?? 0, timeline: timeline?.offsetHeight ?? 0 }
+        placeCard()
+      })
+      cardObserver.observe(el)
+      if (legend) cardObserver.observe(legend)
+      if (timeline) cardObserver.observe(timeline)
     },
     update(dt: number, t: number, reduced: boolean) {
       time = t
@@ -1095,32 +1150,21 @@ export function createIncidents(o: {
     place(w: number, h: number) {
       const put = (el: HTMLElement, p: THREE.Vector3, dy: number) => {
         v3.copy(p).project(camera)
-        const off = v3.z > 1 || Math.abs(v3.x) > 1.05 || Math.abs(v3.y) > 1.05
+        const off = Math.abs(v3.z) > 1 || Math.abs(v3.x) > 1.05 || Math.abs(v3.y) > 1.05
         el.style.visibility = off ? "hidden" : "visible"
         const x = ((v3.x + 1) / 2) * w
         const y = ((1 - v3.y) / 2) * h
         el.style.transform = `translate(${x.toFixed(1)}px, ${(y + dy).toFixed(1)}px) translate(-50%, -100%)`
         return { x, y, off }
       }
-      if (signAt) put(sign, signAt, 14)
-      else sign.style.visibility = "hidden"
+      const anchor = signAt ? put(sign, signAt, 14) : null
+      if (!anchor) sign.style.visibility = "hidden"
       for (const ch of chips.values()) put(ch.el, ch.at, 0)
-      if (card) {
-        if (!signAt || stepIndex < 0 || !current?.steps[stepIndex].level) card.style.visibility = "hidden"
-        else {
-          v3.copy(signAt).project(camera)
-          const x = ((v3.x + 1) / 2) * w
-          const y = ((1 - v3.y) / 2) * h
-          const off = v3.z > 1
-          card.style.visibility = off ? "hidden" : "visible"
-          // карточка справа от маяка; у правого края — слева
-          const left = x > w * 0.62
-          card.dataset.side = left ? "left" : "right"
-          card.style.transform = `translate(${Math.round(x)}px, ${Math.round(clamp(y - 20, 8, h - 8))}px)`
-        }
-      }
+      cardFrame = anchor && current?.steps[stepIndex]?.level ? { w, h, ...anchor } : null
+      placeCard()
     },
     dispose() {
+      cardObserver?.disconnect()
       clearScene()
       sign.remove()
       for (const m of materials) m.dispose()
