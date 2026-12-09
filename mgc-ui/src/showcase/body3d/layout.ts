@@ -123,6 +123,9 @@ export const SPOTS = {
   cellsRight: column(54.4, -25, 3.3, 11, 2.2, 2.6),
 }
 
+// Свободная размеченная позиция у R2 в обоих вариантах цеха (GLB и процедурном).
+export const SUPPLY_SLOT = SPOTS.line1Right[5]
+
 /** Зоны участков на полу. */
 export const ZONES: { x0: number; z0: number; x1: number; z1: number; color: "yellow" | "white"; dash?: boolean }[] = [
   { x0: -58.2, z0: -28.6, x1: -28.6, z1: 15, color: "yellow" },

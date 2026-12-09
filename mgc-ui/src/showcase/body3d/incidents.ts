@@ -13,7 +13,7 @@ import * as THREE from "three"
 
 import { clamp } from "@/showcase/plant3d/util"
 
-import { CELLS, LINE1, LINE2, LINE3, SPOTS } from "./layout"
+import { CELLS, LINE1, LINE2, LINE3, SUPPLY_SLOT } from "./layout"
 import { clock, LEVEL_CHIP, LEVEL_GLOW, LEVEL_NAME, LEVEL_TEXT, type Level, signSvg } from "./signs"
 import type { Shop } from "./shop"
 
@@ -56,6 +56,7 @@ type Ctx = {
   path: (pts: P2[], color: Level | null, fade?: number) => void
   band: (r: Rect, fade: number) => void
   scan: (r: Rect, k: number) => void
+  trialRoute: () => void
   dot: (x: number, y: number, z: number, level: Level) => void
   chip: (key: string, at: [number, number, number], text: string, level: Level | null) => void
   dim: (k: number) => void
@@ -72,6 +73,7 @@ type Step = IncidentStep & {
   note?: string | ((c: Ctx) => string)
   /** Камера подлетает к событию на этом шаге (в режиме «Тур»). */
   focus?: boolean
+  view?: IncidentView
 }
 
 type Scenario = {
@@ -122,10 +124,10 @@ const NOK: P2 = [LINE3.fixtureX, LINE3.fixtures[4]]
 const NOK_RECT: Rect = { x0: NOK[0] - 1.15, z0: NOK[1] - 1.1, x1: NOK[0] + 1.15, z1: NOK[1] + 1.1 }
 const ISO: P2 = [18.6, 17.6]
 const ISO_RECT: Rect = { x0: ISO[0] - 0.95, z0: ISO[1] - 0.85, x1: ISO[0] + 0.95, z1: ISO[1] + 0.85 }
-const NOK_ROUTE: P2[] = [[10.2, NOK[1]], [10.2, 21], [ISO[0], 21], [ISO[0], 19.3]]
+const NOK_ROUTE: P2[] = [[16.4, NOK[1]], [16.4, 21], [ISO[0], 21], [ISO[0], 19.3]]
 
 /* 4 · нехватка комплектующих: место тары у линии 1 */
-const BIN = SPOTS.line1Right[3]
+const BIN = SUPPLY_SLOT
 const BIN_AT: P2 = [BIN.x, BIN.z]
 const BIN_RECT: Rect = { x0: BIN.x - BIN.w / 2 - 0.1, z0: BIN.z - BIN.d / 2 - 0.1, x1: BIN.x + BIN.w / 2 + 0.1, z1: BIN.z + BIN.d / 2 + 0.1 }
 const SUPPLY: P2[] = [[-54, 23.5], [-29.2, 23.5], [-29.2, BIN.z]]
@@ -195,7 +197,10 @@ export const SCENARIOS: Scenario[] = [
         crew.show(true)
         if (i === 3) crew.work(REPAIR_PATH[2][0], REPAIR_PATH[2][1], -Math.PI / 2, c.t)
         else crew.walk(REPAIR_PATH, L)
-        if (i === 4) c.chip("test", at3(L2R, 4.2), "Пробный цикл R2", "warn")
+        if (i === 4) {
+          c.trialRoute()
+          c.chip("test", at3(L2R, 4.2), "Пробный цикл R2", "warn")
+        }
       }
       if (i === 5) {
         c.beacon(L2R, "ok")
@@ -275,12 +280,13 @@ export const SCENARIOS: Scenario[] = [
     steps: [
       { title: "Деталь под подозрением", at: 0, real: 4, level: "warn", status: "НОК", note: "Контроль шва отметил узел", focus: true },
       { title: "Сканер ищет шов", at: 4, real: 5, level: "warn", status: "НОК", note: "Сканер проходит по узлу" },
-      { title: "AGV везёт в изолятор", at: 20, real: 7, level: "warn", status: "НОК", note: (c) => `AGV-03 · в изолятор через ${clock(55 - c.clock)}` },
-      { title: "Деталь изолирована", at: 55, real: 3.5, level: "ok", status: "Изолировано", note: "Станция работает дальше" },
+      { title: "AGV везёт в изолятор", at: 20, real: 7, level: "warn", status: "НОК", note: (c) => `AGV-03 · в изолятор через ${clock(55 - c.clock)}`, view: viewAt(17, (NOK[1] + ISO[1]) / 2, -10, 2.3) },
+      { title: "Деталь изолирована", at: 55, real: 3.5, level: "ok", status: "Изолировано", note: "Деталь в красной таре изолятора", view: viewAt(ISO[0], ISO[1], -4, 0.75) },
     ],
     run(c, i) {
       const cart = c.shop.actors.carts[0]
       if (i <= 1) {
+        c.shop.cargo.partAt(NOK[0], 0.98, NOK[1])
         c.beacon(NOK, "warn")
         c.fence(NOK_RECT, "warn", { h: 1.5 })
       }
@@ -293,17 +299,24 @@ export const SCENARIOS: Scenario[] = [
         }
       }
       if (i === 2) {
-        c.beacon(NOK, "warn")
-        c.fence(NOK_RECT, "warn", { h: 1.5, fade: 1 - c.k * 0.6 })
+        // Сначала погрузка, затем рейс и выгрузка. Во всех трёх фазах это тот же узел кондуктора.
         c.path([NOK, ...NOK_ROUTE], "warn")
         c.fence(ISO_RECT, "crit", { h: 1.3 })
         const L = lenOf(NOK_ROUTE)
         cart.show(true)
-        moveCart(cart, NOK_ROUTE, ease(c.k) * L)
+        const load = ease(c.k / 0.2)
+        const unload = ease((c.k - 0.8) / 0.2)
+        moveCart(cart, NOK_ROUTE, ease((c.k - 0.2) / 0.6) * L)
+        const x = NOK[0] * (1 - load) + cart.pos.x * (load - unload) + ISO[0] * unload
+        const z = NOK[1] * (1 - load) + cart.pos.z * (load - unload) + ISO[1] * unload
+        const height = 0.98 + 0.27 * load - 0.44 * unload + 1.8 * Math.sin(Math.PI * load) + 0.65 * Math.sin(Math.PI * unload)
+        c.shop.cargo.partAt(x, height, z)
+        c.beacon([x, z], "warn")
         c.chip("cart", [cart.pos.x, 2.2, cart.pos.z], `AGV-03 · ${clock(55 - c.clock)}`, "warn")
       }
       if (i === 3) {
-        c.beacon(NOK, "ok")
+        c.shop.cargo.partAt(ISO[0], 0.81, ISO[1])
+        c.beacon(ISO, "ok")
         c.fence(ISO_RECT, "crit", { h: 1.3, fade: 1 - c.k * 0.7 })
         c.chip("iso", at3(ISO, 2.2), "Изолятор", "crit")
         cart.show(c.k < 0.7)
@@ -317,18 +330,19 @@ export const SCENARIOS: Scenario[] = [
     place: "Линия 1 · тара у робота R2",
     level: "warn",
     site: BIN_AT,
-    view: viewAt(BIN.x - 4, BIN.z + 6, 6, 1.1),
+    view: viewAt(BIN.x, BIN.z, 7, 0.72),
     timerLabel: "ожидание",
     timerFrom: 40,
     summary: (t) => `Ожидание ${t}`,
     steps: [
-      { title: "Контейнер пустеет", at: 0, real: 4, level: null },
+      { title: "Контейнер пустеет", at: 0, real: 4, level: null, focus: true },
       { title: "Станция ждёт", at: 40, real: 4, level: "warn", status: "Ждёт деталей", note: "Контейнер пуст, робот R2 ждёт", focus: true },
       { title: "AGV в пути", at: 60, real: 7, level: "warn", status: "Ждёт деталей", note: (c) => `AGV-07 прибудет через ${clock(140 - c.clock)}` },
       { title: "Пополнено", at: 140, real: 3.5, level: "ok", status: "Пополнено", note: "Робот R2 в работе" },
     ],
     run(c, i) {
       const cart = c.shop.actors.carts[1]
+      if (i === 0 || i === 1) c.shop.cargo.supply(i === 0 ? 1 - c.k : 0, false)
       if (i === 0) {
         c.ring(BIN_AT, 2.1)
         c.chip("low", at3(BIN_AT, 2.4), "Осталось на 2 цикла", null)
@@ -344,6 +358,7 @@ export const SCENARIOS: Scenario[] = [
         c.path(SUPPLY, "warn")
         cart.show(true)
         moveCart(cart, SUPPLY, ease(c.k) * (L - 0.5))
+        c.shop.cargo.supply(0, true)
         c.chip("eta", [cart.pos.x, 2.2, cart.pos.z], `AGV-07 · через ${clock(140 - c.clock)}`, "warn")
       }
       if (i === 3) {
@@ -351,6 +366,7 @@ export const SCENARIOS: Scenario[] = [
         c.fence(BIN_RECT, "ok", { h: 1.4, fade: 1 - c.k })
         cart.show(c.k < 0.7)
         moveCart(cart, SUPPLY, lenOf(SUPPLY) - 0.5)
+        c.shop.cargo.supply(ease(c.k / 0.65), true)
       }
     },
   },
@@ -719,7 +735,9 @@ export function createIncidents(o: {
   const scan = add(new THREE.Mesh(track(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0).rotateY(Math.PI / 2)), mat(scanFrag, {}, THREE.DoubleSide)))
   const dotMat = new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false })
   const dot = add(new THREE.Mesh(track(new THREE.SphereGeometry(0.13, 12, 8)), dotMat), 14)
-  const basics = [poleMat, orbMat, dotMat]
+  const routeMat = new THREE.MeshBasicMaterial({ color: LEVEL_GLOW.warn, toneMapped: false })
+  let trail: THREE.InstancedMesh | undefined
+  const basics = [poleMat, orbMat, dotMat, routeMat]
 
   /* HTML: знак над маяком и подписи */
   const sign = document.createElement("div")
@@ -747,7 +765,7 @@ export function createIncidents(o: {
     const { w, h, x, y } = frame
     const off = frame.off || x < 0 || x > w || y < 0 || y > h
     const margin = 12
-    const gap = 40
+    const gap = 84 // оставляем место и подписи над объектом, а не только самому маяку
     const top = legend ? 2 * margin + legend : margin
     const bottom = h - (timeline ? 2 * margin + timeline : margin)
     const fits = w >= 2 * (width + gap + margin) && bottom - top >= height
@@ -814,15 +832,18 @@ export function createIncidents(o: {
   }
 
   function start(id: string | null) {
+    if (current) clearScene()
     current = SCENARIOS.find((s) => s.id === id) ?? null
     real = 0
     stepIndex = -1
     gap = -1
     focused = false
-    if (!current) {
-      clearScene()
-      o.onState(null)
-    }
+    o.onState(null)
+  }
+
+  function nextId() {
+    const i = SCENARIOS.findIndex(s => s.id === (current?.id ?? lastId))
+    return SCENARIOS[(i + 1) % SCENARIOS.length].id
   }
 
   function finish() {
@@ -856,10 +877,14 @@ export function createIncidents(o: {
     chips.clear()
     sign.style.visibility = "hidden"
     signAt = null
-    for (const rb of shop.robots) rb.hold = null
+    for (const rb of shop.robots) {
+      rb.hold = null
+      rb.holdT = null
+    }
     for (const a of shop.actors.crew) a.show(false)
     for (const a of shop.actors.carts) a.show(false)
     shop.actors.laneAgv(true)
+    shop.cargo.reset()
     if (dimK) o.dim((dimK = 0))
     cardFrame = null
     placeCard()
@@ -988,6 +1013,17 @@ export function createIncidents(o: {
         m.uniforms.uOpacity.value = Math.sin(clamp(kk) * Math.PI) * 0.9 + 0.1
         show(scan)
       },
+      trialRoute() {
+        if (!trail) {
+          const points = shop.toolRoute(R_L2_1)
+          trail = add(new THREE.InstancedMesh(track(new THREE.SphereGeometry(0.075, 8, 6)), routeMat, points.length), 14)
+          trail.name = "R2-tool-route"
+          const matrix = new THREE.Matrix4()
+          points.forEach((p, i) => trail!.setMatrixAt(i, matrix.makeTranslation(p.x, p.y, p.z)))
+          trail.instanceMatrix.needsUpdate = true
+        }
+        show(trail)
+      },
       dot(x, y, z, level) {
         dot.position.set(x, y, z)
         dot.scale.setScalar(1 + 0.35 * Math.sin(time * 8))
@@ -1044,9 +1080,8 @@ export function createIncidents(o: {
     },
     /** Следующий по списку. */
     next() {
-      const i = current ? SCENARIOS.indexOf(current) : -1
       if (current && focused && tour) o.home()
-      start(SCENARIOS[(i + 1) % SCENARIOS.length].id)
+      start(nextId())
     },
     loop(on: boolean) {
       loop = on
@@ -1091,8 +1126,7 @@ export function createIncidents(o: {
         if (gap >= 0) {
           gap -= dt
           if (gap < 0) {
-            const i = Math.max(0, SCENARIOS.findIndex((s) => s.id === lastId) + 1) % SCENARIOS.length
-            start(SCENARIOS[i].id)
+            start(nextId())
           }
         }
         if (!current) return
@@ -1111,9 +1145,9 @@ export function createIncidents(o: {
       if (entered) {
         stepIndex = pos.i
         waveAge = 0
-        if (st.focus && tour && !focused) {
+        if (tour && (st.view || (st.focus && !focused))) {
           focused = true
-          o.focus(sc.view)
+          o.focus(st.view ?? sc.view)
         }
       } else waveAge += dt
       // объявляем кадр заново
@@ -1172,6 +1206,7 @@ export function createIncidents(o: {
       for (const g of geometries) g.dispose()
       for (const f of fences) f.m.geometry.dispose()
       pathMesh.geometry.dispose()
+      trail?.dispose()
       o.scene.remove(root)
     },
   }

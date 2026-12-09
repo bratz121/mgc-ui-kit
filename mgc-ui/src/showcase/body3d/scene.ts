@@ -324,7 +324,7 @@ export async function createBodyShop({
   const kit = createKit()
   const statics = new THREE.Group()
   const dynamics = new THREE.Group()
-  const shop = buildShop(kit, statics, dynamics, dynamics, assets.model?.kit ?? null)
+  const shop = buildShop(kit, statics, dynamics, dynamics, assets.model?.kit ?? null, !!withIncidents)
   const front = new THREE.Group()
   const roof = new THREE.Group()
   buildEnvelope(kit, statics, front, roof)
@@ -744,8 +744,9 @@ export async function createBodyShop({
     last = now
     resize()
     const live = playing && !reduced
-    if (inc && playing) inc.update(dt, live ? t + dt : t, reduced)
-    if (!live && playing && inc?.active) {
+    const activeIncident = playing && inc?.active ? inc : null
+    activeIncident?.update(dt, live ? t + dt : t, reduced)
+    if (!live && activeIncident) {
       dynamics.updateMatrixWorld(true)
       moving.sync()
     }

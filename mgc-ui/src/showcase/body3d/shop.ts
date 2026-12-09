@@ -11,7 +11,7 @@ import { clamp, hash } from "@/showcase/plant3d/util"
 
 import { HALL } from "./floor"
 import type { Kit, V3 } from "./kit"
-import { CELLS, LINE1, LINE2, LINE3, LINES, type LinePlan, type Rect, SPOTS } from "./layout"
+import { CELLS, LINE1, LINE2, LINE3, LINES, type LinePlan, type Rect, SPOTS, SUPPLY_SLOT } from "./layout"
 
 const ORANGE = "#ef6a12"
 const YELLOW = "#f5c210"
@@ -152,7 +152,7 @@ function fence(k: Kit, p: THREE.Object3D, a: [number, number], b: [number, numbe
 }
 
 
-function wireBox(k: Kit, p: THREE.Object3D, x: number, y: number, z: number, frame: string, mesh: string, w = 1.2, d = 1.0, h = 0.95, load = "#8e959c", rot = 0) {
+function wireBox(k: Kit, p: THREE.Object3D, x: number, y: number, z: number, frame: string, mesh: string, w = 1.2, d = 1.0, h = 0.95, load: string | null = "#8e959c", rot = 0) {
   const g = k.group(p, [x, y, z], rot)
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.put(g, "paint", frame, [0.06, h, 0.06], [(sx * w) / 2, 0, (sz * d) / 2])
   k.put(g, "paint", frame, [w, 0.08, d], [0, 0, 0])
@@ -167,7 +167,7 @@ function wireBox(k: Kit, p: THREE.Object3D, x: number, y: number, z: number, fra
   k.panel(g, "wire", mesh, d, h - 0.1, [w / 2, h / 2 + 0.04, 0], Math.PI / 2)
   k.panel(g, "wire", mesh, d, h - 0.1, [-w / 2, h / 2 + 0.04, 0], Math.PI / 2)
   // детали внутри: штабель штамповок
-  for (let i = 0; i < 4; i++) k.put(g, "metal", load, [w * 0.8, 0.12, d * 0.75], [0, 0.1 + i * 0.16, 0], (i % 2) * 0.04)
+  if (load) for (let i = 0; i < 4; i++) k.put(g, "metal", load, [w * 0.8, 0.12, d * 0.75], [0, 0.1 + i * 0.16, 0], (i % 2) * 0.04)
   return g
 }
 
@@ -884,14 +884,14 @@ function animatePerson(pp: Person, t: number) {
 
 type Agv = { g: THREE.Group; path: [number, number][]; offset: number; beacon: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> }
 
-function agv(k: Kit, p: THREE.Object3D, path: [number, number][], offset: number): Agv {
+function agv(k: Kit, p: THREE.Object3D, path: [number, number][], offset: number, loaded = true): Agv {
   const g = k.group(p)
   k.put(g, "paint", "#d9dcdf", [1.1, 0.3, 1.7], [0, 0.08, 0])
   k.put(g, "paint", ORANGE, [1.12, 0.06, 1.72], [0, 0.22, 0])
   k.put(g, "rubber", "#141518", [1.0, 0.1, 1.6], [0, 0, 0])
   k.cyl(g, "paint", "#25282c", 0.08, 0.1, [0, 0.43, 0.75])
   const beacon = k.cyl(g, "add", "#2f9bff", 0.06, 0.06, [0.45, 0.42, 0.7]) as Agv["beacon"]
-  wireBox(k, g, 0, 0.38, 0, BLUE, "#2b4f8a", 1.0, 1.2, 0.8)
+  wireBox(k, g, 0, 0.38, 0, BLUE, "#2b4f8a", 1.0, 1.2, 0.8, loaded ? "#8e959c" : null)
   return { g, path, offset, beacon }
 }
 
@@ -913,9 +913,15 @@ export type Shop = {
   /** Бегунья: голова — над ней облачко «ВАУ!»; shouting — кричит ли сейчас. */
   wow: { head: THREE.Object3D; shouting: () => boolean }
   robots: Robot[]
+  toolRoute: (index: number) => THREE.Vector3[]
   animate: (t: number) => void
   /** Для сценариев инцидентов: ремонтник, наладчик, тележки и обычный AGV проезда у фронта (его прячут на время затора). */
   actors: { crew: Actor[]; carts: Cart[]; laneAgv: (on: boolean) => void }
+  cargo: {
+    partAt: (x: number, height: number, z: number) => void
+    supply: (fraction: number, delivering: boolean) => void
+    reset: () => void
+  }
 }
 
 /** Что стоит на местах тары: по группе мест — свой набор (как на схеме). */
@@ -932,7 +938,7 @@ function stock(k: Kit, st: THREE.Object3D, spots: Rect[], seed: number, kinds: (
   })
 }
 
-export function buildShop(k: Kit, statics: THREE.Object3D, dynamics: THREE.Object3D, flashes: THREE.Object3D, tpl: ShopKit | null = null): Shop {
+export function buildShop(k: Kit, statics: THREE.Object3D, dynamics: THREE.Object3D, flashes: THREE.Object3D, tpl: ShopKit | null = null, withIncidents = false): Shop {
   TPL = tpl
   hall(k, statics)
   const lines = [...LINES.map((L, i) => buildLine(k, statics, dynamics, flashes, L, i)), buildCells(k, statics, dynamics, flashes)]
@@ -1033,7 +1039,7 @@ export function buildShop(k: Kit, statics: THREE.Object3D, dynamics: THREE.Objec
   const fixtures = lines.flatMap((l) => l.fixtures)
 
   /* актёры сценариев инцидентов: созданы заранее (экземпляры собираются один раз), видны только в сценарии */
-  const crewPeople = [person(k, dynamics, 0, 0, 0, BLUE_SUIT, "walk", null, 9.1), person(k, dynamics, 0, 0, 0, GREY_SUIT, "walk", null, 2.7)]
+  const crewPeople = withIncidents ? [person(k, dynamics, 0, 0, 0, BLUE_SUIT, "walk", null, 9.1), person(k, dynamics, 0, 0, 0, GREY_SUIT, "walk", null, 2.7)] : []
   const crew: Actor[] = crewPeople.map((pp) => {
     pp.g.visible = false
     return {
@@ -1063,7 +1069,7 @@ export function buildShop(k: Kit, statics: THREE.Object3D, dynamics: THREE.Objec
       },
     }
   })
-  const cartAgvs = [0, 1, 2, 3].map(() => agv(k, dynamics, [[0, 0], [1, 0]], 0))
+  const cartAgvs = Array.from({ length: withIncidents ? 4 : 0 }, (_, i) => agv(k, dynamics, [[0, 0], [1, 0]], 0, i >= 2))
   const carts: Cart[] = cartAgvs.map((a) => {
     a.g.visible = false
     a.beacon.material.opacity = 0.9
@@ -1079,11 +1085,74 @@ export function buildShop(k: Kit, statics: THREE.Object3D, dynamics: THREE.Objec
     }
   })
   const lane = agvs[1]
+  const source = lines[2].fixtures[4]
+  let partInScenario = false
+  let originalVisibility = true
+  const plates: THREE.Object3D[] = []
+  if (withIncidents) {
+    source.part.name = "incident-inspected-part"
+    wireBox(k, dynamics, SUPPLY_SLOT.x, 0, SUPPLY_SLOT.z, BLUE, "#24477f", 1.4, 1.2, 0.95, null)
+    for (let i = 0; i < 4; i++) {
+      const plate = k.box(dynamics, "metal", RAW, [0.85, 0.14, 1.0], [SUPPLY_SLOT.x, 0.18 + i * 0.19, SUPPLY_SLOT.z])
+      plate.name = `incident-supply-${i}`
+      plates.push(plate)
+    }
+  }
+  function supply(fraction: number, delivering: boolean) {
+    plates.forEach((plate, i) => {
+      const progress = clamp(plates.length * fraction - i)
+      const inBinY = 0.18 + i * 0.19
+      plate.visible = delivering || progress >= 0.5
+      if (delivering) {
+        const from = cartAgvs[1].g.position
+        plate.position.set(lerp(from.x, SUPPLY_SLOT.x, progress), lerp(0.61 + i * 0.18, inBinY, progress) + Math.sin(progress * Math.PI) * 1.25, lerp(from.z, SUPPLY_SLOT.z, progress))
+      } else plate.position.set(SUPPLY_SLOT.x, inBinY, SUPPLY_SLOT.z)
+    })
+  }
 
   return {
     wow: { head: runner.head, shouting: () => shouting },
     robots,
+    toolRoute(index) {
+      // Та же кинематика, что у движущейся горелки; неподвижные выдержки не оставляют лишних точек.
+      const rb = robots[index]
+      const line = lines.find(l => l.robots.includes(rb))
+      if (!line) return []
+      const plan = line.plans[line.robots.indexOf(rb)]
+      const saved = { z: rb.base.position.z, yaw: rb.j1.rotation.y, a: -rb.j2.rotation.z, e: rb.j3.rotation.z }
+      const wrist = rb.j5.rotation.z
+      const welding = rb.welding
+      const points: THREE.Vector3[] = []
+      const tip = new THREE.Vector3()
+      for (let t = 0; t <= plan.T; t += 0.035) {
+        planAt(rb, plan, t - plan.offset)
+        rb.tip.getWorldPosition(tip)
+        if (!points.length || points[points.length - 1].distanceToSquared(tip) >= 0.22 ** 2) points.push(tip.clone())
+      }
+      pose(rb, saved)
+      rb.j5.rotation.z = wrist
+      rb.welding = welding
+      rb.tip.updateWorldMatrix(true, false)
+      return points
+    },
     actors: { crew, carts, laneAgv: (on) => void (lane.g.visible = on) },
+    cargo: {
+      partAt(x, height, z) {
+        if (!partInScenario) originalVisibility = source.part.visible
+        partInScenario = true
+        source.part.visible = true
+        source.part.position.set(x, height - 0.98, z)
+      },
+      supply,
+      reset() {
+        if (partInScenario) {
+          source.part.position.set(source.x, 0, source.z)
+          source.part.visible = originalVisibility
+          partInScenario = false
+        }
+        supply(1, false)
+      },
+    },
     animate(t) {
       for (const l of lines)
         l.robots.forEach((rb, i) => {
@@ -1097,7 +1166,7 @@ export function buildShop(k: Kit, statics: THREE.Object3D, dynamics: THREE.Objec
           else planAt(rb, l.plans[i], rb.holdT + (rb.hold === "jitter" ? (Math.floor(t * 7) % 3) * 0.09 * Math.sin(t * 31) : 0))
           rb.welding = false
         })
-      for (const f of fixtures) fixtureAt(f, t)
+      for (const f of fixtures) if (!partInScenario || f !== source) fixtureAt(f, t)
       for (const p of people) animatePerson(p, t)
       shouting = runAt(runner, t)
       for (const a of agvs) {

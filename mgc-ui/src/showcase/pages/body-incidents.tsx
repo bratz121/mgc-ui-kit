@@ -110,8 +110,9 @@ function IncidentsStage() {
     let scene: BodyShop | null = null
     setStatus("loading")
     import("@/showcase/body3d/scene")
-      .then(({ createBodyShop }) =>
-        createBodyShop({
+      .then(({ createBodyShop }) => {
+        if (!alive) return
+        return createBodyShop({
           host,
           base: BASE,
           onSafe: () => alive && setQuality(false),
@@ -120,8 +121,9 @@ function IncidentsStage() {
             onFeed: (e) => alive && setFeed((f) => [e, ...f].slice(0, 8)),
           },
         })
-      )
+      })
       .then((s) => {
+        if (!s) return
         if (!alive) return s.dispose()
         scene = s
         sceneRef.current = s
@@ -161,12 +163,14 @@ function IncidentsStage() {
     }
   }, [full])
 
-  const play = (id: string) => {
-    sceneRef.current?.incidents?.play(id)
-    if (!playing) {
-      setPlaying(true)
-      sceneRef.current?.play(true)
-    }
+  const play = (id?: string) => {
+    const scene = sceneRef.current
+    if (!scene?.incidents) return
+    if (id) scene.incidents.play(id)
+    else scene.incidents.next()
+    // play(true) будит рендер и после завершения без повтора в режиме уменьшенного движения.
+    scene.play(true)
+    setPlaying(true)
   }
   const ready = status === "ready"
 
@@ -184,7 +188,7 @@ function IncidentsStage() {
       className={cn(
         "dark m-0 grid w-full min-w-0 max-w-none gap-4 rounded-2xl bg-background p-3 text-foreground lg:grid-cols-[minmax(0,1fr)_19rem]",
         full
-          ? "fixed inset-0 h-dvh max-h-none content-start overflow-y-auto overscroll-contain rounded-none lg:grid-cols-[minmax(0,1fr)_21rem] lg:grid-rows-[minmax(0,1fr)]"
+          ? "fixed inset-0 h-dvh max-h-none max-lg:flex max-lg:flex-col max-lg:[&>*]:shrink-0 content-start overflow-y-auto overscroll-contain rounded-none lg:grid-cols-[minmax(0,1fr)_21rem] lg:grid-rows-[minmax(0,1fr)]"
           : "static"
       )}
     >
@@ -344,7 +348,7 @@ function IncidentsStage() {
             <h3 id="incident-play" className="text-sm font-semibold">
               Проиграть сценарий
             </h3>
-            <Button size="xs" variant="ghost" disabled={!ready} onClick={() => sceneRef.current?.incidents?.next()}>
+            <Button size="xs" variant="ghost" disabled={!ready} onClick={() => play()}>
               <SkipForwardIcon />
               Следующий
             </Button>
