@@ -316,21 +316,21 @@ function IncidentsStage() {
           </div>
         </div>
 
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span id="incident-views" className="text-xs text-muted-foreground">
+            Ракурс
+          </span>
+          <ButtonGroup aria-labelledby="incident-views">
+            <Button size="sm" variant="outline" disabled={!ready} onClick={() => showView("overview")}>Общий вид</Button>
+            <Button size="sm" variant="outline" disabled={!ready} onClick={() => showView("weld-cell")}>Сварочная ячейка</Button>
+            <Button size="sm" variant="outline" disabled={!ready} onClick={() => showView("line3-robots")}>Роботы линии 3</Button>
+          </ButtonGroup>
+          <Button ref={fullscreenRef} size="sm" variant="ghost" className="ml-auto" onClick={toggleFull}>
+            {full ? <MinimizeIcon /> : <MaximizeIcon />}
+            {full ? "Свернуть" : "На весь экран"}
+          </Button>
+        </div>
         <div className={cn("relative flex min-w-0 flex-col gap-3", full && "lg:min-h-0 lg:flex-1 lg:overflow-y-auto")}>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span id="incident-views" className="text-xs text-muted-foreground">
-              Ракурс
-            </span>
-            <ButtonGroup aria-labelledby="incident-views">
-              <Button size="sm" variant="outline" disabled={!ready} onClick={() => showView("overview")}>Общий вид</Button>
-              <Button size="sm" variant="outline" disabled={!ready} onClick={() => showView("weld-cell")}>Сварочная ячейка</Button>
-              <Button size="sm" variant="outline" disabled={!ready} onClick={() => showView("line3-robots")}>Роботы линии 3</Button>
-            </ButtonGroup>
-            <Button ref={fullscreenRef} size="sm" variant="ghost" className="ml-auto" onClick={toggleFull}>
-              {full ? <MinimizeIcon /> : <MaximizeIcon />}
-              {full ? "Свернуть" : "На весь экран"}
-            </Button>
-          </div>
           <div
             ref={hostRef}
             role="group"

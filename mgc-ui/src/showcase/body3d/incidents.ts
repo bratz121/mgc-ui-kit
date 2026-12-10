@@ -919,10 +919,10 @@ export function createIncidents(o: {
     const { w, h, x, y } = frame
     const off = frame.off || x < 0 || x > w || y < 0 || y > h
     const margin = 12
-    const gap = 84 // оставляем место и подписи над объектом, а не только самому маяку
-    const top = legend ? 2 * margin + legend : margin
+    const top = margin
     const bottom = h - (timeline ? 2 * margin + timeline : margin)
-    const fits = w >= 2 * (width + gap + margin) && bottom - top >= height
+    // в углу карточка не закрывает цех: нужна ширина под карточку и ещё хотя бы под половину кадра
+    const fits = w >= 2 * width + 4 * margin && bottom - (legend ? 2 * margin + legend : top) >= height
     const placement = fits ? "overlay" : "below"
     if (card.dataset.placement !== placement) card.dataset.placement = placement
 
@@ -932,15 +932,17 @@ export function createIncidents(o: {
       return
     }
 
-    // Камера ставит событие в центр кадра и облетает его — маяк ходит около середины экрана.
-    // Сторону меняем с запасом (маяк ушёл за 38 % / 62 % ширины), иначе карточка скачет слева направо.
-    if (!cardSide) cardSide = x <= w / 2 ? "right" : "left"
-    else if (cardSide === "right" && x > w * 0.62) cardSide = "left"
-    else if (cardSide === "left" && x < w * 0.38) cardSide = "right"
+    // Карточка стоит в верхнем правом углу сцены и не ездит за маяком: событие и люди вокруг него остаются открыты.
+    // Если маяк сам ушёл под угол — карточка переходит в левый угол, под легенду (с запасом, чтобы не прыгать на границе).
+    const rightLeft = w - width - margin
+    const underRight = !off && x > rightLeft - 48 && y < top + height + 48
+    const underLeft = !off && x < width + 2 * margin + 48 && y < (legend ? 2 * margin + legend : top) + height + 48
+    if (!cardSide) cardSide = underRight ? "left" : "right"
+    else if (cardSide === "right" && underRight && !underLeft) cardSide = "left"
+    else if (cardSide === "left" && !underRight) cardSide = "right"
     const right = cardSide === "right"
-    const targetLeft = off ? w - width - margin : clamp(right ? x + gap : x - gap - width, margin, w - width - margin)
-    const targetUpper = off ? top : clamp(y - height / 2, top, bottom - height)
-    // к новому месту карточка доезжает плавно; первый показ — сразу на месте
+    const targetLeft = right ? rightLeft : margin
+    const targetUpper = right ? top : legend ? 2 * margin + legend : top
     if (!cardAt) cardAt = { left: targetLeft, upper: targetUpper }
     else {
       cardAt.left += (targetLeft - cardAt.left) * 0.2
@@ -953,8 +955,11 @@ export function createIncidents(o: {
     if (leaderEl) {
       leaderEl.hidden = off
       if (!off) {
-        const dx = (right ? left : left + width) - x
-        const dy = clamp(y, upper + 8, upper + height - 8) - y
+        // выноска — от маяка к ближайшей точке карточки
+        const ex = clamp(x, left + 8, left + width - 8)
+        const ey = clamp(y, upper + 8, upper + height - 8)
+        const dx = ex - x
+        const dy = ey - y
         leaderEl.style.width = `${Math.hypot(dx, dy)}px`
         leaderEl.style.transform = `translate(${x - left}px, ${y - upper}px) rotate(${Math.atan2(dy, dx)}rad)`
       }
@@ -1055,6 +1060,7 @@ export function createIncidents(o: {
       rb.hold = null
       rb.holdT = null
     }
+    shop.statusFocus?.(false)
     for (const a of shop.actors.crew) a.show(false)
     for (const a of shop.actors.carts) a.show(false)
     shop.actors.laneAgv(true)
@@ -1380,6 +1386,8 @@ export function createIncidents(o: {
           chips.delete(key)
         }
       shop.robots.forEach((rb, i) => (rb.hold = holds.get(i) ?? null))
+      // пока событие не закрыто, кольца статуса вне события приглушены: в кадре одна точка фокуса
+      shop.statusFocus?.(!!st.level && st.level !== "ok")
       shop.actors.laneAgv(!laneOff)
       // авария и безопасность: в момент инцидента — вспышка по краям экрана
       if (entered && (st.level === "crit" || st.level === "safety") && st.focus) c.alarm()

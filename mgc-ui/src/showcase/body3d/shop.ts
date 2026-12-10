@@ -1054,6 +1054,8 @@ export type Shop = {
   robots: Robot[]
   /** Кольца статуса роботов — отдельный слой для сцены (не через instancer). */
   status?: THREE.Object3D
+  /** Идёт событие: кольца, которые к нему не относятся, приглушаются. */
+  statusFocus?: (on: boolean) => void
   toolRoute: (index: number) => THREE.Vector3[]
   /** reduced — без пульса красных колец. */
   animate: (t: number, reduced?: boolean) => void
@@ -1135,19 +1137,22 @@ const STATUS_FRAG = /* glsl */ `
   }`
 
 /**
- * Кольца статуса под роботами: зелёное — работает (чёткий контур почти без заливки, не перебивает события),
- * красное — простой (залито, дышит, от робота расходится волна).
- * Два InstancedMesh на все кольца; матрицы пересчитываются только при смене статуса.
+ * Кольца статуса под роботами, по иерархии внимания:
+ * событие — красное, залито, дышит, от робота расходится волна (робота остановил сценарий);
+ * простой по графику — ровный красный круг, без волны;
+ * работает — тихий зелёный контур почти без заливки.
+ * Пока идёт событие, всё, что к нему не относится, приглушается: в кадре одна точка фокуса.
+ * Три InstancedMesh на все кольца; матрицы пересчитываются только при смене статуса.
  */
 function statusRings(robots: Robot[]) {
   const group = new THREE.Group()
   group.name = "robot-status"
   const geometry = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
-  const layer = (name: string, color: string, opacity: number, wave: number, fillFar: number) => {
+  const layer = (name: string, color: string, wave: number, fillFar: number) => {
     const material = new THREE.ShaderMaterial({
       uniforms: {
         uColor: { value: new THREE.Color(color) },
-        uOpacity: { value: opacity },
+        uOpacity: { value: 1 },
         uTime: { value: 0 },
         uWave: { value: wave },
         uFillFar: { value: fillFar },
@@ -1171,32 +1176,41 @@ function statusRings(robots: Robot[]) {
     group.add(mesh)
     return mesh
   }
-  const run = layer("robot-status-run", LEVEL_GLOW.ok, 0.6, 0, 0.1)
-  const down = layer("robot-status-down", LEVEL_GLOW.crit, 0.95, 1, 0.42)
+  const run = layer("robot-status-run", LEVEL_GLOW.ok, 0, 0.1)
+  const idle = layer("robot-status-down", LEVEL_GLOW.crit, 0, 0.42)
+  const alarm = layer("robot-status-alarm", LEVEL_GLOW.crit, 1, 0.5)
+  const layers = [run, idle, alarm]
   const hidden = new THREE.Matrix4().makeScale(0, 0, 0)
   const at = new THREE.Matrix4()
   let last = ""
+  let focus = false
+  let incident = false
   return {
     group,
+    focus(on: boolean) {
+      incident = on
+    },
     update(t: number, reduced: boolean) {
-      const key = robots.map((rb) => (robotDown(rb) ? 1 : 0)).join("")
+      // 0 — работает, 1 — простой по графику, 2 — остановлен событием
+      const key = robots.map((rb) => (rb.hold !== null ? 2 : rb.down ? 1 : 0)).join("")
       if (key !== last) {
         last = key
         robots.forEach((rb, i) => {
           const size = 3.1 * rb.scale
           // над шпалами и рельсами конвейера дорожки (0,23 м), чтобы обод не резался
           at.makeScale(size, 1, size).setPosition(rb.x, 0.25, rb.z)
-          const stopped = key[i] === "1"
-          run.setMatrixAt(i, stopped ? hidden : at)
-          down.setMatrixAt(i, stopped ? at : hidden)
+          layers.forEach((m, state) => m.setMatrixAt(i, String(state) === key[i] ? at : hidden))
         })
-        run.instanceMatrix.needsUpdate = true
-        down.instanceMatrix.needsUpdate = true
+        for (const m of layers) m.instanceMatrix.needsUpdate = true
       }
-      const u = down.material.uniforms
+      focus = incident || last.includes("2")
+      const breath = reduced ? 1 : 0.5 + 0.5 * Math.sin(t * 3.6)
+      run.material.uniforms.uOpacity.value = focus ? 0.22 : 0.6
+      idle.material.uniforms.uOpacity.value = focus ? 0.3 : 0.8
+      const u = alarm.material.uniforms
       u.uTime.value = t
       u.uWave.value = reduced ? 0 : 1
-      u.uOpacity.value = reduced ? 0.95 : 0.7 + 0.3 * (0.5 + 0.5 * Math.sin(t * 3.6))
+      u.uOpacity.value = 0.75 + 0.25 * breath
     },
   }
 }
@@ -1389,6 +1403,7 @@ export function buildShop(k: Kit, statics: THREE.Object3D, dynamics: THREE.Objec
     wow: { head: runner.head, shouting: () => shouting },
     robots,
     status: rings.group,
+    statusFocus: rings.focus,
     weldRobot: lines[2].robots[WELD_INSPECTION.robot],
     toolRoute(index) {
       // Та же кинематика, что у движущейся горелки; неподвижные выдержки не оставляют лишних точек.
