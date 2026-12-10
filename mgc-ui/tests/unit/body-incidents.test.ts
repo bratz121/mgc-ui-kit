@@ -1,6 +1,6 @@
 import { PerspectiveCamera, Scene, Vector3, Object3D } from "three"
 import { afterEach, expect, it, vi } from "vitest"
-import { createIncidents, type FeedEntry, type IncidentState } from "@/showcase/body3d/incidents"
+import { createIncidents, type FeedEntry, type IncidentState, stackOrder } from "@/showcase/body3d/incidents"
 import { INCIDENT_LIST } from "@/showcase/body3d/signs"
 
 afterEach(() => vi.unstubAllGlobals())
@@ -154,4 +154,36 @@ it("пунктир R2 виден только на пробном цикле и 
   engine.play("safety")
   expect(trail?.visible).toBe(false)
   engine.dispose()
+})
+
+it("каскад: одновременные события получают номера 2 и 3, снимаются по ходу и дают один итог", () => {
+  const { engine, states, feed, carts } = fixture()
+  engine.play("cascade")
+  engine.update(4, 4, false)
+  expect(states.at(-1)).toMatchObject({ id: "cascade", level: "crit", events: [] })
+  engine.update(6, 10, false)
+  expect(states.at(-1)?.events).toEqual([expect.objectContaining({ key: "jam", n: 2, level: "crit", status: "Затор" })])
+  expect(carts.filter(c => c.visible)).toHaveLength(3)
+  engine.update(5, 15, false)
+  expect(states.at(-1)?.events.map(e => [e.key, e.n, e.level])).toEqual([["jam", 2, "crit"], ["shortage", 3, "warn"]])
+  engine.update(8, 23, false)
+  // ремонт: основное — уже «Ремонт», затор ещё авария: он тяжелее и встаёт в стопке выше
+  const st = states.at(-1)!
+  expect(st.level).toBe("warn")
+  expect(stackOrder([{ key: null, level: st.level! }, ...st.events]).map(x => x.key)).toEqual(["jam", null, "shortage"])
+  engine.select("shortage")
+  engine.update(7, 30, false)
+  expect(states.at(-1)?.events.find(e => e.key === "jam")).toMatchObject({ level: "ok", status: "Снято" })
+  engine.update(3, 33, false)
+  expect(states.at(-1)?.events.map(e => e.key)).toEqual(["shortage"])
+  expect(states.at(-1)?.events[0]).toMatchObject({ n: 3, level: "ok", status: "Пополнено" })
+  engine.update(4.5, 37.5, false)
+  expect(feed).toHaveLength(1)
+  expect(feed[0].summary).toMatch(/^Простой 5:30, затор и нехватка сняты$/)
+  engine.dispose()
+})
+
+it("стопка: сверху тяжелее, при равной тяжести основное первым", () => {
+  const items = [{ key: "main", level: "warn" as const }, { key: "a", level: "ok" as const }, { key: "b", level: "crit" as const }, { key: "c", level: "warn" as const }]
+  expect(stackOrder(items).map(x => x.key)).toEqual(["b", "main", "c", "a"])
 })

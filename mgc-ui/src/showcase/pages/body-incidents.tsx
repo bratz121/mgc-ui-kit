@@ -11,7 +11,7 @@ import { ButtonGroup } from "@/components/ui/button-group"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
-import type { FeedEntry, IncidentState } from "@/showcase/body3d/incidents"
+import { type FeedEntry, type IncidentState, stackOrder } from "@/showcase/body3d/incidents"
 import type { BodyShop } from "@/showcase/body3d/scene"
 import { clock, INCIDENT_LIST, LEVEL_FILL, LEVEL_NAME, LEVEL_SOFT, LEVEL_TEXT, LEVELS, type Level, signSvg } from "@/showcase/body3d/signs"
 import { DocPage, DocSection, Rules } from "@/showcase/doc"
@@ -52,11 +52,38 @@ function StepTrack({ state, level, className }: { state: "done" | "current" | "n
 
 const stepState = (i: number, step: number) => (i < step ? "done" : i === step ? "current" : "next")
 
-/** Карточка события у маяка. Положение, таймер и строку состояния пишет сцена — без перерисовки React каждый кадр. */
-function IncidentCard({ state, ref }: { state: IncidentState | null; ref: React.Ref<HTMLDivElement> }) {
-  const level = state?.level ?? "ok"
+/** Строка стопки: основное событие (key null) или одновременное с ним. */
+type StackItem = { key: string | null; n: number; title: string; place: string; level: Level; status: string; timerLabel: string }
+
+/**
+ * Порядок стопки: сверху самое тяжёлое (авария, безопасность, внимание, ТО, норма), при равной тяжести основное — первым.
+ * Развёрнуто выбранное событие, а пока пользователь не выбирал — верхнее.
+ */
+function stackOf(state: IncidentState | null, picked: string | null | undefined) {
+  if (!state?.level) return { open: null, rest: [] as StackItem[] }
+  const main: StackItem = { key: null, n: 1, title: state.title, place: state.place, level: state.level, status: state.status, timerLabel: state.timerLabel }
+  const all = [main, ...state.events.map((e) => ({ ...e, key: e.key as string | null }))]
+  const order = stackOrder(all)
+  const open = (picked !== undefined && order.find((x) => x.key === picked)) || order[0]
+  return { open, rest: order.filter((x) => x !== open) }
+}
+
+/** Свёрнутых строк под карточкой — не больше двух, остальное — одной строкой «ещё N». */
+const STACK_ROWS = 2
+
+/**
+ * Карточка события в углу сцены. Положение, таймеры и строку состояния пишет сцена — без перерисовки React каждый кадр.
+ * Когда событий несколько, под развёрнутым — свёрнутые строки с тем же номером, что на метке в цехе.
+ */
+function IncidentCard({ state, ref, picked, onPick }: { state: IncidentState | null; ref: React.Ref<HTMLDivElement>; picked: string | null | undefined; onPick: (key: string | null) => void }) {
+  const { open, rest } = stackOf(state, picked)
+  const level = open?.level ?? state?.level ?? "ok"
+  const main = open?.key === null
+  const many = !!state?.events.length
   const now = state?.steps[state.step]
   const next = state?.steps[state.step + 1]
+  const shown = rest.slice(0, STACK_ROWS)
+  const more = rest.length - shown.length
   return (
     <div
       ref={ref}
@@ -72,17 +99,18 @@ function IncidentCard({ state, ref }: { state: IncidentState | null; ref: React.
       <div className="relative overflow-hidden rounded-xl border border-border bg-popover/95 text-popover-foreground shadow-[0_18px_40px_-12px_rgb(0_0_0/0.7),0_2px_8px_rgb(0_0_0/0.35)] backdrop-blur-md">
         <div className={cn("flex items-center gap-2 px-3 py-2 text-xs font-semibold transition-colors duration-300", LEVEL_SOFT[level], LEVEL_TEXT[level])}>
           <Sign level={level} size={14} />
-          <span>{state?.status}</span>
+          <span>{open?.status}</span>
+          {many && <span className="ml-auto font-medium text-foreground/70 tabular-nums">№ {open?.n}</span>}
         </div>
         <div className="px-3 pt-2.5 pb-3">
-          <p className="text-sm leading-snug font-semibold text-balance">{state?.title}</p>
-          <p className="mt-0.5 text-xs text-muted-foreground">{placeText(state?.place)}</p>
+          <p className="text-sm leading-snug font-semibold text-balance">{open?.title}</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">{placeText(open?.place)}</p>
           <p className="mt-3 flex items-baseline gap-2">
             <span data-timer className="font-mono text-[1.75rem] leading-none font-semibold tracking-tight tabular-nums" />
-            <span className="text-xs text-muted-foreground">{state?.timerLabel}</span>
+            <span className="text-xs text-muted-foreground">{open?.timerLabel}</span>
           </p>
           <p data-note className="mt-1.5 min-h-4 text-xs text-muted-foreground" />
-          {state && (
+          {state && main && (
             <>
               <div className="mt-3 flex gap-1">
                 {state.steps.map((s, i) => (
@@ -95,7 +123,31 @@ function IncidentCard({ state, ref }: { state: IncidentState | null; ref: React.
               </p>
             </>
           )}
+          {state && !main && <p className="mt-3 truncate text-xs text-muted-foreground">Вызвано событием № 1: {state.title}</p>}
         </div>
+        {rest.length > 0 && (
+          <ul aria-label="Другие события сейчас" className="pointer-events-auto divide-y divide-border border-t border-border">
+            {shown.map((x) => (
+              <li key={x.key ?? "main"}>
+                <button
+                  type="button"
+                  onClick={() => onPick(x.key)}
+                  aria-label={`Развернуть событие № ${x.n}: ${x.title}, ${LEVEL_NAME[x.level]}`}
+                  className="flex min-h-11 w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors duration-150 hover:bg-foreground/[0.06] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-foreground/10"
+                >
+                  <Sign level={x.level} size={13} />
+                  <span className={cn("w-3.5 shrink-0 font-semibold tabular-nums", LEVEL_TEXT[x.level])}>{x.n}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium text-foreground">{x.title}</span>
+                    <span className="block truncate text-muted-foreground">{x.status}</span>
+                  </span>
+                  <span data-side-timer={x.key ?? "main"} className="shrink-0 font-mono text-foreground/80 tabular-nums" />
+                </button>
+              </li>
+            ))}
+            {more > 0 && <li className="px-3 py-1.5 text-xs text-muted-foreground">ещё {more}, все в «Событиях смены»</li>}
+          </ul>
+        )}
       </div>
     </div>
   )
@@ -112,6 +164,8 @@ function IncidentsStage() {
   const [status, setStatus] = React.useState<"loading" | "ready" | "error">("loading")
   const [attempt, setAttempt] = React.useState(0)
   const [incident, setIncident] = React.useState<IncidentState | null>(null)
+  /** Какое из одновременных событий развёрнуто: undefined — пока не выбирали (развёрнуто самое тяжёлое). */
+  const [picked, setPicked] = React.useState<{ id: string; key: string | null } | null>(null)
   const [feed, setFeed] = React.useState<FeedEntry[]>([])
   const [playing, setPlaying] = React.useState(true)
   const [loop, setLoop] = React.useState(true)
@@ -182,6 +236,10 @@ function IncidentsStage() {
   }, [attempt])
 
   React.useEffect(() => sceneRef.current?.reducedMotion(reduced), [reduced])
+
+  // развёрнутое в карточке событие — сцене: к нему выноска и камера, его таймер в карточке
+  const openKey = stackOf(incident, picked && picked.id === incident?.id ? picked.key : undefined).open?.key ?? null
+  React.useEffect(() => sceneRef.current?.incidents?.select(openKey), [openKey])
 
   // Верхний слой браузера обходит изоляцию разделов витрины, не перемонтируя WebGL-сцену.
   const toggleFull = () => {
@@ -335,7 +393,7 @@ function IncidentsStage() {
             ref={hostRef}
             role="group"
             aria-roledescription="3D-сцена"
-            aria-label="Цех «Системы кузова» в 3D с проигрываемыми событиями: поломка, безопасность, брак, нехватка, затор, плановое ТО"
+            aria-label="Цех «Системы кузова» в 3D с проигрываемыми событиями: поломка, безопасность, брак, нехватка, затор, плановое ТО, каскад"
             tabIndex={0}
             onFocus={(e) => e.target === e.currentTarget && sceneRef.current?.wheelZoom(true)}
             onBlur={(e) => e.target === e.currentTarget && sceneRef.current?.wheelZoom(full)}
@@ -403,7 +461,7 @@ function IncidentsStage() {
               </div>
             )}
           </div>
-          <IncidentCard ref={cardRef} state={incident} />
+          <IncidentCard ref={cardRef} state={incident} picked={picked && picked.id === incident?.id ? picked.key : undefined} onPick={(key) => incident && setPicked({ id: incident.id, key })} />
         </div>
       </div>
 
@@ -511,7 +569,7 @@ export function BodyIncidentsPage() {
   return (
     <DocPage
       title="Монитор событий цеха"
-      lead="Цех кузова в 3D, где события проигрываются прямо в сцене: поломка робота, нарушение безопасности, брак, нехватка комплектующих, затор AGV и плановое ТО. Цех работает в своих цветах, а там, где что-то не так, загораются маяк, контур и знак события."
+      lead="Цех кузова в 3D, где события проигрываются прямо в сцене: поломка робота, нарушение безопасности, брак, нехватка комплектующих, затор AGV, плановое ТО и каскад из нескольких событий сразу. Цех работает в своих цветах, а там, где что-то не так, загораются маяк, контур и знак события."
     >
       <DocSection
         title="Цех и события"
@@ -560,16 +618,26 @@ export function BodyIncidentsPage() {
               <b>Статус робота</b> — кольцо на полу под основанием: зелёное — работает, красное с пульсом — простой. Робот в простое стоит: по графику цеха или пока его остановило событие.
             </span>
           </li>
+          <li className="flex gap-2.5">
+            <span aria-hidden="true" className="mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border border-destructive/50 bg-destructive-soft text-[10px] font-semibold text-destructive">
+              2
+            </span>
+            <span>
+              <b>Несколько событий сразу</b> — у каждого номер: на метке в цехе и в строке карточки. Развёрнуто самое тяжёлое, остальные свёрнуты под ним; нажмите строку, чтобы развернуть её, — выноска и камера перейдут к этому событию. Больше трёх — строка «ещё N», всё остальное в «Событиях смены».
+            </span>
+          </li>
         </ul>
         <Rules
           do={[
             "Цех остаётся цветным, а событие выделяется светом: маяк, контур, волна и знак уровня.",
             "Знак уровня — разной формы: ромб, восьмиугольник, треугольник, круг, квадрат; читается и без цвета.",
             "Волна по полу — один раз, когда событие появилось; постоянно мигает только луч аварии.",
+            "Несколько событий — одна карточка стопкой: сверху самое тяжёлое, у каждого номер как на метке в цехе.",
           ]}
           dont={[
             "Не заливать робота цветом статуса: статус — только кольцо под основанием, а оранжевый корпус остаётся.",
             "Не вешать кружки на всё оборудование сразу — внимание теряется.",
+            "Не открывать по карточке на каждое событие и не тянуть выноски ко всем: выноска одна — к развёрнутому.",
             "Не показывать плановое ТО как аварию: синий, без луча и волны.",
           ]}
         />
@@ -582,6 +650,7 @@ export function BodyIncidentsPage() {
           <li>Маяк, луч, волна, контур клетки, купол, завеса, пунктир пути — около десяти простых сеток со своим свечением, без света и теней.</li>
           <li>Контур сквозь ограждения и приглушение цеха — только с «Высоким качеством»; на слабых машинах маяки, лучи, подписи и карточка остаются.</li>
           <li>Карточка события и подписи — HTML поверх сцены: положение, таймер и строку состояния каждый кадр пишет сцена, React перерисовывает карточку только при смене шага.</li>
+          <li>Одновременные события сценарий объявляет так же, каждый кадр: <code>c.event(ключ, …)</code> — номер, место, уровень, с какой минуты идёт таймер. Номер держится, пока событие открыто; порядок стопки — <code>stackOrder</code>, тяжесть по LEVELS.</li>
         </ul>
       </DocSection>
     </DocPage>

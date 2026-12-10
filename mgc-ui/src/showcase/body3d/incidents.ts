@@ -14,7 +14,7 @@ import * as THREE from "three"
 import { clamp } from "@/showcase/plant3d/util"
 
 import { CELLS, LINE1, LINE2, LINE3, SUPPLY_SLOT, WELD_INSPECTION } from "./layout"
-import { clock, LEVEL_CHIP, LEVEL_GLOW, LEVEL_NAME, LEVEL_TEXT, type Level, signSvg } from "./signs"
+import { clock, LEVEL_CHIP, LEVEL_GLOW, LEVEL_NAME, LEVEL_TEXT, LEVELS, type Level, signSvg } from "./signs"
 import type { Shop } from "./shop"
 
 type P2 = [number, number]
@@ -37,7 +37,19 @@ export type IncidentState = {
   step: number
   timerLabel: string
   replay: boolean
+  /**
+   * Другие события, идущие одновременно с этим (каскад): номер как на метке в цехе, уровень, статус, строка.
+   * Пусто — событие одно. Само событие сценария всегда № 1.
+   */
+  events: SideEvent[]
 }
+/** Событие, идущее одновременно с основным: в сцене — метка с номером, в карточке — свёрнутая строка. */
+export type SideEvent = { key: string; n: number; title: string; place: string; level: Level; status: string; note: string; timerLabel: string }
+/** Тяжесть уровня для порядка стопки: авария выше безопасности, безопасность выше внимания и т. д. */
+export const levelRank = (l: Level) => LEVELS.indexOf(l)
+/** Стопка карточки: сверху самое тяжёлое; при равной тяжести — в порядке появления (основное первым). */
+export const stackOrder = <T extends { level: Level }>(items: T[]) =>
+  items.map((x, i) => ({ x, i })).sort((a, b) => levelRank(a.x.level) - levelRank(b.x.level) || a.i - b.i).map(({ x }) => x)
 export type FeedEntry = { key: number; id: string; title: string; place: string; level: Level; summary: string; time: string }
 
 /* ───────────── сценарии ───────────── */
@@ -71,6 +83,11 @@ type Ctx = {
   /** Первый кадр шага. */
   entered: boolean
   hold: (robot: number, mode: "freeze" | "jitter" | "test") => void
+  /**
+   * Ещё одно событие в этот же момент (каскад): метка с номером над site, строка в карточке.
+   * since — с какой отметки часов сценария идёт его таймер. Вызывать каждый кадр, пока событие открыто.
+   */
+  event: (key: string, e: { title: string; place: string; level: Level; status: string; note: string; timerLabel: string; since: number; site: P2 }) => void
   shop: Shop
   laneAgv: (on: boolean) => void
 }
@@ -490,6 +507,110 @@ export const SCENARIOS: Scenario[] = [
         c.fence(L1_CAGE, "ok", { dashed: true, fade: 1 - c.k })
       }
     },
+  },  {
+    // Каскад: одна поломка тянет за собой ещё два события — в кадре сразу три, карточка показывает их стопкой.
+    id: "cascade",
+    title: "Каскад после поломки",
+    place: "Линия 2 · робот R2 · сварка",
+    level: "crit",
+    site: L2R,
+    view: viewAt((L2R[0] + JAM_X) / 2 - 4, (L2R[1] + JAM_Z) / 2, 4, 1.6),
+    timerLabel: "простой",
+    timerFrom: 0,
+    summary: (t) => `Простой ${t}, затор и нехватка сняты`,
+    steps: [
+      { title: "Предвестник", at: -6, real: 3, level: null },
+      { title: "Поломка R2", at: 0, real: 5, level: "crit", status: "Авария", note: "Робот R2 встал, сварка прервана", focus: true },
+      { title: "Затор", at: 40, real: 6, level: "crit", status: "Авария", note: "Кузова не уходят с линии: встал проезд" },
+      { title: "Нехватка", at: 95, real: 6, level: "crit", status: "Авария", note: "AGV-07 с деталями стоит в заторе" },
+      { title: "Ремонт", at: 150, real: 7, level: "warn", status: "Ремонт", note: (c) => `Ремонтник у R2 · ${clock(c.clock - 150)}` },
+      { title: "Поток пошёл", at: 260, real: 6, level: "warn", status: "Ремонт", note: "Пробный цикл R2, тележки разъезжаются" },
+      { title: "Восстановление", at: 330, real: 4, level: "ok", status: "Восстановлено", note: "R2 в работе, линия 1 пополнена" },
+    ],
+    run(c, i) {
+      const { carts, crew } = c.shop.actors
+      const repair = crew[0]
+      const operator = crew[1]
+      const jamSite: P2 = [JAM_X - 3.4, JAM_Z]
+      const queue = [0, 2, 3]
+      if (i === 0) {
+        c.hold(R_L2_1, "jitter")
+        c.ring(L2R, 2.3)
+        c.chip("pre", at3(L2R, 4.2), "R2 · рывок оси", null)
+        return
+      }
+      // поломка R2 — основное событие, № 1
+      if (i < 6) {
+        c.hold(R_L2_1, i === 5 ? "test" : "freeze")
+        c.hold(R_L2_0, "freeze")
+      }
+      const primary: Level = i <= 3 ? "crit" : i <= 5 ? "warn" : "ok"
+      c.beacon(L2R, primary, i <= 3)
+      c.fence(L2_CAGE, primary, i === 6 ? { fade: 1 - c.k } : {})
+      c.dim(i === 1 ? fadeIn(c.s, 0.8) : i === 6 ? 1 - fadeIn(c.s, 1.2) : 1)
+      if (i === 1) {
+        c.wave(L2R, "crit")
+        if (c.entered) c.burst(R_L2_1, 170, 1.15)
+      }
+      if (i === 4 || i === 5) {
+        repair.show(true)
+        if (i === 4) repair.walk(REPAIR_PATH, ease(Math.min(1, c.k * 1.6)) * lenOf(REPAIR_PATH))
+        else repair.work(REPAIR_PATH[2][0], REPAIR_PATH[2][1], -Math.PI / 2, c.t)
+      }
+      // затор у фронта: тележки с кузовами линии 2 встают в очередь — № 2
+      if (i >= 2 && i <= 5) {
+        c.laneAgv(false)
+        queue.forEach((n, q) => {
+          const arrive = i === 2 ? ease(c.k * 1.3 - q * 0.2) : 1
+          const leave = i === 5 ? ease(c.k * 1.2 - q * 0.1) * 26 : 0
+          carts[n].show(arrive > 0 && (i < 5 || c.k < 0.85))
+          carts[n].at(QUEUE[q] - (1 - arrive) * 16 + leave, JAM_Z, Math.PI / 2)
+        })
+        const cleared = i === 5
+        c.band(JAM_BAND, cleared ? 1 - c.k : i === 2 ? fadeIn(c.s, 0.5) : 1)
+        if (i === 2) c.wave(jamSite, "crit")
+        c.event("jam", {
+          title: "Затор AGV",
+          place: "Проезд у фронта цеха",
+          level: cleared ? "ok" : "crit",
+          status: cleared ? "Снято" : "Затор",
+          note: cleared ? "Тележки разъезжаются" : i === 4 ? "Оператор разбирает очередь" : "В очереди 3 тележки",
+          timerLabel: "затор",
+          since: 40,
+          site: jamSite,
+        })
+        if (i === 4) {
+          operator.show(true)
+          operator.walk(JAM_WALK, ease(Math.min(1, c.k * 1.4)) * lenOf(JAM_WALK))
+        }
+      }
+      // нехватка на линии 1: AGV-07 с деталями застрял в заторе — № 3
+      if (i >= 3) {
+        const filled = i === 6
+        if (!filled) c.hold(R_L1_1, "freeze")
+        c.fence(BIN_RECT, filled ? "ok" : "warn", { h: 1.4, ...(filled ? { fade: 1 - c.k } : {}) })
+        c.shop.cargo.supply(filled ? ease(c.k / 0.65) : 0, i >= 5)
+        if (i === 5) {
+          carts[1].show(true)
+          moveCart(carts[1], SUPPLY, ease(c.k) * (lenOf(SUPPLY) - 0.5))
+          c.path(SUPPLY, "warn")
+        }
+        if (filled) {
+          carts[1].show(c.k < 0.7)
+          moveCart(carts[1], SUPPLY, lenOf(SUPPLY) - 0.5)
+        }
+        c.event("shortage", {
+          title: "Нехватка комплектующих",
+          place: "Линия 1 · тара у робота R2",
+          level: filled ? "ok" : "warn",
+          status: filled ? "Пополнено" : "Ждёт деталей",
+          note: filled ? "Робот R2 линии 1 в работе" : i === 5 ? "AGV-07 в пути к линии 1" : "AGV-07 стоит в заторе",
+          timerLabel: "ожидание",
+          since: 95,
+          site: BIN_AT,
+        })
+      }
+    },
   },
 ]
 
@@ -732,6 +853,12 @@ function stripGeometry(path: P2[], w: number) {
 /* ───────────── режиссёр ───────────── */
 
 const SIGN_CLASS = "pointer-events-none absolute top-0 left-0 drop-shadow-[0_2px_6px_rgb(0_0_0/0.6)] will-change-transform"
+/** Метка одновременного события: знак уровня и номер, как в строке карточки. */
+const PIN_CLASS =
+  "pointer-events-none absolute top-0 left-0 inline-flex items-center gap-1 rounded-full border py-0.5 pr-2 pl-1 text-xs font-semibold shadow-[0_4px_14px_rgb(0_0_0/0.5)] will-change-transform"
+/** Номер на знаке основного маяка, когда событий несколько. */
+const pinNumber = (n: number, level: Level) =>
+  `<span class="absolute -top-1 -right-2.5 grid size-4 place-items-center rounded-full border text-[10px] leading-none font-semibold tabular-nums ${LEVEL_CHIP[level]}">${n}</span>`
 
 export type Incidents = ReturnType<typeof createIncidents>
 
@@ -893,6 +1020,14 @@ export function createIncidents(o: {
   let signLevel: Level | null = null
   const chips = new Map<string, { el: HTMLDivElement; at: THREE.Vector3; text: string; level: Level | null | undefined; used: boolean }>()
   let signAt: THREE.Vector3 | null = null
+  /** Одновременные события сценария: метка в цехе, данные для карточки; номер держится, пока событие открыто. */
+  type Side = { data: SideEvent; since: number; at: THREE.Vector3; pin: HTMLDivElement; pinKey: string; used: boolean }
+  const sides = new Map<string, Side>()
+  let sideSeq = 1
+  let sideSig = ""
+  /** Какое событие развёрнуто в карточке: null — основное. К нему ведёт выноска, его таймер в [data-timer]. */
+  let selected: string | null = null
+  let signNumbered = false
   let card: HTMLElement | null = null
   let timerEl: HTMLElement | null = null
   let noteEl: HTMLElement | null = null
@@ -1005,6 +1140,7 @@ export function createIncidents(o: {
       step: current.steps.filter((x, i) => x.level && i <= stepIndex).length - 1,
       timerLabel: current.timerLabel,
       replay: !recording,
+      events: [...sides.values()].map((x) => x.data),
     })
   }
 
@@ -1058,6 +1194,11 @@ export function createIncidents(o: {
     chips.clear()
     sign.style.visibility = "hidden"
     signAt = null
+    for (const x of sides.values()) x.pin.remove()
+    sides.clear()
+    sideSeq = 1
+    sideSig = ""
+    selected = null
     for (const rb of shop.robots) {
       rb.hold = null
       rb.holdT = null
@@ -1103,9 +1244,12 @@ export function createIncidents(o: {
         ;(baseRing.material as THREE.ShaderMaterial).uniforms.uOpacity.value = 0.55 + 0.25 * Math.sin(time * 3)
         show(baseRing)
         signAt = signPos.set(at[0], h + 0.9, at[1])
-        if (signLevel !== level) {
+        // при нескольких событиях у основного маяка номер 1 — как в строке карточки
+        const numbered = sides.size > 0
+        if (signLevel !== level || signNumbered !== numbered) {
           signLevel = level
-          sign.innerHTML = signSvg(level, 30)
+          signNumbered = numbered
+          sign.innerHTML = signSvg(level, 30) + (numbered ? pinNumber(1, level) : "")
           sign.className = `${SIGN_CLASS} ${LEVEL_TEXT[level]}`
         }
         if (withBeam) {
@@ -1260,6 +1404,25 @@ export function createIncidents(o: {
       hold(robot, mode) {
         holds.set(robot, mode)
       },
+      event(key, e) {
+        let x = sides.get(key)
+        if (!x) {
+          const pin = document.createElement("div")
+          o.layer.append(pin)
+          x = { data: { key, n: ++sideSeq, title: "", place: "", level: e.level, status: "", note: "", timerLabel: "" }, since: e.since, at: new THREE.Vector3(), pin, pinKey: "", used: true }
+          sides.set(key, x)
+        }
+        x.used = true
+        x.since = e.since
+        x.at.set(e.site[0], 3.1, e.site[1])
+        x.data = { key, n: x.data.n, title: e.title, place: e.place, level: e.level, status: e.status, note: e.note, timerLabel: e.timerLabel }
+        const pinKey = `${e.level}:${x.data.n}`
+        if (x.pinKey !== pinKey) {
+          x.pinKey = pinKey
+          x.pin.className = `${PIN_CLASS} ${LEVEL_CHIP[e.level]}`
+          x.pin.innerHTML = signSvg(e.level, 14) + `<span class="tabular-nums">${x.data.n}</span>`
+        }
+      },
       laneAgv(on) {
         laneOff = !on
       },
@@ -1294,6 +1457,20 @@ export function createIncidents(o: {
       stepIndex = -1
       seeked = true
       return true
+    },
+    /**
+     * Развернуть в карточке одно из одновременных событий (null — основное): к нему ведёт выноска,
+     * в карточке его таймер; камера подлетает к нему, если камера идёт за событиями.
+     */
+    select(key: string | null) {
+      const x = key ? sides.get(key) : undefined
+      const next = x ? key : null
+      if (next === selected) return
+      selected = next
+      if (tour && current) {
+        focused = true
+        o.focus(x ? viewAt(x.at.x, x.at.z, 4, 0.85) : current.view)
+      }
     },
     /** Следующий по списку. */
     next() {
@@ -1375,6 +1552,7 @@ export function createIncidents(o: {
       holds.clear()
       laneOff = false
       for (const ch of chips.values()) ch.used = false
+      for (const x of sides.values()) x.used = false
       signAt = null
       const c = ctxFor(pos.s, pos.k, clockNow, reduced)
       c.entered = entered
@@ -1387,6 +1565,15 @@ export function createIncidents(o: {
           ch.el.remove()
           chips.delete(key)
         }
+      for (const [key, x] of sides)
+        if (!x.used) {
+          x.pin.remove()
+          sides.delete(key)
+          if (selected === key) selected = null
+        }
+      const sig = [...sides.values()].map((x) => `${x.data.key}:${x.data.level}:${x.data.status}:${x.data.note}`).join("|")
+      const sidesChanged = sig !== sideSig
+      sideSig = sig
       shop.robots.forEach((rb, i) => (rb.hold = holds.get(i) ?? null))
       // пока событие не закрыто, кольца статуса вне события приглушены: в кадре одна точка фокуса
       shop.statusFocus?.(!!st.level && st.level !== "ok")
@@ -1402,19 +1589,26 @@ export function createIncidents(o: {
         alarm.style.opacity = pulse.toFixed(3)
       } else if (alarm.style.opacity !== "0") alarm.style.opacity = "0"
       if (dimK !== prevDim) o.dim(dimK)
-      if (entered) emit(c)
-      // таймер и строка карточки — без перерисовки React
+      if (entered || sidesChanged) emit(c)
+      // таймер и строка карточки — без перерисовки React; развёрнуто другое событие — его таймер и строка
+      const open = selected ? sides.get(selected) : undefined
       if (timerEl) {
-        const txt = clock(Math.max(0, clockNow - sc.timerFrom))
+        const txt = clock(Math.max(0, clockNow - (open ? open.since : sc.timerFrom)))
         if (timerEl.textContent !== txt) timerEl.textContent = txt
       }
+      if (card && sides.size)
+        for (const el of card.querySelectorAll<HTMLElement>("[data-side-timer]")) {
+          const x = sides.get(el.dataset.sideTimer ?? "")
+          const txt = clock(Math.max(0, clockNow - (x ? x.since : sc.timerFrom)))
+          if (el.textContent !== txt) el.textContent = txt
+        }
       const k = Math.round(pos.k * 200) / 200
       if (k !== stepK) {
         stepK = k
         for (const e of progressEls) e.style.setProperty("--step-k", String(k))
       }
       if (noteEl) {
-        const txt = typeof st.note === "function" ? st.note(c) : (st.note ?? "")
+        const txt = open ? open.data.note : typeof st.note === "function" ? st.note(c) : (st.note ?? "")
         if (noteEl.textContent !== txt) noteEl.textContent = txt
       }
     },
@@ -1429,9 +1623,14 @@ export function createIncidents(o: {
         el.style.transform = `translate(${x.toFixed(1)}px, ${(y + dy).toFixed(1)}px) translate(-50%, -100%)`
         return { x, y, off }
       }
-      const anchor = signAt ? put(sign, signAt, 14) : null
-      if (!anchor) sign.style.visibility = "hidden"
+      const main = signAt ? put(sign, signAt, 14) : null
+      if (!main) sign.style.visibility = "hidden"
       for (const ch of chips.values()) put(ch.el, ch.at, 0)
+      let anchor = main
+      for (const [key, x] of sides) {
+        const p = put(x.pin, x.at, 0)
+        if (key === selected) anchor = p
+      }
       cardFrame = anchor && current?.steps[stepIndex]?.level ? { w, h, ...anchor } : null
       placeCard()
     },

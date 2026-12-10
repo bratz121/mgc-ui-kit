@@ -92,4 +92,5 @@ export const INCIDENT_LIST: { id: string; title: string; level: Level }[] = [
   { id: "shortage", title: "Нехватка деталей", level: "warn" },
   { id: "jam", title: "Затор AGV", level: "crit" },
   { id: "maintenance", title: "Плановое ТО", level: "pm" },
+  { id: "cascade", title: "Каскад", level: "crit" },
 ]
