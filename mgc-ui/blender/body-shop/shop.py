@@ -13,7 +13,6 @@ import numpy as np
 import assets as A
 from assets import BLUE, YELLOW
 from core import HERE, WORLD, G, T, Ry, Rz, S, beam, box, cyl, flat, panel, place, put, target
-from railway import build_rail_hardware, define_rail_assets, preview_carriage
 from wall_services import BAY, define_wall_services
 
 LAY = json.load(open(os.path.join(HERE, "layout.json"), encoding="utf-8"))
@@ -191,12 +190,7 @@ def spine(g, L):
     ln = sz1 - sz0
     zm = (sz0 + sz1) / 2
     bw = 0.55 if not L["spine"]["solid"] else 0.7
-    rail = L.get("rail")
     for sign, x in ((-1, sx0 + bw / 2), (1, sx1 - bw / 2)):
-        if rail and sign == -1:
-            put(g, "M_paint", SPINE, (.24, .19, ln), (sx0 + .12, 0, zm))
-            put(g, "M_metal", "#848d95", (.247, .026, ln), (sx0 + .12, .19, zm))
-            continue
         put(g, "M_paint", SPINE, (bw, 0.6, ln), (x, 0, zm))
         put(g, "M_dark", "#515961", (bw + .027, .031, ln), (x, .577, zm))
         put(g, "M_metal", "#838c95", (.036, .021, ln - .08), (x - sign * (bw / 2 - .022), .607, zm))
@@ -208,19 +202,15 @@ def spine(g, L):
             put(g, "M_paint", "#535c65", (.21, .023, end - start), (x, .701, center))
             for z in (start + .058, end - .058):
                 box(g, "M_metal", "#848d95", (.241, .019, .064), (x, .724, z))
-    cx0, cx1 = sx0 + (.24 if rail else bw), sx1 - bw
+    cx0, cx1 = sx0 + bw, sx1 - bw
     put(g, "M_dark", "#34383d", (cx1 - cx0, 0.05, ln), ((cx0 + cx1) / 2, 0, zm))
-    center = L["robotX"] if rail else (cx0 + cx1) / 2
-    tie_width = 1.52 if rail else cx1 - cx0
-    gauge = rail["halfGauge"] if rail else .5
-    rail_top = rail["top"] if rail else .234
+    center = (cx0 + cx1) / 2
+    tie_width = cx1 - cx0
+    gauge = .5
+    rail_top = .234
     z = sz0 + 0.6
     while z < sz1 - 0.3:
         put(g, "M_dark", "#4a5056", (tie_width, 0.08, 0.16), (center, 0.05, z))
-        if rail:
-            for x in (center - gauge, center + gauge):
-                for dx in (-.053, .053):
-                    cyl(g, "M_dark", "#545e67", .014, .012, (x + dx, .159, z), segs=6)
         z += 1.2
     for xr in (center - gauge, center + gauge):
         put(g, "M_dark", "#525862", (.142, .023, ln - .4), (xr, .13, zm))
@@ -247,9 +237,6 @@ def build_line(g, L, li):
         cage(g, cx0, cx1, z, d, toward)
         place("bin_white", outer + toward * 1.25, 0, z + (0.5 if i % 2 else -0.5), math.pi / 2)
     spine(g, L)
-    rail = L.get("rail")
-    if rail:
-        build_rail_hardware(g, L)
     face = math.pi if toward > 0 else 0.0
     for i, z in enumerate(L["robots"]):
         x = L["robotX"]
@@ -257,13 +244,10 @@ def build_line(g, L, li):
         if hub:
             # робот узла у фронта: стоит ближе к своей паре и дотягивается до четырёх кондукторов
             x, z = hub["robot"]
-        if rail:
-            preview_carriage(rail, x, z)
-        yaw = (.35 if i % 2 else -.35) + (math.pi if rail else 0)
-        robot(x, z, face, 1.3, yaw=yaw, a=0.55 + 0.1 * (i % 2), e=0.1,
-              detailed=li == 2 and i == 2, base_y=rail["deck"] if rail else 0)
+        yaw = .35 if i % 2 else -.35
+        robot(x, z, face, 1.3, yaw=yaw, a=0.55 + 0.1 * (i % 2), e=0.1, detailed=li == 2 and i == 2)
         if not hub:
-            place("dresser", x - toward * (2.24 if rail else 1.0), 0, z + 1.6)
+            place("dresser", x - toward * 1.0, 0, z + 1.6)
     # шкафы роботов — снаружи, за ограждением подачи
     if L["feed"]:
         fd = min_gap(L["feed"]["z"]) - 0.3
@@ -496,7 +480,6 @@ def envelope():
 def build():
     A.define_all()
     define_wall_services()
-    define_rail_assets(LINES[2]["rail"])
     g = WORLD
     with target("world:statics"):
         hall(g)

@@ -43,7 +43,7 @@ export const BODY_VIEWS: BodyView[] = [
   { id: "line2", title: "Линия 2", position: [9, 12, 12], target: [-6, 1, -8] },
   { id: "line3", title: "Линия 3", position: [38, 12, 6], target: [23, 1, -10] },
   { id: "weld-cell", title: "Сварочная ячейка", ...WELD_INSPECTION.view },
-  { id: "line3-rail", title: "Каретка линии 3", position: [28.8, 4.8, -4.6], target: [23.65, 1.15, -8.2], fov: 40 },
+  { id: "line3-robots", title: "Роботы линии 3", position: [28.8, 4.8, -4.6], target: [23.65, 1.15, -8.2], fov: 40 },
   { id: "cells", title: "Ячейки", position: [35, 13, 10], target: [47, 1, -9] },
 ]
 
@@ -185,8 +185,6 @@ async function loadAssets(base: string, skipHdr: boolean, renderer: THREE.WebGLR
     const t = ["robot_base", "robot_j1", "robot_j2", "robot_j3", "robot_j5", "part"].map((n) => part("kit_" + n))
     const clampBody = part("kit_clamp_body")
     const clampArm = part("kit_clamp_arm")
-    const railCarriage = part("kit_rail_carriage")
-    const railLink = part("kit_rail_chain_link")
     const worker = Object.fromEntries(WORKER_PARTS.map((key) => [key, part(`kit_worker_${key}`)]))
     const kit = t.every(Boolean) ? {
       base: t[0]!, j1: t[1]!, j2: t[2]!, j3: t[3]!, j5: t[4]!, part: t[5]!,
@@ -196,7 +194,6 @@ async function loadAssets(base: string, skipHdr: boolean, renderer: THREE.WebGLR
       stockBox: part("kit_gbox_blue_empty"),
       stockStamp: part("kit_stock_stamp"),
       clamp: clampBody && clampArm ? { body: clampBody, arm: clampArm } : undefined,
-      rail: railCarriage && railLink ? { carriage: railCarriage, link: railLink } : undefined,
       worker: WORKER_PARTS.every((key) => worker[key]) ? worker as WorkerKit : undefined,
     } : null
     model = {
@@ -395,6 +392,7 @@ export async function createBodyShop({
   shop.animate(0)
   dynamics.updateMatrixWorld(true)
   const moving = createInstancer(dynamics, scene, { compact: true })
+  if (shop.status) scene.add(shop.status)
   const viewProjection = new THREE.Matrix4()
   const staticView = new THREE.Matrix4()
   const frustum = new THREE.Frustum()
@@ -794,7 +792,7 @@ diffuseColor.a *= smoothstep( 0.06, 0.86, shaftChord );`)
       followRequested = false
       if (inc?.active) inc.update(advance, t, reduced)
       followCart(dt)
-      shop.animate(t)
+      shop.animate(t, reduced)
       dynamics.updateMatrixWorld(true)
       movingDirty = true
       if (playing) weldSparks.step(advance, reduced)
@@ -1063,6 +1061,11 @@ diffuseColor.a *= smoothstep( 0.06, 0.86, shaftChord );`)
       weldSparks.dispose()
       composer.dispose()
       reflector.dispose()
+      shop.status?.traverse((object) => {
+        if (!(object instanceof THREE.Mesh)) return
+        object.geometry.dispose()
+        ;(object.material as THREE.Material).dispose()
+      })
       weldDetail.traverse((object) => {
         if (!(object instanceof THREE.Mesh)) return
         object.geometry.dispose()

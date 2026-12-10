@@ -132,6 +132,8 @@ const SAFETY_OUT: P2[] = [[47.9, -21.45], [DOOR_X + 0.9, -21.45], [53.4, -24]]
 const NOK: P2 = [LINE3.fixtureX, LINE3.fixtures[WELD_INSPECTION.fixture]]
 const NOK_WELD: P2 = [NOK[0] + LINE3.fixtureSize[0] * 0.74 * 0.42, NOK[1] - LINE3.fixtureSize[1] * 0.7 * 0.13]
 const NOK_ROBOT = LINE1.robots.length + LINE2.robots.length + WELD_INSPECTION.robot
+/** Роботы, которых останавливают сценарии: простой по графику цеха (shop.ts → DOWN_ROBOTS) их не трогает. */
+export const SCENARIO_ROBOTS = [R_L1_0, R_L1_1, R_L2_0, R_L2_1, R_CELL_0, NOK_ROBOT]
 const NOK_RECT: Rect = { x0: NOK[0] - 1.15, z0: NOK[1] - 1.1, x1: NOK[0] + 1.15, z1: NOK[1] + 1.1 }
 const ISO: P2 = [18.6, 17.6]
 const ISO_RECT: Rect = { x0: ISO[0] - 0.95, z0: ISO[1] - 0.85, x1: ISO[0] + 0.95, z1: ISO[1] + 0.85 }

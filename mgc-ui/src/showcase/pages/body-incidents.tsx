@@ -18,6 +18,9 @@ import { DocPage, DocSection, Rules } from "@/showcase/doc"
 
 const BASE = `${import.meta.env.BASE_URL}3d/body`.replace(/\/{2,}/g, "/")
 
+/** Место события одной строкой: через запятые, без цепочки точек-разделителей. */
+const placeText = (place?: string) => place?.split(" · ").join(", ")
+
 /** Знак уровня: форма читается и без цвета. Разметка — общая со сценой (signs.ts), без пользовательских данных. */
 function Sign({ level, size = 16, className }: { level: Level; size?: number; className?: string }) {
   return <span className={cn("inline-flex shrink-0", LEVEL_TEXT[level], className)} dangerouslySetInnerHTML={{ __html: signSvg(level, size) }} />
@@ -70,15 +73,10 @@ function IncidentCard({ state, ref }: { state: IncidentState | null; ref: React.
         <div className={cn("flex items-center gap-2 px-3 py-2 text-xs font-semibold transition-colors duration-300", LEVEL_SOFT[level], LEVEL_TEXT[level])}>
           <Sign level={level} size={14} />
           <span>{state?.status}</span>
-          {state && (
-            <span className="ml-auto font-medium text-foreground/70 tabular-nums">
-              этап {state.step + 1} из {state.steps.length}
-            </span>
-          )}
         </div>
         <div className="px-3 pt-2.5 pb-3">
           <p className="text-sm leading-snug font-semibold text-balance">{state?.title}</p>
-          <p className="mt-0.5 text-xs text-muted-foreground">{state?.place}</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">{placeText(state?.place)}</p>
           <p className="mt-3 flex items-baseline gap-2">
             <span data-timer className="font-mono text-[1.75rem] leading-none font-semibold tracking-tight tabular-nums" />
             <span className="text-xs text-muted-foreground">{state?.timerLabel}</span>
@@ -326,7 +324,7 @@ function IncidentsStage() {
             <ButtonGroup aria-labelledby="incident-views">
               <Button size="sm" variant="outline" disabled={!ready} onClick={() => showView("overview")}>Общий вид</Button>
               <Button size="sm" variant="outline" disabled={!ready} onClick={() => showView("weld-cell")}>Сварочная ячейка</Button>
-              <Button size="sm" variant="outline" disabled={!ready} onClick={() => showView("line3-rail")}>Каретка линии 3</Button>
+              <Button size="sm" variant="outline" disabled={!ready} onClick={() => showView("line3-robots")}>Роботы линии 3</Button>
             </ButtonGroup>
             <Button ref={fullscreenRef} size="sm" variant="ghost" className="ml-auto" onClick={toggleFull}>
               {full ? <MinimizeIcon /> : <MaximizeIcon />}
@@ -363,7 +361,7 @@ function IncidentsStage() {
                   <p className="flex min-w-0 items-center gap-2 px-1.5 text-xs">
                     <Sign level={incident.level ?? "ok"} size={13} />
                     <span className="shrink-0 font-semibold">{incident.title}</span>
-                    <span className="truncate text-muted-foreground">{incident.place}</span>
+                    <span className="truncate text-muted-foreground">{placeText(incident.place)}</span>
                   </p>
                   <ol data-incident-steps aria-label="Шкала события" className="pointer-events-auto mt-1 flex gap-1 overflow-x-auto overscroll-x-contain">
                     {incident.steps.map((s, i) => {
@@ -432,7 +430,7 @@ function IncidentsStage() {
                       {playing ? (incident.replay ? "повтор" : "сейчас") : "пауза"}
                     </span>
                   </p>
-                  <p className="truncate text-xs text-foreground/70">{incident.place}</p>
+                  <p className="truncate text-xs text-foreground/70">{placeText(incident.place)}</p>
                   <p className={cn("text-xs font-medium", LEVEL_TEXT[incident.level ?? "ok"])}>{incident.status}</p>
                 </div>
               </li>
@@ -445,7 +443,7 @@ function IncidentsStage() {
                     {e.title}
                     <span className="font-mono text-xs font-normal text-muted-foreground tabular-nums">{e.time}</span>
                   </p>
-                  <p className="truncate text-xs text-muted-foreground">{e.place}</p>
+                  <p className="truncate text-xs text-muted-foreground">{placeText(e.place)}</p>
                   <p className="text-xs text-foreground/80">Итог: {e.summary}</p>
                 </div>
                 <Button
@@ -464,7 +462,7 @@ function IncidentsStage() {
             ))}
             {!incident && !feed.length && (
               <li className="px-3 py-6 text-center text-xs text-pretty text-muted-foreground">
-                {ready ? "Пока тихо. Запустите сценарий — он проиграется в цехе, а итог появится здесь." : "Цех загружается…"}
+                {ready ? "Пока тихо. Запустите сценарий: он проиграется в цехе, а итог появится здесь." : "Цех загружается…"}
               </li>
             )}
           </ul>
@@ -554,6 +552,14 @@ export function BodyIncidentsPage() {
               <b>Норма</b> — восстановлено: зелёный маяк, контур гаснет, карточка уходит в ленту с итогом.
             </span>
           </li>
+          <li className="flex gap-2.5">
+            <span aria-hidden="true" className="mt-0.5 flex size-4 shrink-0 items-center justify-center">
+              <span className="size-3.5 rounded-full border-2 border-success" />
+            </span>
+            <span>
+              <b>Статус робота</b> — кольцо на полу под основанием: зелёное — работает, красное с пульсом — простой. Робот в простое стоит: по графику цеха или пока его остановило событие.
+            </span>
+          </li>
         </ul>
         <Rules
           do={[
@@ -562,7 +568,7 @@ export function BodyIncidentsPage() {
             "Волна по полу — один раз, когда событие появилось; постоянно мигает только луч аварии.",
           ]}
           dont={[
-            "Не красить норму зелёным везде: зелёный — только итог восстановления, на несколько секунд.",
+            "Не заливать робота цветом статуса: статус — только кольцо под основанием, а оранжевый корпус остаётся.",
             "Не вешать кружки на всё оборудование сразу — внимание теряется.",
             "Не показывать плановое ТО как аварию: синий, без луча и волны.",
           ]}

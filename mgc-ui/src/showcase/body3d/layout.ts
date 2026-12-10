@@ -3,21 +3,13 @@
  * Пол (разметка) и сцена берут размеры отсюда, поэтому всегда совпадают. Метры; x — вдоль цеха слева направо,
  * z — от дальней стены (−36) к фронту (+34).
  *
- * Вдоль линии стоят неподвижные кондукторы (столы с прижимами). Робот обслуживает свою пару, а на линии 3 едет между ними на каретке.
+ * Вдоль линии стоят неподвижные кондукторы (столы с прижимами). Каждый робот стоит на месте и обслуживает свою пару.
  */
 
 /** Зал: стены по x и z, высота до низа ферм. */
 export const HALL = { x0: -60, x1: 60, z0: -36, z1: 34, h: 11 }
 
 export type Rect = { x: number; z: number; w: number; d: number }
-
-export type RailPlan = {
-  halfGauge: number
-  top: number
-  deck: number
-  stroke: number
-  chain: { x: number; lowY: number; radius: number; anchor: number; length: number; pitch: number }
-}
 
 /** Линия: центральная дорожка, роботы и их кондукторы (по паре на робота), жёлтые ячейки с обеих сторон. */
 export type LinePlan = {
@@ -37,7 +29,6 @@ export type LinePlan = {
   screen: boolean
   /** Центральная дорожка: сплошная плита (line1) или рамка с перемычками. */
   spine: { x: [number, number]; z: [number, number]; solid: boolean; bars: number[] }
-  rail?: RailPlan
   /** Конец ограждения у фронта линии. */
   end: number
   /**
@@ -102,10 +93,6 @@ export const LINE3: LinePlan = {
   feed: null,
   screen: false,
   spine: { x: [22.7, 28.7], z: [-31, 15.5], solid: false, bars: [-22.25, -12.75, -3.25, 6.25] },
-  rail: {
-    halfGauge: 0.55, top: 0.234, deck: 0.52, stroke: 1.45,
-    chain: { x: 1.12, lowY: 0.175, radius: 0.175, anchor: 2.85, length: 6.0, pitch: 0.135 },
-  },
   end: 15.8,
 }
 

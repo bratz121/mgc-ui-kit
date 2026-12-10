@@ -1,8 +1,9 @@
 /*
  * Цех «Системы кузова»: зал, три линии сварки, ячейки мелких узлов и всё живое в нём. План — layout.ts (по эталонной схеме).
  * Линии не едут: вдоль каждой стоят кондукторы — столы с прижимами, на которых лежит свариваемый узел. Робот на центральной
- * дорожке поворачивается к кондуктору (на линии 3 ещё и подъезжает на каретке), проходит шов точками,
+ * дорожке поворачивается к кондуктору, проходит шов точками,
  * поворачивается ко второму; пока он у другого, прижимы открыты и оператор меняет узел.
+ * Под каждым роботом — кольцо статуса: зелёное — работает, красное — простой (стоит по графику цеха или остановлен сценарием).
  * Неподвижное строится в statics, подвижное (роботы, узлы, прижимы, AGV, люди) — в dynamics; оба — «скелеты» для instancer.ts.
  */
 import * as THREE from "three"
@@ -12,7 +13,7 @@ import { clamp, hash } from "@/showcase/plant3d/util"
 import { HALL } from "./floor"
 import type { Kit, V3 } from "./kit"
 import { CELLS, LINE1, LINE2, LINE3, LINES, type LinePlan, type Rect, SPOTS, SUPPLY_SLOT, WELD_INSPECTION } from "./layout"
-import { createRail, type RailKit } from "./rail-motion"
+import { LEVEL_GLOW } from "./signs"
 
 const ORANGE = "#ef6a12"
 const YELLOW = "#f5c210"
@@ -46,10 +47,11 @@ export type Robot = {
   z: number
   face: number
   scale: number
-  rail?: ReturnType<typeof createRail>
   /** Сценарий инцидента: freeze — замер, jitter — дёргается на месте, test — пробный цикл без сварки; null — работает. */
   hold: RobotHold
   holdT: number | null
+  /** Простой вне сценария: робот стоит, кольцо красное. */
+  down: boolean
 }
 export type RobotHold = null | "freeze" | "jitter" | "test"
 const HOME: Pose = { yaw: 0, a: 0.05, e: 0.55 }
@@ -78,7 +80,6 @@ export type ShopKit = {
   stockBox?: THREE.Object3D
   stockStamp?: THREE.Object3D
   clamp?: { body: THREE.Object3D; arm: THREE.Object3D }
-  rail?: RailKit
   worker?: WorkerKit
 }
 let TPL: ShopKit | null = null
@@ -106,7 +107,7 @@ function robot(k: Kit, parent: THREE.Object3D, flashParent: THREE.Object3D, pos:
   j5.add(tip)
   const flash = k.ball(flashParent, "add", "#ffe4b2", 0.16, [0, 0, 0]) as Robot["flash"]
   flash.visible = false
-  return { base, j1, j2, j3, j5, tip, flash, seed, welding: false, x: pos[0], z: pos[2], face, scale, hold: null, holdT: null }
+  return { base, j1, j2, j3, j5, tip, flash, seed, welding: false, x: pos[0], z: pos[2], face, scale, hold: null, holdT: null, down: false }
 }
 
 /** Робот из примитивов (запасной, когда нет модели из Blender). */
@@ -351,6 +352,8 @@ type Fixture = {
   plan: Plan | null
   busy: [number, number]
   offset: number
+  /** Штампованный лист линии 3 (welding.py): шов — по плоским поясам между рёбрами. */
+  stamped: boolean
 }
 
 const PART_Y = 1.04
@@ -396,7 +399,7 @@ function fixture(k: Kit, st: THREE.Object3D, dyn: THREE.Object3D, x: number, z: 
     }
     clamps.push(arm)
   }
-  return { x, z, rot, w, d, part, clamps, plan: null, busy: [0, 0], offset }
+  return { x, z, rot, w, d, part, clamps, plan: null, busy: [0, 0], offset, stamped: detailed }
 }
 
 /** Узел из примитивов: лист, рёбра по краю, раскосы крест-накрест. */
@@ -470,7 +473,6 @@ function reachPose(rb: Robot, p: THREE.Vector3, lift = 0, z = rb.z) {
   const dz = p.z - z
   let yaw = Math.atan2(-dz, dx) - rb.face
   yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw))
-  if (rb.rail && yaw < 0) yaw += 2 * Math.PI
   const { x: tipX, y: tipY } = rb.tip.position
   const tx = tipX * GUN_COS - tipY * GUN_SIN
   const ty = tipX * GUN_SIN + tipY * GUN_COS
@@ -492,8 +494,7 @@ function reachPose(rb: Robot, p: THREE.Vector3, lift = 0, z = rb.z) {
  * Пока робот у кондуктора, прижимы закрыты; в остальное время оператор меняет узел.
  */
 function planFor(rb: Robot, fixtures: Fixture[]): Plan {
-  const stroke = rb.rail?.stroke ?? 0
-  const home = (z: number): Pose => ({ ...HOME, yaw: rb.rail ? Math.PI : HOME.yaw, z })
+  const home = (z: number): Pose => ({ ...HOME, z })
   const segs: Seg[] = []
   let t = 0
   let cur = home(rb.z)
@@ -505,28 +506,22 @@ function planFor(rb: Robot, fixtures: Fixture[]): Plan {
   go(cur, 1 + hash(rb.seed) * 1.6)
   const robotAt = new THREE.Vector3()
   for (const f of fixtures) {
-    const z = rb.z + clamp(f.z - rb.z, -stroke, stroke)
+    const z = rb.z
     robotAt.set(rb.x, rb.base.position.y, z)
-    const all = seamPoints(f, Boolean(rb.rail)).map((p) => ({ p, r: reachPose(rb, p, 0, z) }))
+    const all = seamPoints(f, f.stamped).map((p) => ({ p, r: reachPose(rb, p, 0, z) }))
     let pts = all.filter((x) => x.r.ok)
     if (pts.length < 3) pts = all.sort((m, n) => m.p.distanceTo(robotAt) - n.p.distanceTo(robotAt)).slice(0, 3)
     pts.sort((m, n) => m.r.pose.yaw - n.r.pose.yaw)
     const n = Math.min(5, pts.length)
     const seam = Array.from({ length: n }, (_, i) => pts[Math.round((i * (pts.length - 1)) / Math.max(1, n - 1))])
-    if (rb.rail) go(home(z), 0.62 + Math.abs(z - (cur.z ?? z)) * 0.45)
     const start = t
-    go(reachPose(rb, seam[0].p, 0.45, z).pose, rb.rail ? 0.95 : 1.4)
-    for (const [i, q] of seam.entries()) {
-      if (rb.rail && i > 0) {
-        go(reachPose(rb, seam[i - 1].p, 0.13, z).pose, 0.17)
-        go(reachPose(rb, q.p, 0.13, z).pose, 0.3)
-      }
+    go(reachPose(rb, seam[0].p, 0.45, z).pose, 1.4)
+    for (const q of seam) {
       go(q.r.pose, 0.45)
       go(q.r.pose, 0.9, true)
     }
     go(reachPose(rb, seam[n - 1].p, 0.45, z).pose, 0.45)
     f.busy = [start, t]
-    if (rb.rail) go(home(z), 0.75)
   }
   go(home(rb.z), 1.3 + Math.abs(rb.z - (cur.z ?? rb.z)) * 0.45)
   const plan = { segs, T: t, offset: hash(rb.seed + 3) * t }
@@ -545,7 +540,7 @@ function planAt(rb: Robot, plan: Plan, t: number) {
       break
     }
   const f = smooth((u - s.t0) / (s.t1 - s.t0))
-  const sway = s.weld && !rb.rail ? Math.sin(t * 9 + rb.seed) * 0.012 : 0
+  const sway = s.weld ? Math.sin(t * 9 + rb.seed) * 0.012 : 0
   pose(rb, { yaw: lerp(s.a.yaw, s.b.yaw, f) + sway, a: lerp(s.a.a, s.b.a, f), e: lerp(s.a.e, s.b.e, f), z: lerp(s.a.z ?? rb.z, s.b.z ?? rb.z, f) })
   rb.welding = s.weld && u - s.t0 > 0.12
 }
@@ -613,17 +608,10 @@ function buildLine(k: Kit, st: THREE.Object3D, dyn: THREE.Object3D, fx: THREE.Ob
     for (const z of [sz0 + 0.35, sz1 - 0.35, ...L.spine.bars]) strip(Math.min(sx0, L.cageX[1] + 0.1), sx1, z - 0.35, z + 0.35)
   }
   // роботы — по одному на пару кондукторов; рядом стойка зачистки электродов
-  const railKit = TPL?.rail
-  const rail = railKit ? L.rail : undefined
   const robots = L.robots.map((z0, i) => {
     // робот узла у фронта стоит ближе к своей паре: оттуда дотягивается до четырёх кондукторов
     const [x, z] = L.hub && i === L.robots.length - 1 ? L.hub.robot : [L.robotX, z0]
-    const rb = robot(k, dyn, fx, [x, rail?.deck ?? 0, z], toward > 0 ? Math.PI : 0, li * 10 + i + 1, 1.3)
-    if (rail && railKit) {
-      rb.rail = createRail(dyn, railKit, rail, x, z)
-      // Нижняя кромка медного электрода из weld_gun() при наклоне кисти.
-      rb.tip.position.set(0.106, -0.726, 0)
-    }
+    const rb = robot(k, dyn, fx, [x, 0, z], toward > 0 ? Math.PI : 0, li * 10 + i + 1, 1.3)
     const sx = L.robotX + toward * 1.5
     k.put(st, "paint", "#7d848b", [0.45, 1.0, 0.45], [sx, 0, z - 1.7])
     k.put(st, "metal", "#3a3e44", [0.6, 0.25, 0.5], [sx, 1.0, z - 1.7])
@@ -1064,8 +1052,11 @@ export type Shop = {
   /** Бегунья: голова — над ней облачко «ВАУ!»; shouting — кричит ли сейчас. */
   wow: { head: THREE.Object3D; shouting: () => boolean }
   robots: Robot[]
+  /** Кольца статуса роботов — отдельный слой для сцены (не через instancer). */
+  status?: THREE.Object3D
   toolRoute: (index: number) => THREE.Vector3[]
-  animate: (t: number) => void
+  /** reduced — без пульса красных колец. */
+  animate: (t: number, reduced?: boolean) => void
   /** Для сценариев инцидентов: ремонтник, наладчик, тележки и обычный AGV проезда у фронта (его прячут на время затора). */
   actors: { crew: Actor[]; carts: Cart[]; laneAgv: (on: boolean) => void }
   cargo: {
@@ -1088,6 +1079,126 @@ function stock(k: Kit, st: THREE.Object3D, spots: Rect[], seed: number, kinds: (
     if (kind === "pallet" || kind === "boxes") pallet(k, st, r.x, r.z, kind === "pallet" ? "sheets" : "boxes", Math.PI / 2)
     if (kind === "red") wireBox(k, st, r.x, 0, r.z, "#c62f26", "#a12720", 1.4, 1.2, 0.8, "#8e959c", Math.PI / 2)
   })
+}
+
+/* ───────────── статус роботов ───────────── */
+
+/** Роботы в простое по графику цеха (номер в общем списке: линия 1, 2, 3, ячейки) — не заняты ни одним сценарием. */
+export const DOWN_ROBOTS = [LINE1.robots.length - 1, LINE1.robots.length + LINE2.robots.length + LINE3.robots.length - 1]
+
+/** Стоит ли робот: простой по графику или его остановил сценарий (замер, рывки, пробный цикл после ремонта). */
+export const robotDown = (rb: Robot) => rb.down || rb.hold !== null
+
+/*
+ * Кольцо статуса — шейдер на плоскости 1×1. Вблизи — тонкий обод со слабой заливкой; чем дальше камера, тем кольцо
+ * крупнее и плотнее, так что с общего вида оно читается цветным пятном под роботом, а не теряется в мелочах цеха.
+ * У простоя от робота расходится волна (при уменьшенном движении — нет).
+ */
+const STATUS_VERT = /* glsl */ `
+  uniform float uNear;
+  uniform float uFar;
+  uniform float uGrow;
+  varying vec2 vUv;
+  varying float vFar;
+  void main() {
+    vUv = uv;
+    vec4 center = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+    float far = clamp((distance(center.xyz, cameraPosition) - uNear) / (uFar - uNear), 0.0, 1.0);
+    vFar = far;
+    float grow = 1.0 + far * uGrow;
+    vec4 world = modelMatrix * instanceMatrix * vec4(position.x * grow, position.y, position.z * grow, 1.0);
+    gl_Position = projectionMatrix * viewMatrix * world;
+  }`
+
+const STATUS_FRAG = /* glsl */ `
+  uniform vec3 uColor;
+  uniform float uOpacity;
+  uniform float uTime;
+  uniform float uWave;
+  uniform float uFillFar;
+  varying vec2 vUv;
+  varying float vFar;
+  void main() {
+    float r = length(vUv - 0.5) * 2.0;
+    if (r > 1.0) discard;
+    float width = mix(0.045, 0.12, vFar);
+    float rim = exp(-pow((r - 0.8) / width, 2.0));
+    float fill = r < 0.8 ? mix(0.06 + 0.06 * r, uFillFar, vFar) : 0.0;
+    float glow = r > 0.8 ? exp(-pow((r - 0.8) / 0.08, 2.0)) * 0.2 : 0.0;
+    float ph = fract(uTime * 0.55);
+    float wave = uWave * exp(-pow((r - mix(0.35, 1.0, ph)) / 0.06, 2.0)) * (1.0 - ph) * 0.9;
+    float a = clamp(rim + fill + glow + wave, 0.0, 1.0) * uOpacity * (1.0 - smoothstep(0.92, 1.0, r));
+    gl_FragColor = vec4(uColor, a);
+    if (!(gl_FragColor.a >= 0.0) || !(dot(gl_FragColor.rgb, vec3(1.0)) >= 0.0)) discard;
+    gl_FragColor = clamp(gl_FragColor, 0.0, 8.0);
+    #include <colorspace_fragment>
+  }`
+
+/**
+ * Кольца статуса под роботами: зелёное — работает (чёткий контур почти без заливки, не перебивает события),
+ * красное — простой (залито, дышит, от робота расходится волна).
+ * Два InstancedMesh на все кольца; матрицы пересчитываются только при смене статуса.
+ */
+function statusRings(robots: Robot[]) {
+  const group = new THREE.Group()
+  group.name = "robot-status"
+  const geometry = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
+  const layer = (name: string, color: string, opacity: number, wave: number, fillFar: number) => {
+    const material = new THREE.ShaderMaterial({
+      uniforms: {
+        uColor: { value: new THREE.Color(color) },
+        uOpacity: { value: opacity },
+        uTime: { value: 0 },
+        uWave: { value: wave },
+        uFillFar: { value: fillFar },
+        // от 14 м до 70 м кольцо растёт в 2,2 раза (ещё не касаясь соседей: роботы через 9,5–10,6 м) и заливается
+        uNear: { value: 14 },
+        uFar: { value: 70 },
+        uGrow: { value: 1.2 },
+      },
+      vertexShader: STATUS_VERT,
+      fragmentShader: STATUS_FRAG,
+      transparent: true,
+      depthWrite: false,
+      // обычное смешивание, не сложение: на светлом полу сложение превращает красный в розовый
+      blending: THREE.NormalBlending,
+      toneMapped: false,
+    })
+    const mesh = new THREE.InstancedMesh(geometry, material, robots.length)
+    mesh.name = name
+    mesh.frustumCulled = false
+    mesh.renderOrder = 2
+    group.add(mesh)
+    return mesh
+  }
+  const run = layer("robot-status-run", LEVEL_GLOW.ok, 0.6, 0, 0.1)
+  const down = layer("robot-status-down", LEVEL_GLOW.crit, 0.95, 1, 0.42)
+  const hidden = new THREE.Matrix4().makeScale(0, 0, 0)
+  const at = new THREE.Matrix4()
+  let last = ""
+  return {
+    group,
+    update(t: number, reduced: boolean) {
+      const key = robots.map((rb) => (robotDown(rb) ? 1 : 0)).join("")
+      if (key !== last) {
+        last = key
+        robots.forEach((rb, i) => {
+          const size = 3.1 * rb.scale
+          // над шпалами и рельсами конвейера дорожки (0,23 м), чтобы обод не резался
+          at.makeScale(size, 1, size).setPosition(rb.x, 0.25, rb.z)
+          const stopped = key[i] === "1"
+          run.setMatrixAt(i, stopped ? hidden : at)
+          down.setMatrixAt(i, stopped ? at : hidden)
+        })
+        run.instanceMatrix.needsUpdate = true
+        down.instanceMatrix.needsUpdate = true
+      }
+      const u = down.material.uniforms
+      u.uTime.value = t
+      u.uWave.value = reduced ? 0 : 1
+      u.uOpacity.value = reduced ? 0.95 : 0.7 + 0.3 * (0.5 + 0.5 * Math.sin(t * 3.6))
+    },
+  }
 }
 
 export function buildShop(k: Kit, statics: THREE.Object3D, dynamics: THREE.Object3D, flashes: THREE.Object3D, tpl: ShopKit | null = null, withIncidents = false): Shop & { weldRobot: Robot } {
@@ -1186,6 +1297,9 @@ export function buildShop(k: Kit, statics: THREE.Object3D, dynamics: THREE.Objec
   ]
 
   const robots = lines.flatMap((l) => l.robots)
+  for (const i of DOWN_ROBOTS) robots[i].down = true
+  // кольца — сразу в сцену (scene.ts), не в dynamics: instancer забирает оттуда все меши
+  const rings = statusRings(robots)
   const fixtures = lines.flatMap((l) => l.fixtures)
 
   /* актёры сценариев инцидентов: созданы заранее (экземпляры собираются один раз), видны только в сценарии */
@@ -1274,6 +1388,7 @@ export function buildShop(k: Kit, statics: THREE.Object3D, dynamics: THREE.Objec
   return {
     wow: { head: runner.head, shouting: () => shouting },
     robots,
+    status: rings.group,
     weldRobot: lines[2].robots[WELD_INSPECTION.robot],
     toolRoute(index) {
       // Та же кинематика, что у движущейся горелки; неподвижные выдержки не оставляют лишних точек.
@@ -1318,20 +1433,21 @@ export function buildShop(k: Kit, statics: THREE.Object3D, dynamics: THREE.Objec
         supply(1, false)
       },
     },
-    animate(t) {
+    animate(t, reduced = false) {
+      rings.update(t, reduced)
       for (const l of lines)
         l.robots.forEach((rb, i) => {
-          if (!rb.hold) {
+          const hold = rb.hold ?? (rb.down ? "freeze" : null)
+          if (!hold) {
             rb.holdT = null
             planAt(rb, l.plans[i], t)
           } else {
             rb.holdT ??= t
-            if (rb.hold === "test") planAt(rb, l.plans[i], t)
+            if (hold === "test") planAt(rb, l.plans[i], t)
             // рывки: поза из соседних моментов цикла, скачками
-            else planAt(rb, l.plans[i], rb.holdT + (rb.hold === "jitter" ? (Math.floor(t * 7) % 3) * 0.09 * Math.sin(t * 31) : 0))
+            else planAt(rb, l.plans[i], rb.holdT + (hold === "jitter" ? (Math.floor(t * 7) % 3) * 0.09 * Math.sin(t * 31) : 0))
             rb.welding = false
           }
-          rb.rail?.sync(rb.base.position.z)
         })
       for (const f of fixtures) if (!partInScenario || f !== source) fixtureAt(f, t)
       for (const p of people) animatePerson(p, t)

@@ -21,7 +21,7 @@ const VIEWS = [
   { id: "line2", title: "Линия 2" },
   { id: "line3", title: "Линия 3" },
   { id: "weld-cell", title: "Сварочная ячейка" },
-  { id: "line3-rail", title: "Каретка линии 3" },
+  { id: "line3-robots", title: "Роботы линии 3" },
   { id: "cells", title: "Ячейки" },
 ]
 
