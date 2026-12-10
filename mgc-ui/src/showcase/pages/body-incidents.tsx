@@ -7,12 +7,13 @@ import { MaximizeIcon, MinimizeIcon, PauseIcon, PlayIcon, RotateCcwIcon, SkipFor
 import * as React from "react"
 
 import { Button } from "@/components/ui/button"
+import { ButtonGroup } from "@/components/ui/button-group"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
 import type { FeedEntry, IncidentState } from "@/showcase/body3d/incidents"
 import type { BodyShop } from "@/showcase/body3d/scene"
-import { clock, INCIDENT_LIST, LEVEL_NAME, LEVEL_TEXT, LEVELS, type Level, signSvg } from "@/showcase/body3d/signs"
+import { clock, INCIDENT_LIST, LEVEL_FILL, LEVEL_NAME, LEVEL_SOFT, LEVEL_TEXT, LEVELS, type Level, signSvg } from "@/showcase/body3d/signs"
 import { DocPage, DocSection, Rules } from "@/showcase/doc"
 
 const BASE = `${import.meta.env.BASE_URL}3d/body`.replace(/\/{2,}/g, "/")
@@ -33,41 +34,70 @@ function useReducedMotion() {
   return reduced
 }
 
+/**
+ * Дорожка этапа: пройденный — приглушённый цвет уровня, текущий заливается по доле этапа.
+ * Долю (--step-k) пишет сцена каждый кадр в карточку и шкалу — React здесь не участвует.
+ */
+function StepTrack({ state, level, className }: { state: "done" | "current" | "next"; level: Level; className?: string }) {
+  return (
+    <span aria-hidden="true" className={cn("relative block h-1 overflow-hidden rounded-full bg-foreground/12", className)}>
+      {state === "done" && <span className={cn("absolute inset-0 opacity-50", LEVEL_FILL[level])} />}
+      {state === "current" && <span className={cn("absolute inset-0 origin-left", LEVEL_FILL[level])} style={{ transform: "scaleX(var(--step-k, 0))" }} />}
+    </span>
+  )
+}
+
+const stepState = (i: number, step: number) => (i < step ? "done" : i === step ? "current" : "next")
+
 /** Карточка события у маяка. Положение, таймер и строку состояния пишет сцена — без перерисовки React каждый кадр. */
 function IncidentCard({ state, ref }: { state: IncidentState | null; ref: React.Ref<HTMLDivElement> }) {
+  const level = state?.level ?? "ok"
+  const now = state?.steps[state.step]
+  const next = state?.steps[state.step + 1]
   return (
     <div
       ref={ref}
       hidden={!state?.level}
       data-incident-card
-      className="relative z-20 w-64 max-w-full data-[placement=overlay]:pointer-events-none data-[placement=overlay]:absolute data-[placement=overlay]:top-0 data-[placement=overlay]:left-0 data-[placement=overlay]:will-change-transform"
+      className="relative z-20 w-72 max-w-full data-[placement=overlay]:pointer-events-none data-[placement=overlay]:absolute data-[placement=overlay]:top-0 data-[placement=overlay]:left-0 data-[placement=overlay]:will-change-transform"
       style={{ visibility: "hidden" }}
     >
-      <span data-leader aria-hidden="true" className={cn("pointer-events-none absolute top-0 left-0 h-px origin-left bg-current opacity-70", state && LEVEL_TEXT[state.level ?? "ok"])} />
-      <div className="relative rounded-lg border border-border bg-popover/95 p-3 text-popover-foreground shadow-[0_12px_32px_rgb(0_0_0/0.55)] backdrop-blur-sm">
-        {state?.level && (
-          <div className="flex items-center gap-2 text-xs font-semibold tracking-wide uppercase">
-            <Sign level={state.level} size={14} />
-            <span className={LEVEL_TEXT[state.level]}>{state.status}</span>
-          </div>
-        )}
-        <p className="mt-1.5 text-sm font-semibold">{state?.title}</p>
-        <p className="text-xs text-muted-foreground">{state?.place}</p>
-        <p className="mt-2 flex items-baseline gap-2">
-          <span data-timer className="font-mono text-2xl font-semibold tabular-nums" />
-          <span className="text-xs text-muted-foreground">{state?.timerLabel}</span>
-        </p>
-        <p data-note className="mt-1 text-xs text-muted-foreground" />
-        {state && (
-          <ol className="mt-2.5 grid gap-1 border-t border-border pt-2.5 text-xs">
-            {state.steps.map((s, i) => (
-              <li key={s.title} className={cn("flex items-center gap-2", i > state.step && "text-muted-foreground", i === state.step && "font-semibold")}>
-                <span className={cn("size-1.5 rounded-full", i < state.step ? "bg-muted-foreground" : i === state.step ? "bg-current" : "border border-muted-foreground")} />
-                {s.title}
-              </li>
-            ))}
-          </ol>
-        )}
+      {/* выноска от маяка: точка на объекте и линия к карточке */}
+      <span data-leader aria-hidden="true" className={cn("pointer-events-none absolute top-0 left-0 h-px origin-left bg-current/80", LEVEL_TEXT[level])}>
+        <span className="absolute -top-[3px] -left-[3px] size-[7px] rounded-full bg-current shadow-[0_0_0_2px_var(--background)]" />
+      </span>
+      <div className="relative overflow-hidden rounded-xl border border-border bg-popover/95 text-popover-foreground shadow-[0_18px_40px_-12px_rgb(0_0_0/0.7),0_2px_8px_rgb(0_0_0/0.35)] backdrop-blur-md">
+        <div className={cn("flex items-center gap-2 px-3 py-2 text-xs font-semibold transition-colors duration-300", LEVEL_SOFT[level], LEVEL_TEXT[level])}>
+          <Sign level={level} size={14} />
+          <span>{state?.status}</span>
+          {state && (
+            <span className="ml-auto font-medium text-foreground/70 tabular-nums">
+              этап {state.step + 1} из {state.steps.length}
+            </span>
+          )}
+        </div>
+        <div className="px-3 pt-2.5 pb-3">
+          <p className="text-sm leading-snug font-semibold text-balance">{state?.title}</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">{state?.place}</p>
+          <p className="mt-3 flex items-baseline gap-2">
+            <span data-timer className="font-mono text-[1.75rem] leading-none font-semibold tracking-tight tabular-nums" />
+            <span className="text-xs text-muted-foreground">{state?.timerLabel}</span>
+          </p>
+          <p data-note className="mt-1.5 min-h-4 text-xs text-muted-foreground" />
+          {state && (
+            <>
+              <div className="mt-3 flex gap-1">
+                {state.steps.map((s, i) => (
+                  <StepTrack key={s.index} state={stepState(i, state.step)} level={level} className="flex-1" />
+                ))}
+              </div>
+              <p className="mt-2 flex items-baseline justify-between gap-3 text-xs">
+                <span className="font-medium">{now?.title}</span>
+                {next && <span className="truncate text-muted-foreground">далее: {next.title}</span>}
+              </p>
+            </>
+          )}
+        </div>
       </div>
     </div>
   )
@@ -226,16 +256,19 @@ function IncidentsStage() {
       )}
     >
       <div className="flex min-h-0 min-w-0 flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border bg-card py-1 pr-3 pl-1">
           <Button
             size="sm"
-            variant="outline"
+            variant={playing ? "ghost" : "default"}
             disabled={!ready}
+            className="min-w-[5.5rem] justify-start"
             onClick={() => setPlayback(!playing)}
           >
             {playing ? <PauseIcon /> : <PlayIcon />}
             {playing ? "Пауза" : "Пуск"}
           </Button>
+          <span aria-hidden="true" className="h-5 w-px bg-border" />
           <div className="flex items-center gap-2">
             <Switch
               id="incident-loop"
@@ -258,6 +291,7 @@ function IncidentsStage() {
             />
             <Label htmlFor="incident-tour">Камера к событию</Label>
           </div>
+          <span aria-hidden="true" className="h-5 w-px bg-border" />
           <div className="flex items-center gap-2">
             <Switch
               id="incident-quality"
@@ -281,17 +315,23 @@ function IncidentsStage() {
             />
             <Label htmlFor="incident-reflections">Отражения пола</Label>
           </div>
-          <Button ref={fullscreenRef} size="sm" variant="ghost" className="ml-auto" onClick={toggleFull}>
-            {full ? <MinimizeIcon /> : <MaximizeIcon />}
-            {full ? "Свернуть" : "На весь экран"}
-          </Button>
+          </div>
         </div>
 
         <div className={cn("relative flex min-w-0 flex-col gap-3", full && "lg:min-h-0 lg:flex-1 lg:overflow-y-auto")}>
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Ракурс цеха">
-            <Button size="sm" variant="outline" disabled={!ready} onClick={() => showView("overview")}>Общий вид</Button>
-            <Button size="sm" variant="outline" disabled={!ready} onClick={() => showView("weld-cell")}>Сварочная ячейка</Button>
-            <Button size="sm" variant="outline" disabled={!ready} onClick={() => showView("line3-rail")}>Каретка линии 3</Button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span id="incident-views" className="text-xs text-muted-foreground">
+              Ракурс
+            </span>
+            <ButtonGroup aria-labelledby="incident-views">
+              <Button size="sm" variant="outline" disabled={!ready} onClick={() => showView("overview")}>Общий вид</Button>
+              <Button size="sm" variant="outline" disabled={!ready} onClick={() => showView("weld-cell")}>Сварочная ячейка</Button>
+              <Button size="sm" variant="outline" disabled={!ready} onClick={() => showView("line3-rail")}>Каретка линии 3</Button>
+            </ButtonGroup>
+            <Button ref={fullscreenRef} size="sm" variant="ghost" className="ml-auto" onClick={toggleFull}>
+              {full ? <MinimizeIcon /> : <MaximizeIcon />}
+              {full ? "Свернуть" : "На весь экран"}
+            </Button>
           </div>
           <div
             ref={hostRef}
@@ -308,7 +348,7 @@ function IncidentsStage() {
             )}
           >
             {/* легенда уровней — форма знака и подпись */}
-            <ul ref={legendRef} className="pointer-events-none absolute top-3 right-3 left-3 z-10 hidden w-fit max-w-[calc(100%_-_1.5rem)] flex-wrap gap-x-3 gap-y-1 rounded-md bg-background/70 px-2.5 py-1.5 text-xs backdrop-blur-sm sm:flex" aria-label="Уровни событий">
+            <ul ref={legendRef} className="pointer-events-none absolute top-3 right-3 left-3 z-10 hidden w-fit max-w-[calc(100%_-_1.5rem)] flex-wrap gap-x-3 gap-y-1 rounded-lg border border-border bg-background/75 px-2.5 py-1.5 text-xs text-foreground/85 backdrop-blur-md sm:flex" aria-label="Уровни событий">
               {LEVELS.map((l) => (
                 <li key={l} className="flex items-center gap-1.5">
                   <Sign level={l} size={13} />
@@ -317,30 +357,34 @@ function IncidentsStage() {
               ))}
             </ul>
             {/* ход сценария */}
-            <div ref={timelineRef} data-incident-timeline hidden={!incident} className="pointer-events-none absolute inset-x-3 bottom-3 z-10 rounded-lg bg-background/90 px-3 py-2 backdrop-blur-sm">
+            <div ref={timelineRef} data-incident-timeline hidden={!incident} className="pointer-events-none absolute inset-x-3 bottom-3 z-10 rounded-xl border border-border bg-background/85 px-2 pt-2 pb-1 shadow-[0_12px_32px_-10px_rgb(0_0_0/0.6)] backdrop-blur-md">
               {incident && (
                 <>
-                  <p className="flex items-center gap-2 text-xs font-medium">
+                  <p className="flex min-w-0 items-center gap-2 px-1.5 text-xs">
                     <Sign level={incident.level ?? "ok"} size={13} />
-                    {incident.title} · {incident.place}
+                    <span className="shrink-0 font-semibold">{incident.title}</span>
+                    <span className="truncate text-muted-foreground">{incident.place}</span>
                   </p>
                   <ol data-incident-steps aria-label="Шкала события" className="pointer-events-auto mt-1 flex gap-1 overflow-x-auto overscroll-x-contain">
-                    {incident.steps.map((s, i) => (
-                      <li key={s.index} className="min-w-[6.25rem] flex-1">
-                        <button
-                          type="button"
-                          aria-current={i === incident.step ? "step" : undefined}
-                          onClick={() => sceneRef.current?.seekIncidentStep(incident.id, s.index)}
-                          className={cn(
-                            "flex min-h-11 w-full flex-col justify-center rounded-b-sm border-t-2 px-1.5 py-0.5 text-left text-[11px] leading-tight hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-                            i < incident.step ? "border-muted-foreground" : i === incident.step ? cn("border-current bg-selected font-semibold", LEVEL_TEXT[incident.level ?? "ok"]) : "border-border",
-                          )}
-                        >
-                          <span className="font-mono tabular-nums">{clock(s.at)}</span>
-                          <span className="text-foreground">{s.title}</span>
-                        </button>
-                      </li>
-                    ))}
+                    {incident.steps.map((s, i) => {
+                      const st = stepState(i, incident.step)
+                      return (
+                        <li key={s.index} className="min-w-[6.5rem] flex-1">
+                          <button
+                            type="button"
+                            aria-current={st === "current" ? "step" : undefined}
+                            onClick={() => sceneRef.current?.seekIncidentStep(incident.id, s.index)}
+                            className="flex min-h-11 w-full flex-col justify-center gap-1.5 rounded-md px-1.5 py-1 text-left text-[11px] leading-tight transition-colors duration-150 hover:bg-foreground/[0.06] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-foreground/10"
+                          >
+                            <StepTrack state={st} level={incident.level ?? "ok"} />
+                            <span className="flex min-w-0 items-baseline gap-1.5">
+                              <span className={cn("font-mono tabular-nums", st === "current" ? LEVEL_TEXT[incident.level ?? "ok"] : "text-muted-foreground")}>{clock(s.at)}</span>
+                              <span className={cn("truncate", st === "current" ? "font-semibold text-foreground" : st === "done" ? "text-foreground/80" : "text-muted-foreground")}>{s.title}</span>
+                            </span>
+                          </button>
+                        </li>
+                      )
+                    })}
                   </ol>
                 </>
               )}
@@ -365,41 +409,50 @@ function IncidentsStage() {
         </div>
       </div>
 
-      <aside className={cn("flex min-w-0 flex-col gap-4", full && "lg:min-h-0")}>
-        <section aria-labelledby="incident-feed" className="flex min-h-0 flex-col gap-2">
-          <h3 id="incident-feed" className="text-sm font-semibold">
-            События смены
-          </h3>
-          <ul className={cn("grid gap-1.5", full && "lg:overflow-y-auto")} aria-live="polite">
+      <aside className={cn("flex min-w-0 flex-col gap-3", full && "lg:min-h-0")}>
+        <section aria-labelledby="incident-feed" className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card">
+          <div className="flex items-baseline justify-between gap-2 px-3 pt-2.5 pb-2">
+            <h3 id="incident-feed" className="text-sm font-semibold">
+              События смены
+            </h3>
+            {feed.length > 0 && <span className="text-xs text-muted-foreground tabular-nums">завершено: {feed.length}</span>}
+          </div>
+          <ul className={cn("divide-y divide-border border-t border-border", full && "lg:overflow-y-auto")} aria-live="polite">
             {incident && (
-              <li className="flex gap-2.5 rounded-lg border border-border bg-selected p-2.5">
+              <li className={cn("flex gap-2.5 px-3 py-2.5 transition-colors duration-300", LEVEL_SOFT[incident.level ?? "ok"])}>
                 <Sign level={incident.level ?? "ok"} size={16} className="mt-0.5" />
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium">{incident.title}</p>
-                  <p className="truncate text-xs text-muted-foreground">{incident.place}</p>
-                  <p className={cn("text-xs", LEVEL_TEXT[incident.level ?? "ok"])}>{incident.status} · {playing ? incident.replay ? "повтор" : "идёт сейчас" : "пауза"}</p>
+                  <p className="flex items-baseline justify-between gap-2 text-sm font-medium">
+                    {incident.title}
+                    <span className={cn("flex shrink-0 items-center gap-1.5 text-xs", LEVEL_TEXT[incident.level ?? "ok"])}>
+                      <span aria-hidden="true" className="relative flex size-1.5">
+                        {playing && <span className="absolute inset-0 rounded-full bg-current opacity-70 motion-safe:animate-ping" />}
+                        <span className="relative size-1.5 rounded-full bg-current" />
+                      </span>
+                      {playing ? (incident.replay ? "повтор" : "сейчас") : "пауза"}
+                    </span>
+                  </p>
+                  <p className="truncate text-xs text-foreground/70">{incident.place}</p>
+                  <p className={cn("text-xs font-medium", LEVEL_TEXT[incident.level ?? "ok"])}>{incident.status}</p>
                 </div>
               </li>
             )}
             {feed.map((e) => (
-              <li key={e.key} className="flex gap-2.5 rounded-lg border border-border p-2.5">
-                <Sign level="ok" size={16} className="mt-0.5" />
+              <li key={e.key} className="group flex gap-2.5 px-3 py-2.5">
+                <Sign level={e.level} size={16} className="mt-0.5" />
                 <div className="min-w-0 flex-1">
                   <p className="flex items-baseline justify-between gap-2 text-sm font-medium">
                     {e.title}
                     <span className="font-mono text-xs font-normal text-muted-foreground tabular-nums">{e.time}</span>
                   </p>
                   <p className="truncate text-xs text-muted-foreground">{e.place}</p>
-                  <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <Sign level={e.level} size={11} />
-                    Итог: {e.summary}
-                  </p>
+                  <p className="text-xs text-foreground/80">Итог: {e.summary}</p>
                 </div>
                 <Button
                   type="button"
                   size="icon-sm"
                   variant="ghost"
-                  className="self-center text-muted-foreground"
+                  className="self-center text-muted-foreground opacity-70 transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100"
                   disabled={!ready}
                   aria-label={`Повторить «${e.title}»`}
                   title="Повторить событие"
@@ -409,12 +462,16 @@ function IncidentsStage() {
                 </Button>
               </li>
             ))}
-            {!incident && !feed.length && <li className="rounded-lg border border-dashed border-border p-3 text-xs text-muted-foreground">{ready ? "Пока тихо. Запустите сценарий ниже." : "Цех загружается…"}</li>}
+            {!incident && !feed.length && (
+              <li className="px-3 py-6 text-center text-xs text-pretty text-muted-foreground">
+                {ready ? "Пока тихо. Запустите сценарий — он проиграется в цехе, а итог появится здесь." : "Цех загружается…"}
+              </li>
+            )}
           </ul>
         </section>
 
-        <section aria-labelledby="incident-play" className={cn("flex flex-col gap-2", full && "-order-1 shrink-0")}>
-          <div className="flex items-center justify-between gap-2">
+        <section aria-labelledby="incident-play" className={cn("flex flex-col rounded-xl border border-border bg-card", full && "-order-1 shrink-0")}>
+          <div className="flex items-center justify-between gap-2 py-1.5 pr-1.5 pl-3">
             <h3 id="incident-play" className="text-sm font-semibold">
               Проиграть сценарий
             </h3>
@@ -423,16 +480,29 @@ function IncidentsStage() {
               Следующий
             </Button>
           </div>
-          <div className="grid grid-cols-2 gap-1.5">
-            {INCIDENT_LIST.map((s, i) => (
-              <Button key={s.id} size="sm" variant={incident?.id === s.id ? "secondary" : "outline"} disabled={!ready} className="justify-start" onClick={() => play(s.id)}>
-                <Sign level={s.level} size={14} />
-                <span className="truncate">
-                  {i + 1}. {s.title}
-                </span>
-              </Button>
-            ))}
-          </div>
+          <ul className="grid grid-cols-2 gap-0.5 border-t border-border p-1 lg:grid-cols-1">
+            {INCIDENT_LIST.map((s, i) => {
+              const active = incident?.id === s.id
+              return (
+                <li key={s.id}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={!ready}
+                    aria-label={`${i + 1}. ${s.title}`}
+                    aria-current={active ? "true" : undefined}
+                    className={cn("w-full justify-start gap-2.5 px-2 font-normal", active && "bg-selected font-medium hover:bg-selected")}
+                    onClick={() => play(s.id)}
+                  >
+                    <Sign level={s.level} size={14} />
+                    <span className="w-3 text-xs text-muted-foreground tabular-nums">{i + 1}</span>
+                    <span className="truncate">{s.title}</span>
+                    <span className="ml-auto hidden text-xs text-muted-foreground lg:inline">{LEVEL_NAME[s.level]}</span>
+                  </Button>
+                </li>
+              )
+            })}
+          </ul>
         </section>
       </aside>
     </dialog>

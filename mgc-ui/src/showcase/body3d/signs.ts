@@ -41,6 +41,24 @@ export const LEVEL_CHIP: Record<Level, string> = {
   ok: "border-success/50 bg-success-soft text-success",
 }
 
+/** Мягкая подложка уровня (шапка карточки, текущее событие в ленте). */
+export const LEVEL_SOFT: Record<Level, string> = {
+  crit: "bg-destructive-soft",
+  safety: "bg-destructive-soft",
+  warn: "bg-warning-soft",
+  pm: "bg-info-soft",
+  ok: "bg-success-soft",
+}
+
+/** Заливка уровня (шкала этапов, индикатор «идёт сейчас»). */
+export const LEVEL_FILL: Record<Level, string> = {
+  crit: "bg-destructive",
+  safety: "bg-destructive",
+  warn: "bg-warning",
+  pm: "bg-info",
+  ok: "bg-success",
+}
+
 const mark = (y: number) => `<path d="M12 ${y}v${5.5}M12 ${y + 8.6}v.4" stroke="var(--background)" stroke-width="2.4" stroke-linecap="round"/>`
 
 /** Знак уровня: фигура цвета currentColor, внутренний значок — цветом фона. */

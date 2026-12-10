@@ -893,6 +893,9 @@ export function createIncidents(o: {
   let timerEl: HTMLElement | null = null
   let noteEl: HTMLElement | null = null
   let leaderEl: HTMLElement | null = null
+  /** Карточка и шкала: доля текущего этапа в CSS-переменной --step-k (заливка этапа без перерисовки React). */
+  let progressEls: HTMLElement[] = []
+  let stepK = -1
   let cardObserver: ResizeObserver | null = null
   let cardSize = { width: 0, height: 0, legend: 0, timeline: 0 }
   let cardFrame: { w: number; h: number; x: number; y: number; off: boolean } | null = null
@@ -1313,6 +1316,8 @@ export function createIncidents(o: {
       timerEl = el?.querySelector<HTMLElement>("[data-timer]") ?? null
       noteEl = el?.querySelector<HTMLElement>("[data-note]") ?? null
       leaderEl = el?.querySelector<HTMLElement>("[data-leader]") ?? null
+      progressEls = [el, timeline].filter((e): e is HTMLElement => !!e)
+      stepK = -1
       if (!el) return
       // Размеры читаем при изменении разметки, а не каждый кадр при движении камеры.
       cardObserver = new ResizeObserver(() => {
@@ -1390,6 +1395,11 @@ export function createIncidents(o: {
       if (timerEl) {
         const txt = clock(Math.max(0, clockNow - sc.timerFrom))
         if (timerEl.textContent !== txt) timerEl.textContent = txt
+      }
+      const k = Math.round(pos.k * 200) / 200
+      if (k !== stepK) {
+        stepK = k
+        for (const e of progressEls) e.style.setProperty("--step-k", String(k))
       }
       if (noteEl) {
         const txt = typeof st.note === "function" ? st.note(c) : (st.note ?? "")
