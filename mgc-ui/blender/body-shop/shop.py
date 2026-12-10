@@ -502,12 +502,12 @@ def build():
 def extras(g):
     L2 = LINES[1]
     # линия 1: белый станок в конце дорожки, синие шкафы, красный контейнер, тележка
-    place("machine_white", -41.5, 0, 9.9)
+    place("machine_white", LINES[0]["robotX"], 0, 9.9)
     put(g, "M_paint", "#1c4b98", (1.6, 1.3, 1.4), (-51.4, 0, 7.0))
     put(g, "M_paint", BLUE, (1.4, 1.0, 1.2), (-49.6, 0, 8.1))
     box(g, "M_glow_green", "#fff", (0.2, 0.2, 0.05), (-51.9, 1.1, 7.72))
     place("cart_bin", -45.4, 0, 12.4)
-    place("gbox_red", -32.4, 0, 9.8)
+    place("gbox_red", SPOTS["line1Right"][0]["x"], 0, 9.8)
     # линия 2: белые шкафы между станциями, длинный синий шкаф справа, тара у фронта
     for z in L2["spine"]["bars"]:
         place("cabinet_small", L2["cageX"][0] - 0.7, 0, z, -math.pi / 2)
@@ -529,11 +529,11 @@ def extras(g):
     place("cart_bin", 7.0, 0, 14.6, math.pi)
     # линия 3: шкафы справа, отбойники, у фронта — красный контейнер, синий шкаф, белый станок
     for z in (-24, -19.5, -14, -9.5, -3, 1.5, 7.5):
-        place("cabinet_line3", 30.6, 0, z, math.pi / 2)
+        place("cabinet_line3", LINES[2]["spine"]["x"][1] + 1.8, 0, z, math.pi / 2)
     z = -26
     while z <= 14:
         for dz in (-0.5, 0.5):
-            place("bollard", 33.6, 0, z + dz)
+            place("bollard", LINES[2]["spine"]["x"][1] + 4.4, 0, z + dz)
         z += 4.8
     place("isolation_rack", 18.6, 0, 17.6)
     # В файле Blender видна тележка с грузом у изолятора; в GLB эти экземпляры двигает сценарий.

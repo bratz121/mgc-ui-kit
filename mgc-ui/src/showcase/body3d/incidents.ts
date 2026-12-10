@@ -19,6 +19,8 @@ import type { Shop } from "./shop"
 
 type P2 = [number, number]
 type Rect = { x0: number; z0: number; x1: number; z1: number }
+
+const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
 export type IncidentView = { position: [number, number, number]; target: [number, number, number]; fov?: number }
 
 export type IncidentStep = { title: string; at: number }
@@ -943,13 +945,13 @@ export function createIncidents(o: {
     const right = cardSide === "right"
     const targetLeft = right ? rightLeft : margin
     const targetUpper = right ? top : legend ? 2 * margin + legend : top
-    if (!cardAt) cardAt = { left: targetLeft, upper: targetUpper }
-    else {
-      cardAt.left += (targetLeft - cardAt.left) * 0.2
-      cardAt.upper += (targetUpper - cardAt.upper) * 0.2
-    }
-    const left = Math.round(cardAt.left)
-    const upper = Math.round(cardAt.upper)
+    // место меняется только при смене угла или размера сцены: ставим сразу, а смену угла сглаживает CSS-переход,
+    // поэтому карточка не застревает на полпути, даже когда сцена на паузе и кадры не идут
+    const moved = cardAt !== null && (cardAt.left !== targetLeft || cardAt.upper !== targetUpper)
+    if (moved) card.style.transition = reducedMotion() ? "" : "transform 260ms cubic-bezier(0.22, 1, 0.36, 1)"
+    cardAt = { left: targetLeft, upper: targetUpper }
+    const left = Math.round(targetLeft)
+    const upper = Math.round(targetUpper)
     card.style.transform = `translate(${left}px, ${upper}px)`
 
     if (leaderEl) {

@@ -4,6 +4,8 @@
  * z — от дальней стены (−36) к фронту (+34).
  *
  * Вдоль линии стоят неподвижные кондукторы (столы с прижимами). Каждый робот стоит на месте и обслуживает свою пару.
+ * Все три линии собраны по одной мерке (как линия 2): дорожка 4,5 м рамкой с перемычками, робот на её оси,
+ * подача вплотную к дорожке — без пустых полос между ячейками, дорожкой и тарой.
  */
 
 /** Зал: стены по x и z, высота до низа ферм. */
@@ -51,11 +53,11 @@ export const LINE1: LinePlan = {
   fixtures: pairs(L1_ROBOTS, 2.4),
   fixtureSize: [2.2, 2.0],
   cageX: [-50.6, -45.3],
-  robotX: -43.0,
+  robotX: -43.05,
   robots: L1_ROBOTS,
-  feed: { x: [-38.4, -33.9], z: [-26, -21.2, -16.4, -11.6, -6.8, -2, 2.8] },
+  feed: { x: [-39.3, -36.5], z: [-26, -21.2, -16.4, -11.6, -6.8, -2, 2.8] },
   screen: true,
-  spine: { x: [-45.3, -38.4], z: [-29, 7.9], solid: true, bars: [] },
+  spine: { x: [-45.3, -40.8], z: [-29, 7.9], solid: false, bars: [-18.05, -6.45] },
   end: 8.2,
 }
 
@@ -88,11 +90,11 @@ export const LINE3: LinePlan = {
   fixtures: pairs(L3_ROBOTS, 2.1),
   fixtureSize: [2.0, 1.9],
   cageX: [17.6, 22.0],
-  robotX: 24.0,
+  robotX: 24.35,
   robots: L3_ROBOTS,
   feed: null,
   screen: false,
-  spine: { x: [22.7, 28.7], z: [-31, 15.5], solid: false, bars: [-22.25, -12.75, -3.25, 6.25] },
+  spine: { x: [22.1, 26.6], z: [-31, 15.5], solid: false, bars: [-22.25, -12.75, -3.25, 6.25] },
   end: 15.8,
 }
 
@@ -127,7 +129,7 @@ const column = (x: number, z0: number, step: number, n: number, w: number, d: nu
 /** Места тары (белые рамки на полу) — группами, чтобы сцена знала, что на них ставить. */
 export const SPOTS = {
   line1Left: [...column(-55.6, -26, 3.2, 11, 2.4, 2.6), ...column(-52.6, -26, 3.2, 11, 2.4, 2.6)],
-  line1Right: column(-31.2, -26, 3.2, 11, 2.2, 2.6),
+  line1Right: column(-33.4, -26, 3.2, 11, 2.2, 2.6),
   line2Left: [...column(-19.3, -24, 3.4, 11, 2.2, 2.2), ...column(-16.7, -24, 3.4, 11, 2.2, 2.2)],
   line2Right: [...column(4.5, -24, 3.4, 11, 2.2, 2.2), ...column(7.2, -24, 3.4, 11, 2.2, 2.2)],
   line3Left: column(14.6, -30, 2.6, 19, 2.0, 2.2),
@@ -139,11 +141,11 @@ export const SUPPLY_SLOT = SPOTS.line1Right[5]
 
 /** Зоны участков на полу. */
 export const ZONES: { x0: number; z0: number; x1: number; z1: number; color: "yellow" | "white"; dash?: boolean }[] = [
-  { x0: -58.2, z0: -28.6, x1: -28.6, z1: 15, color: "yellow" },
+  { x0: -58.2, z0: -28.6, x1: -30.8, z1: 15, color: "yellow" },
   { x0: -21.2, z0: -28.2, x1: 9.2, z1: 21.6, color: "white", dash: true },
-  { x0: 13.2, z0: -32.2, x1: 34.6, z1: 20.4, color: "white", dash: true },
+  { x0: 13.2, z0: -32.2, x1: 32.2, z1: 20.4, color: "white", dash: true },
   { x0: 39.2, z0: -27, x1: 57.2, z1: 10, color: "white", dash: true },
 ]
 
 /** Проезды: лента AGV вдоль фронта и петля вокруг линии 3. */
-export const LANE = { z: [23.5, 26.5] as [number, number], loopX: [10.2, 36.2] as [number, number], loopZ: [-33.4, 21] as [number, number] }
+export const LANE = { z: [23.5, 26.5] as [number, number], loopX: [10.2, 33.8] as [number, number], loopZ: [-33.4, 21] as [number, number] }

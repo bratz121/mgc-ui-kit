@@ -12,7 +12,7 @@ import { clamp, hash } from "@/showcase/plant3d/util"
 
 import { HALL } from "./floor"
 import type { Kit, V3 } from "./kit"
-import { CELLS, LINE1, LINE2, LINE3, LINES, type LinePlan, type Rect, SPOTS, SUPPLY_SLOT, WELD_INSPECTION } from "./layout"
+import { CELLS, LANE, LINE1, LINE2, LINE3, LINES, type LinePlan, type Rect, SPOTS, SUPPLY_SLOT, WELD_INSPECTION } from "./layout"
 import { LEVEL_GLOW } from "./signs"
 
 const ORANGE = "#ef6a12"
@@ -1231,7 +1231,7 @@ export function buildShop(k: Kit, statics: THREE.Object3D, dynamics: THREE.Objec
   stock(k, st, SPOTS.cellsRight.slice(1), 7, ["white", "boxes", "blue2", "pallet"])
 
   /* линия 1: шкаф в конце дорожки, синие шкафы, тележка, красный контейнер */
-  k.put(st, "paint", WHITE, [3.6, 1.6, 2.6], [-41.5, 0, 9.9])
+  k.put(st, "paint", WHITE, [3.6, 1.6, 2.6], [LINE1.robotX, 0, 9.9])
   k.put(st, "paint", "#1f4f9a", [1.6, 1.3, 1.4], [-51.4, 0, 7.0])
   k.put(st, "paint", "#2f5fb3", [1.4, 1.0, 1.2], [-49.6, 0, 8.1])
   k.box(st, "glow", "#48d06a", [0.2, 0.2, 0.05], [-51.9, 1.1, 7.72])
@@ -1270,8 +1270,8 @@ export function buildShop(k: Kit, statics: THREE.Object3D, dynamics: THREE.Objec
   for (const [dx, dz] of [[-0.4, -0.55], [0.4, -0.55], [-0.4, 0.55], [0.4, 0.55]]) k.cyl(trolley, "rubber", "#151515", 0.1, 0.06, [dx, 0.1, dz], "x")
 
   /* линия 3: шкафы роботов справа, отбойники, у фронта — красный контейнер, синий шкаф, белый ящик */
-  for (const z of [-24, -19.5, -14, -9.5, -3, 1.5, 7.5]) cabinet(k, st, 30.6, z, "#dfe2e5", -Math.PI / 2, 1.3, 1.7)
-  for (let z = -26; z <= 14; z += 4.8) for (const dz of [-0.5, 0.5]) k.put(st, "paint", YELLOW, [0.15, 1.1, 0.15], [33.6, 0, z + dz])
+  for (const z of [-24, -19.5, -14, -9.5, -3, 1.5, 7.5]) cabinet(k, st, LINE3.spine.x[1] + 1.8, z, "#dfe2e5", -Math.PI / 2, 1.3, 1.7)
+  for (let z = -26; z <= 14; z += 4.8) for (const dz of [-0.5, 0.5]) k.put(st, "paint", YELLOW, [0.15, 1.1, 0.15], [LINE3.spine.x[1] + 4.4, 0, z + dz])
   wireBox(k, st, 18.6, 0, 17.6, "#c62f26", "#a12720", 1.66, 1.46, 0.88, null)
   k.put(st, "paint", BLUE, [6.0, 1.6, 1.2], [23.8, 0, 16.9])
   k.put(st, "paint", "#d9dcdf", [1.8, 1.4, 1.4], [28, 0, 16.9])
@@ -1306,7 +1306,7 @@ export function buildShop(k: Kit, statics: THREE.Object3D, dynamics: THREE.Objec
   const runner = person(k, dynamics, 0, 0, 0, "#2f8f7d", "run", [[-58.5, 31.5], [58, 31.5], [58, -33.5], [38, -33.5], [38, 22], [-25, 22], [-25, -29], [-27.5, -29], [-27.5, 16], [-58.5, 16], [-58.5, 31.5]], 0)
   let shouting = false
   const agvs = [
-    agv(k, dynamics, [[10.2, 21], [36.2, 21], [36.2, -33.4], [10.2, -33.4], [10.2, 21]], 0),
+    agv(k, dynamics, [[LANE.loopX[0], LANE.loopZ[1]], [LANE.loopX[1], LANE.loopZ[1]], [LANE.loopX[1], LANE.loopZ[0]], [LANE.loopX[0], LANE.loopZ[0]], [LANE.loopX[0], LANE.loopZ[1]]], 0),
     agv(k, dynamics, [[-56, 23.5], [56, 23.5], [56, 26.5], [-56, 26.5], [-56, 23.5]], 40),
   ]
 
