@@ -40,20 +40,23 @@ test("оборудование движется при уменьшенном д
   await page.getByRole("button", { name: "1. Поломка робота", exact: true }).click()
   await expect(stage).toBeInViewport()
   const frame = () => stage.locator("canvas").screenshot()
+  // В безголовом браузере сцена рисуется программно: один снимок canvas занимает 2–3 с,
+  // поэтому лимиты здесь — с запасом на несколько снимков, а не на «быстро ли движется».
+  const SHOTS = { timeout: 20_000 }
   const initial = await frame()
-  await expect.poll(async () => (await frame()).equals(initial), { timeout: 2_500 }).toBe(false)
+  await expect.poll(async () => (await frame()).equals(initial), SHOTS).toBe(false)
 
   await page.getByRole("button", { name: "Пауза" }).click()
   await expect.poll(async () => {
     const before = await frame()
     await page.waitForTimeout(350)
     return (await frame()).equals(before)
-  }).toBe(true)
+  }, SHOTS).toBe(true)
   const paused = await frame()
 
   await page.getByRole("button", { name: "Пуск" }).click()
   await expect(stage).toBeInViewport()
-  await expect.poll(async () => (await frame()).equals(paused), { timeout: 2_500 }).toBe(false)
+  await expect.poll(async () => (await frame()).equals(paused), SHOTS).toBe(false)
 })
 
 test("следующий сценарий после паузы запускается, карточка целиком видна", async ({ page, isMobile }) => {
